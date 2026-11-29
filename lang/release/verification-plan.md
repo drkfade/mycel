@@ -1,4 +1,4 @@
-# Mycel 0.2.1 alpha checks (fixed before first binary execution)
+# Mycel 0.2.2 alpha checks (fixed before first binary execution)
 
 This is release acceptance, not a performance benchmark. No sealed splits or
 private data are used; do not change cases to hide failures.

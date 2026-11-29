@@ -69,13 +69,13 @@ for (const [i, L] of lessons.entries()) {
   const sol = await grade(L, L.solution);
   if (sol) fail(`${tag}: the lesson's own solution fails its check: ${sol}`);
   if (!L.hints || L.hints.length < 2) fail(`${tag}: needs at least two hints`);
-  if (!L.points || L.points <= 0) fail(`${tag}: missing positive points`);
   if (!L.commonMistakes || L.commonMistakes.length < 1) fail(`${tag}: needs at least 1 commonMistakes entry`);
   if (fails.length === before) { interactive++; ok(`${tag}: starter output ok; check rejects starter ("${starter.split("\n")[0]}"); solution passes (${L.tests.length} test${L.tests.length === 1 ? "" : "s"})`); }
 }
 
-// 2b. Verify progress versioning, streak freeze, export/import, offline compiler explain, and every commonMistakes entry
-const progCtx = { self: {}, TextEncoder, TextDecoder, btoa, atob };
+// 2b. Verify progress finite course completion, legacy progress, export/import, offline compiler explain, and every commonMistakes entry
+const storage = new Map();
+const progCtx = { self: { localStorage: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) } }, TextEncoder, TextDecoder, btoa, atob };
 vm.runInNewContext(fs.readFileSync(path.join(learnDir, "progress.js"), "utf8"), progCtx);
 const ML = progCtx.self.MYCEL_LEARN;
 if (!ML || ML.STORAGE_KEY !== "mycel.learn.v1" || ML.EXPORT_PREFIX !== "MYCEL1:") {
@@ -84,17 +84,44 @@ if (!ML || ML.STORAGE_KEY !== "mycel.learn.v1" || ML.EXPORT_PREFIX !== "MYCEL1:"
   ok(`progress storage is versioned (${ML.STORAGE_KEY}, ${ML.EXPORT_PREFIX})`);
 }
 
-// Streak freeze: missing 1 day keeps streak using freeze; export/import round-trips
+// Check current and legacy snapshots, including completion after lessons are finished out of order.
 {
-  const st = ML.defaultState();
-  ML.completeLesson(st, "tour", lessons[0], { today: "2026-11-20", allItems: lessons });
-  ML.completeLesson(st, "tour", lessons[1], { today: "2026-11-22", allItems: lessons }); // skipped 2026-11-21
-  if (st.streak.count !== 2 || st.streak.freezes !== 0) fail(`streak freeze failed: count=${st.streak.count}, freezes=${st.streak.freezes}`);
-  else ok("streak freeze preserves streak across 1 missed day");
-  const exported = ML.exportProgressCode(st);
-  const imported = ML.importProgressCode(exported);
-  if (!imported.ok || imported.state.xp !== st.xp || imported.state.streak.count !== 2) fail("progress export/import round-trip failed");
-  else ok("progress export/import round-trips cleanly");
+  const legacy = {
+    version: 1, xp: 90, daily: { count: 1 }, streak: { count: 8 }, sound: true,
+    tour: { done: { [lessons.at(-1).id]: true }, code: { variables: 'print("hi")' }, unlocked: { 4: true }, at: "variables", xpById: { variables: 20 } },
+    badges: { "level-4": "2026-11-24", "streak-7": "2026-11-24" },
+    switching: { "switch-python": { done: { "part-1-hello": true } } },
+  };
+  storage.set(ML.STORAGE_KEY, JSON.stringify(legacy));
+  const state = ML.loadState();
+  const legacyCode = "MYCEL1:" + Buffer.from(JSON.stringify(legacy)).toString("base64url");
+  const imported = ML.importProgressCode(legacyCode);
+  if (!imported.ok || JSON.stringify(imported.state) !== JSON.stringify(state)
+      || !state.tour.done[lessons.at(-1).id] || !state.tour.unlocked[4] || !state.badges["level-4"]
+      || state.tour.at !== "variables" || state.tour.code.variables !== 'print("hi")'
+      || !state.switching["switch-python"].done["part-1-hello"]
+      || ["xp", "daily", "streak", "sound"].some((key) => key in state)
+      || "xpById" in state.tour || "streak-7" in state.badges) {
+    fail(`legacy progress migration failed: ${JSON.stringify(state)}`);
+  } else ok("legacy localStorage and MYCEL1 backups retain lesson flags, code, unlocks and unit badges");
+
+  storage.delete(ML.STORAGE_KEY);
+  storage.set("mycel.tour.v2", JSON.stringify(legacy.tour));
+  const older = ML.loadState();
+  if (!older.tour.done[lessons.at(-1).id] || !older.tour.unlocked[4]) fail("legacy tour-only storage lost lesson flags or unlocks");
+  storage.clear();
+
+  const first = ML.courseProgress(state.tour, lessons);
+  let complete;
+  for (const lesson of lessons.slice(0, -1)) complete = ML.completeLesson(state, "tour", lesson, { allItems: lessons });
+  const repeat = ML.completeLesson(state, "tour", lessons[0], { allItems: lessons });
+  const roundTrip = ML.importProgressCode(ML.exportProgressCode(state));
+  const tally = roundTrip.ok && ML.courseProgress(roundTrip.state.tour, lessons);
+  if (first.done !== 1 || first.finished || !complete?.finished || !state.badges["tour-complete"]
+      || !repeat.alreadyDone || repeat.newBadges.length || !tally.finished || tally.done !== lessons.length
+      || !ML.renderHudHtml(tally).includes(`${lessons.length} of ${lessons.length}`)) {
+    fail(`finite course progress failed: ${JSON.stringify({ first, complete, repeat, tally })}`);
+  } else ok("finite tour completion ignores order and replays, and round-trips through export/import");
 }
 
 // Compiler & panic explain offline in bundle
@@ -139,6 +166,14 @@ ok(`verified ${mistakeChecks} commonMistakes sampleWrong explanations across all
 const page = fs.readFileSync(pagePath, "utf8");
 if (splice(page, render(lessons, levels)) !== page) fail("learn/index.html is out of date with lessons.js: run node lang/learn/build-tour.mjs");
 else ok("learn/index.html static levels + lessons match lessons.js");
+// Owner 28 Nov: the exercise editor starts empty (starter = ghost placeholder + Example box), never prefilled.
+{
+  const tourJs = fs.readFileSync(path.join(learnDir, "tour.js"), "utf8");
+  const ideJs = fs.readFileSync(path.join(learnDir, "ide.js"), "utf8");
+  if (/ed\.value\s*=[^;\n]*\?\?\s*lesson\.code/.test(tourJs) || !/track\.code\[lesson\.id\] \?\? ""/.test(tourJs)) fail("tour.js prefills the exercise editor with the starter (it must start empty)");
+  else if (!/setExample\(demo \? "" : lesson\.code\)/.test(tourJs) || !/function exampleBox/.test(ideJs) || !/ed\.placeholder = code/.test(ideJs)) fail("tour.js/ide.js lost the Example box or the ghost placeholder");
+  else ok("exercise editor starts empty with the starter as placeholder + Example box");
+}
 
 const pathNodes = [...page.matchAll(/data-node="([^"]+)"/g)].map((m) => m[1]);
 if (pathNodes.length !== lessons.length || lessons.some((l) => !pathNodes.includes(l.id))) {
@@ -147,12 +182,12 @@ if (pathNodes.length !== lessons.length || lessons.some((l) => !pathNodes.includ
   ok(`learn/index.html learning path renders all ${pathNodes.length} lessons`);
 }
 
-for (const relLearn of ["index.html", "learn.css", "progress.js", "tour.js", "ai/index.html", "ai/ai-learn.js", "ai/data/index.html"]) {
-  const txt = fs.readFileSync(path.join(learnDir, relLearn), "utf8");
-  const badAsset = txt.match(/<(?:script|img|iframe)[^>]+src="https?:\/\/|<link[^>]+rel="stylesheet"[^>]+href="https?:\/\/|@import\s+["']https?:\/\/|\bfetch\s*\(\s*["']https?:\/\/|new\s+XMLHttpRequest/i);
-  if (badAsset) fail(`learn/${relLearn} makes an external request: ${badAsset[0]}`);
+for (const file of [...htmlPages(), ...["site.css", "learn/learn.css", "learn/ide.css", "learn/progress.js", "learn/tour.js", "learn/ai/ai-learn.js"].map((rel) => path.join(mycelDir, rel))]) {
+  const txt = fs.readFileSync(file, "utf8");
+  const badAsset = txt.match(/<(?:script|img|iframe)\b[^>]+\bsrc=["'](?:https?:)?\/\/|<link\b(?=[^>]*\brel=["'](?:stylesheet|preconnect|dns-prefetch|prefetch|preload)["'])(?=[^>]*\bhref=["'](?:https?:)?\/\/)[^>]*>|(?:@import\s+|\burl\(\s*|\bfetch\s*\(\s*)["']?(?:https?:)?\/\/|new\s+XMLHttpRequest/i);
+  if (badAsset) fail(`${path.relative(mycelDir, file)} makes an external request: ${badAsset[0]}`);
 }
-ok("learn pages & scripts make zero external requests");
+ok("Mycel pages and course assets make zero external requests");
 
 const docsPage = fs.readFileSync(docsPagePath, "utf8");
 const builtDocs = renderDocs();

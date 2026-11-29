@@ -35,7 +35,11 @@ for (const name of ['src', 'std', 'lsp', 'tools', 'bridges', 'package.json', 'ts
 fs.writeFileSync(path.join(work, 'source-manifest.json'), JSON.stringify(sourceHashes, null, 2) + '\n');
 fs.copyFileSync(path.join(work, 'source-manifest.json'), path.join(here, 'source-manifest.json'));
 run('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--cache', path.join(work, 'npm-cache')], compiler);
-run('npm', ['run', 'build'], compiler);
+// The regression runner also uses this snapshot and can leave old tests behind.
+fs.writeFileSync(path.join(compiler, 'tsconfig.release.json'), JSON.stringify({
+  extends: './tsconfig.json', include: ['src/**/*.ts'],
+}));
+run(process.execPath, ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.release.json'], compiler);
 fs.writeFileSync(path.join(dist, 'mycel.cjs'), bundle(compiler));
 checkArtifact(path.join(dist, 'mycel.cjs'));
 fs.writeFileSync(path.join(work, 'sea-config.json'), JSON.stringify({

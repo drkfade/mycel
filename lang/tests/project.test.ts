@@ -13,7 +13,7 @@ import { exec, errors } from "./helpers";
 const PLY = path.resolve(__dirname, "..", "..", "bin", "ply");
 const mk = () => fs.mkdtempSync(path.join(os.tmpdir(), "ply-proj-"));
 function ply(cwd: string, args: string[], env: Record<string, string> = {}) {
-  const r = spawnCli(PLY, args, { cwd, encoding: "utf8", env: { ...process.env, ...env } });
+  const r = spawnCli(PLY, ["add", "install"].includes(args[0]) ? [...args, "--yes"] : args, { cwd, encoding: "utf8", env: { ...process.env, ...env } });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 const write = (p: string, t: string) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, t); };
@@ -31,7 +31,7 @@ test("init → run → test → fmt --check → build works end to end", () => {
   assert.equal(ply(p, ["build"]).code, 0);
   const built = spawnSync("node", [path.join(p, "build", "app.js")], { encoding: "utf8" });
   assert.equal(built.stdout, "Hello, world!\n");
-  assert.equal(ply(p, ["--version"]).out.trim(), "mycel 0.2.1");
+  assert.equal(ply(p, ["--version"]).out.trim(), "mycel 0.2.2-alpha");
 });
 
 test("multi-file project: nested modules, imports, visibility, cycles", () => {
@@ -170,11 +170,12 @@ test("check --json gives machine-readable diagnostics", () => {
   assert.equal(r.code, 1);
 });
 
-test("permission flags grant exactly what is asked", () => {
+test("CLI permission switches narrow open defaults while legacy flags keep working", () => {
   const d = mk();
   write(path.join(d, "a.txt"), "data");
   write(path.join(d, "r.olx"), `import fs\nfn main() { print(fs.readText(${JSON.stringify(path.join(d, "a.txt"))}).isOk) }\n`);
-  assert.equal(ply(d, ["run", "r.olx"]).out, "false\n");
+  assert.equal(ply(d, ["run", "r.olx"]).out, "true\n");
+  assert.equal(ply(d, ["run", "r.olx", "--files=false", "-A"]).out, "false\n");
   assert.equal(ply(d, ["run", "r.olx", `--allow-read=${d}`]).out, "true\n");
   assert.equal(ply(d, ["run", "r.olx", "-A"]).out, "true\n");
   assert.equal(errors(`fn main() {}`).length, 0);

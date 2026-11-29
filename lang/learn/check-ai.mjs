@@ -15,9 +15,9 @@ import { mycelDir, learnDir } from "./build-tour.mjs";
 import vm from "node:vm";
 import { createRequire } from "node:module";
 import os from "node:os";
-import { datasets, dataDir, transcriptDir, maxFileBytes, maxTotalBytes } from "./ai-data.mjs";
-import { renderDataPage, renderReadme, dataPagePath, readmePath } from "./build-ai-data.mjs";
-import { projectFor } from "./run-ai-data.mjs";
+import { datasets, scalingDatasets, dataDir, transcriptDir, maxFileBytes, maxTotalBytes } from "./ai-data.mjs";
+import { renderDataPage, renderReadme, dataPagePath, readmePath, scalingAssets } from "./build-ai-data.mjs";
+import { installTensorFixture, projectFor } from "./run-ai-data.mjs";
 
 // Runs lesson 15's own-data solution in a scratch project with the data file copied next to it.
 function runOwnData(file, data) {
@@ -25,10 +25,8 @@ function runOwnData(file, data) {
   try {
     fs.copyFileSync(path.join(samplesAiDir, `${file}.myc`), path.join(dir, "main.myc"));
     fs.copyFileSync(path.join(dataDir, data), path.join(dir, data));
-    fs.copyFileSync(path.join(samplesAiDir, "ply.json"), path.join(dir, "ply.json"));
-    fs.mkdirSync(path.join(dir, "ply_modules"));
-    fs.symlinkSync(fs.realpathSync(path.join(samplesAiDir, "ply_modules", "tensor")), path.join(dir, "ply_modules", "tensor"));
-    return execFileSync(mycelBin, ["run", "--allow-read=.", "main.myc"], { cwd: dir, encoding: "utf8", timeout: 120000 }).trim();
+    installTensorFixture(dir);
+    return execFileSync(mycelBin, ["main.myc"], { cwd: dir, encoding: "utf8", timeout: 120000 }).trim();
   } catch (e) {
     return `(exit ${e.status}) ${String(e.stdout || "").trim()} ${String(e.stderr || "").trim()}`.trim();
   } finally {
@@ -42,11 +40,16 @@ const mycelBin = path.resolve(here, "../bin/mycel");
 console.log("--- AI development in Mycel track (lang/learn/check-ai.mjs) ---");
 assert.ok(fs.existsSync(mycelBin), "lang/bin/mycel must exist");
 let failed = 0;
+const sampleProject = fs.mkdtempSync(path.join(os.tmpdir(), "mycel-ai-course-"));
+process.once("exit", () => fs.rmSync(sampleProject, { recursive: true, force: true }));
+fs.cpSync(samplesAiDir, sampleProject, { recursive: true,
+  filter: (name) => !["ply_modules", "ply.lock", ".mycel"].includes(path.basename(name)) });
+installTensorFixture(sampleProject);
 
 function runFile(file, { flags = "", stdin = "" }) {
-  const args = ["run", ...flags.split(/\s+/).filter(Boolean), path.join(samplesAiDir, `${file}.myc`)];
+  const args = [path.join(sampleProject, `${file}.myc`), ...flags.split(/\s+/).filter(Boolean)];
   try {
-    return execFileSync(mycelBin, args, { encoding: "utf8", input: stdin, cwd: samplesAiDir, timeout: 60000 }).trim();
+    return execFileSync(mycelBin, args, { encoding: "utf8", input: stdin, cwd: sampleProject, timeout: 60000 }).trim();
   } catch (e) {
     return `(exit ${e.status}) ${String(e.stdout || "").trim()} ${String(e.stderr || "").trim()}`.trim();
   }
@@ -72,7 +75,7 @@ for (const [i, l] of lessons.entries()) {
   expect(`lesson ${n} exercise solution`, l.exercise.file, { flags: l.exercise.flags || l.flags, stdin: l.exercise.stdin }, l.exercise.out);
 }
 
-// Lessons 11 to 15 (the tensor package): the example folder must be a project that installs tensor, every
+// Lessons 11 to 16: the example folder must be a project that installs tensor, every
 // code excerpt in a lesson must be copied exactly from that lesson's example file, the full-run transcript must be
 // shown as stored, and no example line may be a // comment (comments are #).
 const unescape = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
@@ -107,11 +110,12 @@ for (const [i, l] of lessons.entries()) {
   }
   if (l.fullRun) {
     const transcript = path.join(samplesAiDir, `${l.fullRun.file}.txt`);
-    if (fs.existsSync(transcript) && fs.readFileSync(transcript, "utf8").includes("trained 600 steps")) {
+    const marker = l.fullRun.marker || "trained 600 steps";
+    if (fs.existsSync(transcript) && fs.readFileSync(transcript, "utf8").includes(marker)) {
       console.log(`  ✔ lesson ${n}: full-run transcript (${l.fullRun.file}.txt) is stored and shown`);
     } else {
       failed++;
-      console.error(`  ✘ lesson ${n}: full-run transcript ${l.fullRun.file}.txt missing or not a 600-step run`);
+      console.error(`  ✘ lesson ${n}: full-run transcript ${l.fullRun.file}.txt missing or lacks "${marker}"`);
     }
   }
 }
@@ -135,11 +139,18 @@ if (onDiskJs === expectedJs) {
 }
 
 const aiNodes = [...onDisk.matchAll(/data-node="([^"]+)"/g)].map((m) => m[1]);
-if (aiNodes.length === lessons.length && lessons.every((l) => aiNodes.includes(l.id)) && units.length === 3) {
+if (aiNodes.length === 16 && aiNodes.length === lessons.length && lessons.every((l) => aiNodes.includes(l.id)) && units.length === 4) {
   console.log(`  ✔ learn/ai/index.html path renders all ${aiNodes.length} lessons across ${units.length} units`);
 } else {
   failed++;
   console.error(`  ✘ learn/ai/index.html path nodes (${aiNodes.length}) do not cover all ${lessons.length} lessons`);
+}
+if (lessons.at(-2)?.id === "tiny-gpt" && lessons.at(-1)?.id === "scaling-up"
+    && /id="tiny-gpt"[\s\S]*?<a href="#scaling-up">lesson 16, Scaling up<\/a>[\s\S]*?id="scaling-up"/.test(onDisk)) {
+  console.log("  ✔ lesson 15 links to the next lesson, Scaling up");
+} else {
+  failed++;
+  console.error("  ✘ lesson 15 must link to lesson 16, Scaling up");
 }
 
 // Verify every AI exercise has hints & commonMistakes, and sampleWrong triggers its matching explanation
@@ -148,6 +159,20 @@ require(path.join(mycelDir, "play/mycel.js"));
 const progCtx = { self: {}, TextEncoder, TextDecoder, btoa, atob };
 vm.runInNewContext(fs.readFileSync(path.join(learnDir, "progress.js"), "utf8"), progCtx);
 const ML = progCtx.self.MYCEL_LEARN;
+const aiProgress = ML.defaultState();
+for (const lesson of lessons.slice(0, -1)) ML.completeLesson(aiProgress, "ai", lesson, { allItems: lessons });
+const partial = ML.courseProgress(aiProgress.ai, lessons);
+const final = ML.completeLesson(aiProgress, "ai", lessons.at(-1), { allItems: lessons });
+const imported = ML.importProgressCode(ML.exportProgressCode(aiProgress));
+if (partial.done === lessons.length - 1 && !partial.finished && final.finished
+    && final.newBadges.some((badge) => badge.id === "ai-complete")
+    && imported.ok && ML.courseProgress(imported.state.ai, lessons).finished
+    && ML.courseProgress(imported.state.tour, lessons).done === 0) {
+  console.log("  ✔ AI course completion and badge survive export/import without changing tour progress");
+} else {
+  failed++;
+  console.error(`  ✘ AI completion or backup failed: ${JSON.stringify({ partial, final, imported })}`);
+}
 let aiMistakesChecked = 0;
 for (const l of lessons) {
   if (!l.hints || l.hints.length < 2) { failed++; console.error(`  ✘ AI lesson ${l.id} needs >= 2 hints`); }
@@ -212,6 +237,41 @@ if (dataTotal <= maxTotalBytes) {
   console.log(`  ✔ data files total ${dataTotal} bytes, under ${maxTotalBytes}`);
 } else {
   dataFail(`data files total ${dataTotal} bytes, over ${maxTotalBytes}`);
+}
+const small = scalingDatasets.find((d) => d.id === "small");
+try {
+  const seen = new Set();
+  for (const split of ["train", "val"]) {
+    const name = `small-${split}.txt`;
+    const file = fs.readFileSync(path.join(dataDir, name));
+    const text = file.toString("ascii");
+    const lines = text.trimEnd().split("\n");
+    assert.equal(file.length, small[split].bytes, name);
+    assert.equal(text.length, small[split].chars, name);
+    assert.equal(lines.length, small[split].docs, name);
+    assert.ok(!file.some((byte) => byte > 127) && /^[ A-Za-z.,\n]+$/.test(text), `${name} must match the trainer vocabulary`);
+    for (const line of lines) {
+      assert.ok(line && !seen.has(line), `${name} repeats a training or validation scene`);
+      seen.add(line);
+    }
+  }
+  console.log("  ✔ scaling datasets: small text sizes, vocabulary, and disjoint splits match");
+} catch (e) {
+  dataFail(e.message);
+}
+for (const name of scalingAssets) {
+  const publicFile = path.join(dataDir, name);
+  if (!fs.existsSync(publicFile) || !fs.readFileSync(publicFile).equals(fs.readFileSync(path.join(samplesAiDir, name)))) {
+    dataFail(`${name} differs from its public download: run node lang/learn/build-ai-data.mjs`);
+  } else {
+    console.log(`  ✔ scaling datasets: ${name} matches the public download`);
+  }
+}
+try {
+  execFileSync(mycelBin, ["check", "16_train_small.myc"], { cwd: sampleProject, stdio: "pipe", timeout: 60000 });
+  console.log("  ✔ lesson 16 training example type-checks with tensor");
+} catch (e) {
+  dataFail(`lesson 16 training example: ${String(e.stderr || e.message).trim()}`);
 }
 const dataPage = fs.existsSync(dataPagePath) ? fs.readFileSync(dataPagePath, "utf8") : "";
 if (dataPage === renderDataPage()) console.log("  ✔ learn/ai/data/index.html matches build-ai-data.mjs");

@@ -1,13 +1,14 @@
 // Renders SWITCH_LANGS (lang/learn/switch-course.mjs) + samples/switch/<lang>/* into:
 //   - site/public/mycel/for/<lang>/lessons/index.html (all 8 languages)
 //   - site/public/mycel/for/csharp/index.html and site/public/mycel/for/cpp/index.html
-//   - updates the "5-part switching lesson" CTA and 8-language pills on existing for/<lang>/index.html pages
+//   - updates the "5-part switching lesson" CTA and language list on existing for/<lang>/index.html pages
 // Run: node lang/learn/build-switch.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SWITCH_LANGS } from "./switch-course.mjs";
-import { mycelDir, stamp } from "./build-tour.mjs";
+import { mycelDir, render, renderWorkspace, stamp } from "./build-tour.mjs";
+import { switchingExercise } from "./switch-exercises.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const samplesSwitchDir = path.join(here, "samples", "switch");
@@ -18,24 +19,24 @@ const readSample = (slug, file) => fs.readFileSync(path.join(samplesSwitchDir, s
 const b64url = (s) => Buffer.from(s, "utf8").toString("base64url");
 
 const NAV = `<nav class="mycel-nav" aria-label="Mycel"><div class="mycel-nav-inner"><a class="mycel-brand" href="/mycel/"><img src="/mycel/brand/mycel-128.png" alt=""><span>mycel</span></a><div class="mycel-links"><a href="/mycel/learn/">learn</a><a href="/mycel/docs/">docs</a><a href="/mycel/play/">play</a><a href="/mycel/learn/#guides">guides</a><a class="mycel-download" href="/mycel/download/">download</a></div></div></nav>`;
-const FOOTER = `<footer><a href="/">olix</a> &middot; <a href="/mycel/">Mycel programming language</a> &middot; <a href="/mycel/learn/">Learn Mycel</a> &middot; Mycel 0.2 alpha &middot; open source &middot; <a href="/provenance/">&copy; 2026 drky</a> &middot; <a href="https://github.com/drkfade/mycel">GitHub</a> &middot; <a href="https://discord.gg/FbsU8f5bCA">Discord</a></footer>`;
+const FOOTER = `<footer><a href="/">olix</a> &middot; <a href="/mycel/">Mycel programming language</a> &middot; <a href="/mycel/learn/">Learn Mycel</a> &middot; Mycel &middot; open source &middot; <a href="/provenance/">&copy; 2026 drky</a> &middot; <a href="https://github.com/drkfade/mycel">GitHub</a> &middot; <a href="https://discord.gg/FbsU8f5bCA">Discord</a></footer>`;
 
-const PAGE_CSS = `:root{
- --bg:#0a0a0a;--bg-2:#101010;--bg-3:#171717;
- --surface:rgba(255,255,255,.035);--raised:rgba(255,255,255,.055);
- --hair:rgba(255,255,255,.11);--stroke:rgba(255,255,255,.08);
- --text:rgba(255,255,255,.92);--text-2:rgba(255,255,255,.62);--text-3:rgba(255,255,255,.4);
- --code-bg:#050505;--accent:#4085ff;--ok:#30d158;--warn:#ff9f0a;
- --sans:Inter,system-ui,-apple-system,sans-serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
- --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:40px;
- --r-sm:6px;--r-md:6px;--r-lg:6px;--r-pill:999px;
-}
-@media(prefers-color-scheme:light){:root{
- --bg:#f6f6f4;--bg-2:#fff;--bg-3:#ececea;
- --surface:rgba(0,0,0,.03);--raised:rgba(0,0,0,.05);
- --hair:rgba(0,0,0,.14);--stroke:rgba(0,0,0,.09);
- --text:rgba(0,0,0,.9);--text-2:rgba(0,0,0,.62);--text-3:rgba(0,0,0,.42);
- --code-bg:#fff;--accent:#1d5fe0;--ok:#1a8f3c;--warn:#b86a00}}
+const SWITCH_CSS = `
+.switch-exercise{margin:16px 0}
+.switch-exercise .outl{border-top:0}
+.switch-exercise button{margin-top:10px}
+[data-switch-lesson] .lesson-text{container-type:inline-size}
+[data-switch-lesson] .compare{grid-template-columns:minmax(0,1fr)}
+@container (min-width:590px){[data-switch-lesson] .compare{grid-template-columns:repeat(2,minmax(0,1fr))}}
+[data-switch-lesson] .sample code{font:inherit}
+[data-switch-lesson] .sample .cap{min-height:44px}
+[data-switch-lesson] .sample .out{white-space:pre-wrap;overflow-wrap:anywhere}
+[data-switch-lesson] .ide-edit{font:13px var(--sans);padding:4px 10px;border-radius:5px;border:1px solid var(--accent);background:transparent;color:var(--accent);cursor:pointer}
+[data-switch-lesson] .ide-edit:hover{background:var(--bg-3)}
+[data-switch-lesson] .view-tabs button{max-width:100%;text-align:left}
+`;
+
+const PAGE_CSS = `
 *{box-sizing:border-box;margin:0}
 html{background:var(--bg);color-scheme:dark light}
 body{background:var(--bg);color:var(--text);font:400 17px/1.65 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
@@ -49,7 +50,6 @@ h1.page{font-size:clamp(28px,5vw,44px);font-weight:700;letter-spacing:-.02em;lin
 .lead{font-size:18px;color:var(--text-2);max-width:68ch;margin-bottom:var(--s4)}
 .lead b{color:var(--text);font-weight:600}
 section{padding:var(--s5) 0;border-top:1px solid var(--stroke)}
-.eyebrow{font:600 13px var(--mono);color:var(--text-3);margin-bottom:var(--s2)}
 h2{font-size:clamp(22px,3.2vw,28px);font-weight:700;line-height:1.25;margin-bottom:var(--s3)}
 h3{font-size:18px;font-weight:600;margin:var(--s4) 0 var(--s2)}
 p{color:var(--text-2);max-width:68ch;margin-bottom:var(--s3)}
@@ -99,7 +99,6 @@ tr:last-child td{border-bottom:0}
 th{font:600 12px var(--mono);color:var(--text-3);text-transform:uppercase}
 td code{padding:1px 6px;border:1px solid var(--stroke);border-radius:4px;background:var(--raised)}
 .pills{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)}
-.pills a{padding:6px 14px;border:1px solid var(--hair);border-radius:4px;text-decoration:none;font:14px var(--mono);color:var(--text-2)}
 .pills a:hover,.pills a[aria-current]{color:var(--text);background:var(--raised)}
 footer{padding:var(--s6) var(--s4);text-align:center;color:var(--text-2);font-size:14px;border-top:1px solid var(--stroke);margin-top:var(--s5)}
 footer a{color:var(--text-2)}`;
@@ -112,127 +111,76 @@ function pillsHtml(activeSlug, suffix = "") {
   return `<div class="pills">${links.join("")}</div>`;
 }
 
-function renderPartComparison(lang, part) {
-  const mycCode = readSample(lang.slug, part.mycFile);
-  const otherCode = readSample(lang.slug, part.otherFile);
-  const playHref = `/mycel/play/#code=${b64url(mycCode)}`;
-  const otherOutHtml = part.otherOut !== null
-    ? `<span class="outl">output (${esc(lang.toolchain)})</span><pre class="out">${esc(part.otherOut)}</pre>`
-    : `<span class="outl">not run here (${esc(lang.toolchain)} not installed)</span><pre class="out dim">Save as ${esc(part.otherFile)} and run locally with ${esc(lang.toolchain)}.</pre>`;
+function renderSnippet(file, code, label, output, options = {}) {
+  const button = options.try ? `<button type="button" class="ide-edit" data-try="${esc(file)}" hidden>Try it</button>` : "";
+  return `<div class="sample"><div class="cap"><span>${esc(label)} &middot; ${esc(file)}</span>${button}</div>
+<pre><code>${esc(code)}</code></pre><span class="outl">${esc(options.outputLabel || "Output")}</span><pre class="out${options.error ? " err" : ""}">${esc(output)}</pre></div>`;
+}
 
+function renderPartComparison(lang, part, demos) {
+  const otherCode = readSample(lang.slug, part.otherFile);
+  const otherOut = part.otherOut ?? `Save as ${part.otherFile} and run locally with ${lang.toolchain}.`;
   return `<div class="compare">
-<div class="sample"><div class="cap"><span>${esc(part.otherFile)}</span><span>${esc(lang.name)}</span></div><pre>${esc(otherCode)}</pre>${otherOutHtml}</div>
-<div class="sample"><div class="cap"><span>${esc(part.mycFile)}</span><span>Mycel &middot; <a href="${playHref}">open in playground</a></span></div><pre>${esc(mycCode)}</pre><span class="outl">output (mycel)</span><pre class="out">${esc(part.mycOut)}</pre></div>
+${renderSnippet(part.otherFile, otherCode, lang.name, otherOut, { outputLabel: part.otherOut === null ? `Not run here (${lang.toolchain})` : `Output (${lang.toolchain})` })}
+${renderSnippet(part.mycFile, demos[part.mycFile], "Mycel", part.mycOut, { try: true })}
 </div>`;
 }
 
-function renderPart5(lang, part) {
-  const habitsHtml = part.habits.map((h) => {
-    const code = readSample(lang.slug, h.file);
-    return `<div class="sample" style="margin-top:var(--s4)"><div class="cap"><span>${esc(h.file)}</span><span>${esc(h.label)} &middot; <a href="/mycel/play/#code=${b64url(code)}">test in playground</a></span></div><pre>${esc(code)}</pre><span class="outl">compiler says (mycel check)</span><pre class="out err">${esc(h.diag)}</pre></div>`;
-  }).join("\n");
+export function lessonExercises(lang) {
+  return lang.parts.map((part) => ({
+    ...switchingExercise(lang, part, readSample),
+    demos: Object.fromEntries((part.num < 5
+      ? [part.mycFile]
+      : [...part.habits.map((h) => h.file), part.solutionFile]
+    ).map((file) => [file, readSample(lang.slug, file)])),
+    filename: part.starterFile || `exercise-0${part.num}.myc`,
+  }));
+}
 
-  const starterCode = readSample(lang.slug, part.starterFile);
-  const solCode = readSample(lang.slug, part.solutionFile);
+function renderExercise(lesson, part) {
+  return `<div class="switch-exercise">
+<h3>${part.projectTitle ? esc(part.projectTitle) : "Your turn"}</h3>
+<p class="task">${part.projectTitle ? "<b>Your turn.</b> " : ""}${lesson.task}</p>
+<div class="sample"><span class="outl">Expected output</span><pre class="out">${esc(lesson.tests[0].out)}</pre></div>
+<button type="button" class="ide-edit" data-try-exercise hidden>${part.projectTitle ? "Try it" : "Open exercise"}</button>
+<pre class="static"><code>${esc(lesson.code)}</code></pre>
+<noscript><p>Enable JavaScript to run exercises here. You can also copy the code into Mycel.</p></noscript>
+</div>`;
+}
 
+function renderPart(lang, lesson, i) {
+  const part = lang.parts[i];
+  if (part.num < 5) {
+    return `<p><b>Same:</b> ${part.same}</p>
+<p><b>Simpler or different:</b> ${part.simpler}</p>
+${renderPartComparison(lang, part, lesson.demos)}
+${renderExercise(lesson, part)}`;
+  }
+
+  const habits = part.habits.map((h) =>
+    renderSnippet(h.file, lesson.demos[h.file], h.label, h.diag, { try: true, outputLabel: "Compiler diagnostic (mycel check)", error: true })
+  ).join("\n");
   return `<h3>Real habit diagnostics from the compiler</h3>
-<p>When a ${esc(lang.name)} spelling slips in, Mycel names the habit and shows the Mycel form instead of a generic parse error.</p>
-<div class="habits-grid">
-${habitsHtml}
-</div>
-<h3>${esc(part.projectTitle)}</h3>
-<p>${part.projectPrompt}</p>
-<div class="sample"><div class="cap"><span>${esc(part.starterFile)}</span><span>starter &middot; <a href="/mycel/play/#code=${b64url(starterCode)}">open in playground</a></span></div><pre>${esc(starterCode)}</pre><span class="outl">starter output</span><pre class="out">${esc(part.starterOut)}</pre></div>
-<details class="solution"><summary>Show solution (${esc(part.solutionFile)})</summary>
-<p style="margin-top:var(--s3)">Run with defaults: <code>mycel run ${esc(part.solutionFile)}</code>. Pass custom CLI arguments after <code>--</code>: <code>mycel run ${esc(part.solutionFile)} -- ${esc(part.cliTestArgs.join(" "))}</code>.</p>
-<div class="sample"><div class="cap"><span>${esc(part.solutionFile)}</span><span>solution &middot; <a href="/mycel/play/#code=${b64url(solCode)}">open in playground</a></span></div><pre>${esc(solCode)}</pre><span class="outl">output (mycel run)</span><pre class="out">${esc(part.solutionOut)}</pre></div>
+<div class="habits-grid">${habits}</div>
+${renderExercise(lesson, part)}
+<details class="solution"><summary>Show project solution</summary>
+<p>In the browser, Run uses the sample input. On the command line, pass custom input with <code>mycel run ${esc(part.solutionFile)} -- "${esc(part.cliTestArgs.join(" "))}"</code>.</p>
+${renderSnippet(part.solutionFile, lesson.solution, "Mycel solution", part.solutionOut, { try: true })}
 </details>`;
 }
 
 export function renderLessonPage(lang) {
   const canonical = `https://ol1x.xyz/mycel/for/${lang.slug}/lessons/`;
-  const title = `Switching from ${lang.name} to Mycel: 5-part lesson`;
-  const desc = `A 5-part hands-on lesson for ${lang.titleName} switching to Mycel: side-by-side code, brace closures, .extract(Int), Result/?, ply, compiler habit diagnostics, and a CLI mini project.`;
-
-  const toc = lang.parts.map((p) => `<li><a href="#${p.id}">Part ${p.num}: ${esc(p.title)}</a></li>`).join("");
-  const sideToc = lang.parts.map((p) => `<li><a href="#${p.id}" data-toc-part="${esc(lang.slug)}:${p.num}"><span>${p.num}. ${esc(p.title)}</span></a></li>`).join("");
-
-  const sections = lang.parts.map((p) => {
-    const body = p.num < 5
-      ? `<p><b>Same:</b> ${p.same}</p>\n<p><b>Simpler or different:</b> ${p.simpler}</p>\n${renderPartComparison(lang, p)}`
-      : renderPart5(lang, p);
-
-    return `<section id="${p.id}" data-part="${p.num}" aria-labelledby="h-${p.id}">
-<div class="part-head">
-  <div><div class="eyebrow">Part ${p.num} of 5</div><h2 id="h-${p.id}">${esc(p.title)}</h2></div>
-  <button type="button" class="done-btn" data-mark="${esc(lang.slug)}:${p.num}" aria-pressed="false">Mark part ${p.num} done</button>
-</div>
-${body}
-</section>`;
-  }).join("\n");
-
-  const pkgNote = lang.foreignFlag
-    ? `Native Mycel packages (like <code>tensor</code>) install with <code>ply install tensor</code> (no flag). Foreign packages from ${esc(lang.pkgManager)} use <code>ply install &lt;pkg&gt; ${esc(lang.foreignFlag)}</code> (Python <code>--python</code> and npm <code>--npm</code> work in dev; <code>${esc(lang.foreignFlag)}</code> is recognised by <code>ply</code> and planned).`
-    : `Native Mycel packages (like <code>tensor</code>) install with <code>ply install tensor</code> (no flag) and record exact dependencies in <code>ply.json</code> and <code>ply.lock</code>, replacing ${esc(lang.pkgManager)} manifests for Mycel code.`;
-
-  const script = `<script>
-(function () {
-  var KEY = "mycel.switch.v1";
-  var slug = ${JSON.stringify(lang.slug)};
-  var state = {};
-  try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (_) { state = {}; }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) {} }
-  function notifyHost(partId, done) {
-    if (typeof window.mycelProgress === "undefined" || !window.mycelProgress) return;
-    try {
-      var p = window.mycelProgress;
-      if (done && typeof p.complete === "function") p.complete(partId);
-      else if (done && typeof p.markDone === "function") p.markDone(partId);
-      else if (typeof p.record === "function") p.record("switch", partId, done);
-    } catch (_) {}
-  }
-  function sync() {
-    var btns = document.querySelectorAll(".done-btn[data-mark]");
-    var doneCount = 0;
-    for (var i = 0; i < btns.length; i++) {
-      var id = btns[i].getAttribute("data-mark");
-      var on = !!state[id];
-      if (on) doneCount++;
-      btns[i].setAttribute("aria-pressed", on ? "true" : "false");
-      btns[i].textContent = on ? "Completed" : "Mark part " + (i + 1) + " done";
-    }
-    var status = document.getElementById("switch-progress");
-    if (status) status.textContent = doneCount + " / " + btns.length + " parts done";
-    var sideStatus = document.getElementById("switch-progress-side");
-    if (sideStatus) sideStatus.textContent = doneCount + " / " + btns.length + " done";
-    var tocLinks = document.querySelectorAll("[data-toc-part]");
-    for (var j = 0; j < tocLinks.length; j++) {
-      var pid = tocLinks[j].getAttribute("data-toc-part");
-      var existing = tocLinks[j].querySelector(".toc-done-mark");
-      if (state[pid]) {
-        if (!existing) {
-          var mark = document.createElement("span");
-          mark.className = "toc-done-mark";
-          mark.textContent = "done";
-          tocLinks[j].appendChild(mark);
-        }
-      } else if (existing) {
-        existing.remove();
-      }
-    }
-  }
-  document.addEventListener("click", function (e) {
-    var btn = e.target.closest && e.target.closest(".done-btn[data-mark]");
-    if (!btn) return;
-    var id = btn.getAttribute("data-mark");
-    state[id] = !state[id];
-    save();
-    notifyHost(id, !!state[id]);
-    sync();
-  });
-  sync();
-})();
-</script>`;
+  const title = `Switch from ${lang.name} to Mycel`;
+  const desc = `Five interactive Mycel lessons for ${lang.titleName}: runnable side-by-side examples, checked exercises and a CLI mini project.`;
+  const lessons = lessonExercises(lang);
+  const course = {
+    track: `switch-${lang.slug}`,
+    nextHref: "/mycel/learn/",
+    nextLabel: "the full Mycel tour",
+  };
+  const levels = [{ num: 0, title: `Switch from ${lang.name}`, desc: "Work through five exercises, from a first program to a small project.", badge: `${lang.name} → Mycel` }];
+  const interactiveData = JSON.stringify({ course, levels, lessons }).replace(/</g, "\\u003c");
 
   const html = `<!doctype html>
 <html lang="en" data-worker="/mycel/play/worker.js?v=0">
@@ -241,7 +189,8 @@ ${body}
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
-<meta name="theme-color" content="#0a0a0a">
+<meta name="theme-color" content="#1a1a1b" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1a1b" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" sizes="32x32" href="/mycel/brand/mycel-32.png">
 <link rel="apple-touch-icon" href="/mycel/brand/mycel-256.png">
 <link rel="canonical" href="${canonical}">
@@ -267,46 +216,33 @@ ${body}
   })}</script>
 <style>
 ${PAGE_CSS}
+${SWITCH_CSS}
 </style>
 <link rel="stylesheet" href="/mycel/site.css?v=2ba6e2e275">
+<link rel="stylesheet" href="/mycel/learn/learn.css?v=0">
 <link rel="stylesheet" href="/mycel/learn/ide.css?v=0">
 </head>
 <body data-switch-lesson>
 ${NAV}
-<header class="hero"><div class="wrap">
- <div class="crumbs"><a href="/">olix</a> / <a href="/mycel/">Mycel</a> / <a href="/mycel/for/${esc(lang.slug)}/">${esc(lang.name)}</a> / Switching lesson</div>
- <h1 class="page">${esc(title)}</h1>
- <p class="lead"><b>Written for ${esc(lang.titleName)}.</b> ${esc(lang.summary)}</p>
- <p>${pkgNote}</p>
- <p><a class="try" href="/mycel/play/">Open playground &rarr;</a> <a class="alt-btn" href="/mycel/for/${esc(lang.slug)}/">${esc(lang.name)} habit guide</a> <a class="alt-btn" href="/mycel/learn/">Full beginner tour</a></p>
- <div class="progress-bar"><span id="switch-progress">0 / 5 parts done</span><span>5 parts &middot; runnable samples &middot; CLI mini project</span></div>
- <ol class="toc">${toc}</ol>
-</div></header>
-<main><div class="wrap">
-<div class="reading-grid">
-<aside class="page-toc" id="switch-toc" aria-label="Lesson parts">
- <div class="page-toc-title">${esc(lang.name)} lesson &middot; <span id="switch-progress-side">0 / 5 done</span></div>
- <ol>${sideToc}<li><a href="#other-languages">Other languages</a></li></ol>
- <div class="toc-actions">
-  <a href="/mycel/for/${esc(lang.slug)}/">${esc(lang.name)} habit guide</a>
-  <a href="/mycel/play/">Open playground</a>
-  <a href="/mycel/learn/">Full beginner tour</a>
- </div>
-</aside>
-<div class="reading-main">
-${sections}
-<section id="other-languages" aria-labelledby="h-other-languages">
- <div class="eyebrow">All switching lessons</div>
- <h2 id="h-other-languages">Switch from another language</h2>
- <p>Pick the 5-part switching lesson for another language, or read the <a href="/mycel/docs/">full Mycel docs</a>.</p>
- ${pillsHtml(lang.slug, "lessons/")}
-</section>
+<main class="wrap">
+<h1 class="page">${esc(title)}</h1>
+<p class="lead">${esc(lang.summary)}</p>
+<div id="tour">
+${render(lessons, levels, { ...course, renderLesson: (lesson, i) => renderPart(lang, lesson, i) })}
 </div>
+${renderWorkspace()}
+<div class="after">
+<h2 id="other-languages">Switch from another language</h2>
+${pillsHtml(lang.slug, "lessons/")}
+<p><a href="/mycel/for/${esc(lang.slug)}/">${esc(lang.name)} habit guide</a> &middot; <a href="/mycel/docs/">Mycel docs</a></p>
 </div>
-</div></main>
+</main>
 ${FOOTER}
+<script id="switch-course" type="application/json">${interactiveData}</script>
+<script src="/mycel/learn/progress.js?v=0"></script>
 <script src="/mycel/learn/ide.js?v=0"></script>
-${script}
+<script src="/mycel/learn/lessons.js?v=0"></script>
+<script src="/mycel/learn/tour.js?v=0"></script>
 </body>
 </html>
 `;
@@ -385,7 +321,8 @@ export function renderExtraGuidePage(lang) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
-<meta name="theme-color" content="#0a0a0a">
+<meta name="theme-color" content="#1a1a1b" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1a1b" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" sizes="32x32" href="/mycel/brand/mycel-32.png">
 <link rel="apple-touch-icon" href="/mycel/brand/mycel-256.png">
 <link rel="canonical" href="${canonical}">
@@ -420,7 +357,7 @@ ${NAV}
  <div class="crumbs"><a href="/">olix</a> / <a href="/mycel/">Mycel</a> / ${esc(lang.titleName)}</div>
  <h1 class="page">Mycel for ${esc(lang.titleName)}</h1>
  <p class="lead">${g.lead}</p>
- <p style="margin-top:var(--s4)"><a class="try" href="/mycel/for/${esc(lang.slug)}/lessons/">5-part switching lesson &rarr;</a> <a class="alt-btn" href="/mycel/play/">Try Mycel in your browser &rarr;</a></p>
+ <p style="margin-top:var(--s4)"><a class="try" href="/mycel/for/${esc(lang.slug)}/lessons/">Start the five-part course</a> <a class="alt-btn" href="/mycel/play/">Open playground</a></p>
 </div></header>
 <main><div class="wrap">
 <div class="reading-grid">
@@ -435,14 +372,13 @@ ${NAV}
   <li><a href="#other-languages">Other languages</a></li>
  </ul>
  <div class="toc-actions">
-  <a href="/mycel/for/${esc(lang.slug)}/lessons/">5-part switching lesson &rarr;</a>
+  <a href="/mycel/for/${esc(lang.slug)}/lessons/">Start the five-part course</a>
   <a href="/mycel/play/">Open playground</a>
  </div>
 </aside>
 <div class="reading-main">
 <section id="same" class="sec-split">
  <div class="sec-prose">
-  <div class="eyebrow">Same</div>
   <h2>What is the same</h2>
   <p>${g.same}</p>
  </div>
@@ -451,12 +387,10 @@ ${NAV}
  </div>
 </section>
 <section id="different">
- <div class="eyebrow">Different</div>
  <h2>What is different</h2>
  <ul class="pts">${ptsHtml}</ul>
 </section>
 <section id="habits">
- <div class="eyebrow">Habit fix-its</div>
  <h2>${esc(lang.name)} habits and what Mycel says</h2>
  <p>Mycel recognises common ${esc(lang.name)} keywords, types, and operators and tells you the Mycel spelling.</p>
  <div class="sample"><div class="cap"><span>${esc(g.habitFile)}</span><span><a href="/mycel/play/#code=${b64url(habitCode)}">open in playground</a></span></div><pre>${esc(habitCode)}</pre><span class="outl">compiler says</span><pre class="out err">${esc(g.habitDiag)}</pre></div>
@@ -465,17 +399,14 @@ ${rowsHtml}
  </tbody></table></div>
 </section>
 <section id="packages">
- <div class="eyebrow">Packages</div>
  <h2>${esc(g.packagesTitle)}</h2>
  <p>${g.packagesDesc}</p>
 </section>
 <section id="switching-lesson">
- <div class="eyebrow">Switching lesson</div>
  <h2>Go through the 5-part ${esc(lang.name)} switching lesson</h2>
  <p>Walk through side-by-side examples, brace closures, <code>.extract(Int)</code>, <code>Result</code>/<code>?</code>, real compiler diagnostics, and a CLI mini project in the <a href="/mycel/for/${esc(lang.slug)}/lessons/">5-part ${esc(lang.name)} to Mycel lesson</a>.</p>
 </section>
 <section id="other-languages">
- <div class="eyebrow">More</div>
  <h2>Other starting points</h2>
  <p>Pick the guide closest to the language you know, or take the full tour.</p>
  ${pillsHtml(lang.slug)}
@@ -489,14 +420,14 @@ ${FOOTER}
   return stamp(html);
 }
 
-// Updates an existing site/public/mycel/for/<lang>/index.html cleanly so it links to lessons/ and includes all 8 pills.
+// Updates an existing site/public/mycel/for/<lang>/index.html cleanly so it links to lessons/ and includes all eight language links.
 export function updateExistingGuideHtml(slug, html) {
   const lessonHref = `/mycel/for/${slug}/lessons/`;
   let next = html;
   if (!next.includes(lessonHref)) {
     next = next.replace(
       `<a class="try" href="/mycel/play/">Try Mycel in your browser &rarr;</a>`,
-      `<a class="try" href="${lessonHref}">5-part switching lesson &rarr;</a> <a class="try" href="/mycel/play/">Try Mycel in your browser &rarr;</a>`
+      `<a class="try" href="${lessonHref}">Start the five-part course</a> <a class="try" href="/mycel/play/">Open playground</a>`
     );
   }
   const pillsRe = /<div class="pills">[\s\S]*?<\/div>/;

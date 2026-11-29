@@ -1,7 +1,6 @@
-# Optionals, Result/?, plain imports, and tensor via ply
+# Optionals, Result/? and built-in imports
 import http
 import json
-import tensor
 
 fn parseMinutes(raw: String) -> Result<Int, String> {
   if let m = raw.toInt() {
@@ -17,5 +16,5 @@ print(maybe ?? 0)
 print(parseMinutes("24"), parseMinutes("bad"))
 
 let res = http.text("ok", status: 200)
-let t = tensor.array([4.0, 5.0, 6.0])
-print(res.status, json.encode({"mean": t.mean().item()}))
+let t = [4.0, 5.0, 6.0]
+print(res.status, json.encode({"mean": sum(t) / len(t)}))

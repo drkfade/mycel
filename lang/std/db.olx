@@ -1,7 +1,7 @@
 import sqlite
 
 # Simple databases and key-value stores over SQLite.
-# Needs write permission to the database file (run with --allow-write).
+# Plain runs and opev can write database files. --files=false and --files=read block file databases.
 #
 # Key-Value store:
 #   let kv = db.openKV("settings.db").unwrap()

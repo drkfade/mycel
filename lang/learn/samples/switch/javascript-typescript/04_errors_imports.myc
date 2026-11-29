@@ -1,7 +1,6 @@
-# Optionals, Result/?, plain imports, and tensor via ply
+# Optionals, Result/? and built-in imports
 import http
 import json
-import tensor
 
 fn parsePort(raw: String) -> Result<Int, String> {
   if let p = raw.toInt() {
@@ -18,5 +17,5 @@ print(parsePort("nope"))
 
 let reply = http.text("ready", status: 200)
 let v: json.Json = {"ok": true, "status": 200}
-let t = tensor.array([2.0, 4.0, 6.0])
-print(v.stringify(), reply.status, t.sum().item())
+let t = [2.0, 4.0, 6.0]
+print(v.stringify(), reply.status, sum(t))

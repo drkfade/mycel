@@ -22,5 +22,4 @@ fs.mkdirSync(site, { recursive: true });
 fs.cpSync(path.join(lang, '../site/public/mycel/play'), site, { recursive: true });
 execFileSync(process.execPath, [path.join(compiler, 'node_modules/typescript/bin/tsc'), '-p', path.join(compiler, 'tsconfig.json')], { stdio: 'inherit' });
 execFileSync(process.execPath, [path.join(compiler, 'web/build.mjs')], { stdio: 'inherit' });
-const tests = fs.readdirSync(path.join(compiler, 'dist/tests')).filter(x => x.endsWith('.test.js')).sort().map(x => path.join(compiler, 'dist/tests', x));
-execFileSync(process.execPath, ['--test', '--test-concurrency=1', ...tests], { cwd: compiler, stdio: 'inherit' });
+execFileSync(process.execPath, ['tests/run-built.mjs'], { cwd: compiler, stdio: 'inherit' });

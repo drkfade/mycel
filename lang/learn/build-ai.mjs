@@ -25,7 +25,7 @@ function ownDataHtml(l) {
 ${o.text}
 <p class="task"><b>Your turn.</b> ${o.task}</p>
 <details class="solution"><summary>Show the solution</summary>
-<p class="lesson-meta">Save as <code>${o.file}.myc</code> &middot; run with <code>mycel run --allow-read=. ${o.file}.myc</code> from the folder that holds <code>${o.data}</code></p>
+<p class="lesson-meta">Save as <code>${o.file}.myc</code> &middot; run with <code>myc ${o.file}.myc</code> from the folder that holds <code>${o.data}</code></p>
 <pre class="static"><code>${esc(sol)}</code></pre>
 <p class="lesson-meta">Output</p>
 <pre class="static"><code>${esc(o.out)}</code></pre>
@@ -38,7 +38,6 @@ export function renderAiLessonsJs() {
     lessons: lessons.map((l) => ({
       id: l.id,
       unit: l.unit,
-      points: l.points,
       browserRunnable: !!l.browserRunnable,
       file: l.file,
       title: l.title,
@@ -66,19 +65,16 @@ export function render() {
   }));
 
   const pathUnitsHtml = byUnit.map(({ u, items }) => {
-    const uPts = items.reduce((a, { l }) => a + (l.points || 0), 0);
-    const lanes = [0, -1, 0, 1];
     const nodesHtml = items.map(({ l, idx }, stepIdx) => {
-      const lane = lanes[stepIdx % lanes.length];
       const runMode = l.browserRunnable ? "Browser" : "CLI";
-      return `<div class="path-row" data-lane="${lane}" data-node-row="${l.id}">
+      return `<div class="path-row" data-node-row="${l.id}">
   <a href="#${l.id}" class="path-node${u.num > 0 ? " is-locked" : ""}" data-node="${l.id}" data-go="${idx}" data-unit="${u.num}">
     <span class="node-dot" aria-hidden="true">${idx + 1}</span>
     <span class="node-info">
-      <span class="node-title">${idx + 1}. ${esc(l.title)}</span>
-      <span class="node-meta">Step ${stepIdx + 1} of ${items.length} &middot; ${l.points} XP &middot; ${runMode}</span>
+      <span class="node-title">${esc(l.title)}</span>
+      <span class="node-meta">${runMode}</span>
     </span>
-    <span class="node-pill">${u.num === 0 && stepIdx === 0 ? "Start" : u.num > 0 ? "Locked" : "Ready"}</span>
+    <span class="node-pill">${u.num === 0 && stepIdx === 0 ? "Start" : u.num > 0 ? "Locked" : ""}</span>
   </a>
 </div>`;
     }).join("\n");
@@ -88,11 +84,11 @@ export function render() {
     return `<section class="unit-card${u.num > 0 ? " is-locked" : ""}" data-unit="${u.num}" aria-labelledby="ai-unit-h-${u.num}">
 <div class="unit-head">
   <div>
-    <div class="unit-title" id="ai-unit-h-${u.num}"><span class="unit-kicker">Unit ${u.num + 1}</span> ${esc(u.title)}</div>
+    <h2 class="unit-title" id="ai-unit-h-${u.num}"><span class="unit-kicker">Unit ${u.num + 1}</span> ${esc(u.title)}</h2>
     <p class="unit-desc">${esc(u.desc)}</p>
   </div>
   <div class="unit-right">
-    <span class="unit-count" data-unit-count="${u.num}">0 / ${items.length} &middot; ${uPts} XP</span>
+    <span class="unit-count" data-unit-count="${u.num}">0 of ${items.length} completed</span>
     <span class="unit-award" data-unit-badge="${u.num}">${esc(u.badge)}</span>
     ${skipBtn}
   </div>
@@ -125,7 +121,7 @@ ${nodesHtml}
   <span class="step-label">Unit ${u ? u.num + 1 : 1} &middot; Step ${stepPos} of ${siblings.length}</span>
   <span class="step-dots" aria-hidden="true">${stepDots}</span>
 </div>
-<p class="lesson-meta">Lesson ${i + 1} of ${n} &middot; ${l.points} XP &middot; save as <code>${l.file}.myc</code>${flags}</p>
+<p class="lesson-meta">Lesson ${i + 1} of ${n} &middot; save as <code>${l.file}.myc</code>${flags}</p>
 <h2 id="h-${l.id}" tabindex="-1"><span class="num">${i + 1}.</span> ${esc(l.title)}</h2>
 ${l.text}
 <p class="lesson-meta">Example</p>
@@ -143,25 +139,26 @@ ${l.ownData ? ownDataHtml(l) : ""}
 </section>`;
   }).join("\n");
 
-  const desc = "Fifteen lessons on AI development in Mycel: rules, counting words, nearest neighbour, a learning neuron, text as numbers, calling a language model, a chatbot app, testing an AI, and a tiny transformer built with the tensor package. Runnable examples.";
+  const desc = "Sixteen lessons on AI development in Mycel, from rule-based bots and learning neurons to a tiny transformer, subword tokens, and planning larger training runs. Runnable examples.";
   const html = `<!doctype html>
 <html lang="en" data-worker="/mycel/play/worker.js?v=143449718d">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Learn AI development in Mycel: fifteen lessons with runnable examples</title>
+<title>Learn AI development in Mycel: sixteen lessons with runnable examples</title>
 <meta name="description" content="${esc(desc)}">
-<meta name="theme-color" content="#0b0d10">
+<meta name="theme-color" content="#1a1a1b" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1a1b" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" sizes="32x32" href="/mycel/brand/mycel-32.png">
 <link rel="apple-touch-icon" href="/mycel/brand/mycel-256.png">
 <link rel="canonical" href="https://ol1x.xyz/mycel/learn/ai/">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://ol1x.xyz/mycel/learn/ai/">
-<meta property="og:title" content="Learn AI development in Mycel: fifteen lessons with runnable examples">
+<meta property="og:title" content="Learn AI development in Mycel: sixteen lessons with runnable examples">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:image" content="https://ol1x.xyz/mycel/brand/mycel-512.png">
 <meta name="twitter:card" content="summary">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Course", "name": "AI development in Mycel", "description": "Fifteen beginner lessons on AI development in the Mycel programming language, each with a runnable example and an exercise, ending with a tiny transformer built with the tensor package.", "url": "https://ol1x.xyz/mycel/learn/ai/", "inLanguage": "en", "numberOfCredits": 0, "provider": {"@type": "Organization", "name": "olix", "url": "https://ol1x.xyz/"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Course", "name": "AI development in Mycel", "description": "${desc}", "url": "https://ol1x.xyz/mycel/learn/ai/", "inLanguage": "en", "numberOfCredits": 0, "provider": {"@type": "Organization", "name": "olix", "url": "https://ol1x.xyz/"}}</script>
 <link rel="stylesheet" href="/mycel/site.css?v=2ba6e2e275">
 <link rel="stylesheet" href="/mycel/learn/learn.css?v=0">
 <link rel="stylesheet" href="/mycel/learn/ide.css?v=0">
@@ -176,22 +173,22 @@ details.solution summary{cursor:pointer;font-weight:600;margin-bottom:8px}
 ${NAV}
 
 <main class="wrap">
-<p class="lesson-meta"><a href="/mycel/learn/">Learn Mycel</a> &middot; AI track</p>
+<p class="lesson-meta"><a href="/mycel/learn/">All Mycel lessons</a></p>
 <h1>${esc(track.title)}</h1>
 <p class="intro">${esc(track.intro)}</p>
-<p>New to Mycel? Start with the <a href="/mycel/learn/">Mycel tour</a>. Want real data to train the lesson 15 model on? <a href="/mycel/learn/ai/data/">Download the training data</a>: five free text sets, with the real loss and sample from training on each.</p>
+<p>New to Mycel? Start with the <a href="/mycel/learn/">Mycel tour</a>. The <a href="/mycel/learn/ai/data/">training data page</a> has recorded results for lesson 15 and larger sets for lesson 16.</p>
 
 <div id="learn-hud" class="learn-hud" hidden></div>
 <div id="next-hero" class="next-hero" hidden>
   <div>
     <div class="next-hero-meta" id="hero-meta">Up next &middot; Unit 1</div>
     <h2 class="next-hero-title" id="hero-title">1. What AI is, in plain words</h2>
-    <p class="next-hero-sub" id="hero-sub">Step 1 of 5 &middot; 15 XP</p>
+    <p class="next-hero-sub" id="hero-sub">Step 1 of 5</p>
   </div>
-  <button type="button" class="big-go-btn" id="hero-go-btn">Start lesson &rarr;</button>
+  <button type="button" class="big-go-btn" id="hero-go-btn">Start course</button>
 </div>
 <div id="view-tabs" class="view-tabs" hidden>
-  <button type="button" class="tab-btn active" id="tab-path" aria-pressed="true">Learning path (${n})</button>
+  <button type="button" class="tab-btn active" id="tab-path" aria-pressed="true">Learning path</button>
   <button type="button" class="tab-btn" id="tab-lesson" aria-pressed="false">Current lesson</button>
 </div>
 
@@ -243,7 +240,6 @@ ${body}
     <div id="explain-panel" class="explain-panel" hidden>
      <div id="explain-body"></div>
      <div class="behind-explain">
-      <span class="prog-note">Using this explanation never costs XP.</span>
       <button id="show-solution-btn" type="button" class="solution-reveal-btn">Show solution</button>
      </div>
      <div id="solution-box" class="solution-box" hidden><pre id="solution-code"></pre></div>
@@ -267,7 +263,8 @@ and put them together:</p>
 <li>a bigram name generator (lesson 13): counts, smoothing, training with <code>crossEntropy</code>, sampling,</li>
 <li>one attention head (lesson 14): queries, keys, values, the causal mask and softmax,</li>
 <li>a tiny GPT (lesson 15): embeddings, two blocks of attention and a small network, training and generation,</li>
-<li>training on your own data: a download of plain text, one line at a time, with the real results on the <a href="/mycel/learn/ai/data/">training data page</a>.</li>
+<li>training on your own data: a download of plain text, one line at a time, with the real results on the <a href="/mycel/learn/ai/data/">training data page</a>,</li>
+<li>scaling up (lesson 16): a subword tokenizer, a training budget, and a plan for moving to the Mac GPU.</li>
 </ul>
 <p><b>What to try next.</b></p>
 <ul>
@@ -277,7 +274,7 @@ and put them together:</p>
 <li>Make the names more or less random with temperature: divide the scores by a number before the softmax, as in
 <code>(logits / 0.8).softmax()</code>.</li>
 <li>Train on your own list of words instead of <code>names.txt</code>, or on one of the <a href="/mycel/learn/ai/data/">training data</a> sets.</li>
-<li>Save the trained weights with <code>tensor.save</code> (it needs <code>--allow-write</code>) and load them with
+<li>Save the trained weights with <code>tensor.save</code> in a plain local run with file writes enabled and load them with
 <code>tensor.load</code>, then read the tensor package's README for every function it has.</li>
 </ul>
 </section>

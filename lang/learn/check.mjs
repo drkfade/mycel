@@ -57,7 +57,7 @@ try {
     const tmpFile = path.join(tmpDir, `${sample.f}.myc`);
     fs.writeFileSync(tmpFile, sample.code, 'utf8');
 
-    const runOut = execFileSync(mycelBin, ['run', '--allow-all', tmpFile], {
+    const runOut = execFileSync(mycelBin, [tmpFile], {
       encoding: 'utf8',
       cwd: tmpDir
     }).trim();
@@ -92,7 +92,7 @@ console.log('learn-mycel.html self-contained structure and tests PASSED.');
 // (Runs before the tour check, which exits the process on its own failures.)
 await import('./check-ai.mjs');
 
-// The 5-part "Switching to Mycel" lessons under /mycel/for/<lang>/lessons/.
+// The switching samples, interactive exercises, and shared progress on /mycel/for/<lang>/lessons/.
 await import('./check-switch.mjs');
 
 // The interactive tour on /mycel/learn/ and the site pages, through the playground bundle visitors run.

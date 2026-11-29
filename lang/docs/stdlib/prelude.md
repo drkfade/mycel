@@ -108,6 +108,16 @@ interface Iterable<T>
 fn iter() -> Iterator<T>
 ```
 
+## round
+
+```mycel
+fn round(value: Float, digits: Int = 0) -> Float
+```
+
+Round to decimal places, with ties away from zero. Negative digits round to tens,
+hundreds and beyond. For example, `round(14.85, 1)` gives `14.9`. Use `x.round()`
+to get an Int.
+
 ## Int
 
 ```ply

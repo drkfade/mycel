@@ -1,8 +1,10 @@
 // Scan bytes, not strings(1) output: this also catches paths inside the embedded SEA script.
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 export function checkArtifact(file) {
-  const bytes = fs.readFileSync(file);
+  const raw = fs.readFileSync(file);
+  const bytes = file.endsWith('.tar.gz') ? gunzipSync(raw) : raw;
   for (const forbidden of ['/Users/', 'olxcore', 'codecli', '~/.olx']) {
     if (bytes.includes(Buffer.from(forbidden))) throw new Error(`${file}: forbidden artifact content ${JSON.stringify(forbidden)}`);
   }

@@ -1,7 +1,8 @@
 "use strict";
-// The maths behind the `tensor` package: n-d arrays of 64-bit floats with reverse-mode autograd.
-// Pure JavaScript, no dependencies, no I/O. index.cjs wires these into Mycel.
+// Row-major tensors with reverse-mode autograd. Accelerate is optional.
 // Every error thrown here is a TensorError whose message is written for a beginner.
+const accel = require("./accel.cjs")();
+const backend = () => accel ? "accelerate" : "js";
 
 class TensorError extends Error {
   constructor(message) { super(message); this.name = "TensorError"; }
@@ -18,6 +19,12 @@ function describeShape(shape) {
 }
 const sizeOf = (shape) => shape.reduce((a, b) => a * b, 1);
 const sameShape = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+function arrayType(dtype) {
+  if (dtype === "f64") return Float64Array;
+  if (dtype === "f32") return Float32Array;
+  throw new TensorError(`Unknown tensor dtype ${JSON.stringify(dtype)}. Use "f64" or "f32".`);
+}
+const combinedType = (...tensors) => tensors.every((t) => t.dtype === "f32") ? Float32Array : Float64Array;
 
 function checkShape(shape, what = "shape") {
   if (!Array.isArray(shape)) throw new TensorError(`${what} must be a list of whole numbers like [2, 3], but got ${String(shape)}.`);
@@ -80,17 +87,18 @@ class Rng {
 
 class Tensor {
   constructor(data, shape) {
-    this.data = data;            // Float64Array, row-major
+    this.data = data;            // Float64Array or Float32Array, row-major
     this.shape = shape;          // plain array of numbers
     this.requiresGrad = false;
-    this.gdata = null;           // Float64Array, same size, allocated when needed
+    this.gdata = null;           // same dtype and size, allocated when needed
     this._prev = null;           // parent tensors, only when this came from a tracked op
     this._back = null;           // () => void, pushes this.gdata into the parents
     this._op = "";
   }
   get size() { return this.data.length; }
   get ndim() { return this.shape.length; }
-  needGrad() { if (!this.gdata) this.gdata = new Float64Array(this.data.length); return this.gdata; }
+  get dtype() { return this.data instanceof Float32Array ? "f32" : "f64"; }
+  needGrad() { if (!this.gdata) this.gdata = new this.data.constructor(this.size); return this.gdata; }
 }
 
 function make(data, shape, parents, op, back) {
@@ -104,33 +112,33 @@ const noGrad = { on: false };
 
 // ---------- creation ----------
 
-function fromData(values, shape) {
+function fromData(values, shape, dtype = "f64") {
   checkShape(shape);
   const n = sizeOf(shape);
   if (values.length !== n) {
     throw new TensorError(`Cannot make ${describeShape(shape)} (that needs ${n} numbers) from a list of ${values.length} numbers.`);
   }
-  const data = new Float64Array(n);
+  const data = new (arrayType(dtype))(n);
   for (let i = 0; i < n; i++) data[i] = Number(values[i]);
   return new Tensor(data, shape.slice());
 }
-const zeros = (shape) => new Tensor(new Float64Array(sizeOf(checkShape(shape))), shape.slice());
-function full(shape, v) { const t = zeros(shape); t.data.fill(v); return t; }
-const ones = (shape) => full(shape, 1);
-function scalar(x) { return new Tensor(Float64Array.of(Number(x)), []); }
+const zeros = (shape, dtype = "f64") => new Tensor(new (arrayType(dtype))(sizeOf(checkShape(shape))), shape.slice());
+function full(shape, v, dtype) { const t = zeros(shape, dtype); t.data.fill(v); return t; }
+const ones = (shape, dtype) => full(shape, 1, dtype);
+function scalar(x, dtype = "f64") { return new Tensor(arrayType(dtype).of(Number(x)), []); }
 function arange(n) {
   if (!Number.isInteger(n) || n < 0) throw new TensorError(`arange(n) needs a whole number that is 0 or more, but got ${n}.`);
   const t = new Tensor(new Float64Array(n), [n]);
   for (let i = 0; i < n; i++) t.data[i] = i;
   return t;
 }
-function randn(rng, shape, std = 1) {
-  const t = zeros(shape);
+function randn(rng, shape, std = 1, dtype) {
+  const t = zeros(shape, dtype);
   for (let i = 0; i < t.data.length; i++) t.data[i] = rng.normal() * std;
   return t;
 }
-function rand(rng, shape) {
-  const t = zeros(shape);
+function rand(rng, shape, dtype) {
+  const t = zeros(shape, dtype);
   for (let i = 0; i < t.data.length; i++) t.data[i] = rng.random();
   return t;
 }
@@ -151,6 +159,14 @@ function causalMask(n) {
 }
 function detach(a) { return new Tensor(a.data.slice(), a.shape.slice()); }
 function copyOf(a) { return detach(a); }
+function astype(a, dtype) {
+  const Type = arrayType(dtype);
+  if (a.data.constructor === Type) return a;
+  return make(Type.from(a.data), a.shape.slice(), [a], "astype", (t) => () => {
+    const ga = a.needGrad(), g = t.gdata;
+    for (let i = 0; i < g.length; i++) ga[i] += g[i];
+  });
+}
 
 // ---------- broadcasting ----------
 
@@ -166,7 +182,7 @@ function broadcastShape(sa, sb, opName) {
         `Shapes [${sa.join(", ")}] and [${sb.join(", ")}] do not line up: the sizes ${da} and ${db} differ at position ${i - n} ` +
         `(counting from the end). Two sizes fit when they are equal or one of them is 1.`);
     }
-    out[i] = Math.max(da, db);
+    out[i] = da === 1 ? db : da;
   }
   return out;
 }
@@ -200,10 +216,13 @@ function binary(a, b, name, verb, f, dfa, dfb, kind) {
   const shape = broadcastShape(a.shape, b.shape, verb);
   const n = sizeOf(shape);
   const ma = indexMap(a.shape, shape), mb = indexMap(b.shape, shape);
-  const out = new Float64Array(n), x = a.data, y = b.data;
+  const Type = combinedType(a, b);
+  const out = new Type(n), x = a.data, y = b.data;
   const suffixRows = !!kind && !ma && !!mb && y.length > 1 && b.ndim <= shape.length && b.shape.every((d, i) => d === shape[shape.length - b.ndim + i]);
   if (!ma && !mb && kind) { // same shape: plain loops
-    if (kind === "add") for (let i = 0; i < n; i++) out[i] = x[i] + y[i];
+    if (accel && n >= 256 && x.constructor === Type && y.constructor === Type) {
+      accel.binary(x, y, out, kind === "add" ? 0 : kind === "sub" ? 1 : 2);
+    } else if (kind === "add") for (let i = 0; i < n; i++) out[i] = x[i] + y[i];
     else if (kind === "sub") for (let i = 0; i < n; i++) out[i] = x[i] - y[i];
     else for (let i = 0; i < n; i++) out[i] = x[i] * y[i];
   } else if (suffixRows) { // e.g. table + bias row: the right side repeats along the leading axes
@@ -248,15 +267,15 @@ function binary(a, b, name, verb, f, dfa, dfb, kind) {
   });
 }
 
-const asT = (v) => (v instanceof Tensor ? v : scalar(v));
-const add = (a, b) => binary(a, asT(b), "add", "add these two tensors", (x, y) => x + y, () => 1, () => 1, "add");
-const sub = (a, b) => binary(a, asT(b), "sub", "subtract these two tensors", (x, y) => x - y, () => 1, () => -1, "sub");
-const mul = (a, b) => binary(a, asT(b), "mul", "multiply these two tensors", (x, y) => x * y, (x, y) => y, (x) => x, "mul");
-const div = (a, b) => binary(a, asT(b), "div", "divide these two tensors", (x, y) => x / y, (x, y) => 1 / y, (x, y) => -x / (y * y));
-const maximum = (a, b) => binary(a, asT(b), "maximum", "take the larger of these two tensors", (x, y) => (x >= y ? x : y), (x, y) => (x >= y ? 1 : 0), (x, y) => (x >= y ? 0 : 1));
+const asT = (a, v) => (v instanceof Tensor ? v : scalar(v, a.dtype));
+const add = (a, b) => binary(a, asT(a, b), "add", "add these two tensors", (x, y) => x + y, () => 1, () => 1, "add");
+const sub = (a, b) => binary(a, asT(a, b), "sub", "subtract these two tensors", (x, y) => x - y, () => 1, () => -1, "sub");
+const mul = (a, b) => binary(a, asT(a, b), "mul", "multiply these two tensors", (x, y) => x * y, (x, y) => y, (x) => x, "mul");
+const div = (a, b) => binary(a, asT(a, b), "div", "divide these two tensors", (x, y) => x / y, (x, y) => 1 / y, (x, y) => -x / (y * y));
+const maximum = (a, b) => binary(a, asT(a, b), "maximum", "take the larger of these two tensors", (x, y) => (x >= y ? x : y), (x, y) => (x >= y ? 1 : 0), (x, y) => (x >= y ? 0 : 1));
 
 function unary(a, name, f, df) {
-  const n = a.data.length, out = new Float64Array(n), x = a.data;
+  const n = a.data.length, out = new a.data.constructor(n), x = a.data;
   for (let i = 0; i < n; i++) out[i] = f(x[i]);
   return make(out, a.shape.slice(), [a], name, (t) => () => {
     if (!a.requiresGrad) return;
@@ -299,9 +318,33 @@ function mmForward(A, ao, B, bo, C, co, m, k, n) {
 }
 /** copy of the rows x cols block at `off`, transposed (cols x rows) */
 function transposed(X, off, rows_, cols) {
-  const out = new Float64Array(rows_ * cols);
+  const out = new X.constructor(rows_ * cols);
   for (let i = 0; i < rows_; i++) for (let j = 0; j < cols; j++) out[j * rows_ + i] = X[off + i * cols + j];
   return out;
+}
+
+function gemmBlock(A, ao, B, bo, C, co, m, k, n, ta = false, tb = false, accumulate = false) {
+  if (!m || !k || !n) return;
+  if (accel && A.constructor === C.constructor && B.constructor === C.constructor &&
+      Math.max(m, k, n) <= 0x7fffffff) {
+    accel.gemm(A, ao, B, bo, C, co, m, k, n, ta, tb, accumulate);
+    return;
+  }
+  if (ta) { A = transposed(A, ao, k, m); ao = 0; }
+  if (tb) { B = transposed(B, bo, n, k); bo = 0; }
+  if (C instanceof Float64Array) {
+    mmForward(A, ao, B, bo, C, co, m, k, n);
+    return;
+  }
+  // Accumulate in double on the JS path, rounding once per output element.
+  const row = new Float64Array(n);
+  for (let i = 0; i < m; i++) {
+    const offset = co + i * n;
+    if (accumulate) row.set(C.subarray(offset, offset + n));
+    else row.fill(0);
+    mmForward(A, ao + i * k, B, bo, row, 0, 1, k, n);
+    C.set(row, offset);
+  }
 }
 
 function matmul(a, b) {
@@ -327,17 +370,17 @@ function matmul(a, b) {
   // a plain table on the right is shared by every batch item, so the batch folds into one tall matmul
   const shared = batchB.length === 0;
   const nb = shared ? 1 : sizeOf(batch), mm = shared ? sizeOf(batch) * m : m;
-  const out = new Float64Array(nb * mm * n);
-  for (let t = 0; t < nb; t++) mmForward(a.data, t * mm * k, b.data, shared ? 0 : t * k * n, out, t * mm * n, mm, k, n);
+  const out = new (combinedType(a, b))(nb * mm * n);
+  for (let t = 0; t < nb; t++) gemmBlock(a.data, t * mm * k, b.data, shared ? 0 : t * k * n, out, t * mm * n, mm, k, n);
   return make(out, batch.concat([m, n]), [a, b], "matmul", (res) => () => {
     const G = res.gdata;
     if (a.requiresGrad) { // dA = G times B^T
       const ga = a.needGrad();
-      for (let t = 0; t < nb; t++) mmForward(G, t * mm * n, transposed(b.data, shared ? 0 : t * k * n, k, n), 0, ga, t * mm * k, mm, n, k);
+      for (let t = 0; t < nb; t++) gemmBlock(G, t * mm * n, b.data, shared ? 0 : t * k * n, ga, t * mm * k, mm, n, k, false, true, true);
     }
     if (b.requiresGrad) { // dB = A^T times G
       const gb = b.needGrad();
-      for (let t = 0; t < nb; t++) mmForward(transposed(a.data, t * mm * k, mm, k), 0, G, t * mm * n, gb, shared ? 0 : t * k * n, k, mm, n);
+      for (let t = 0; t < nb; t++) gemmBlock(a.data, t * mm * k, G, t * mm * n, gb, shared ? 0 : t * k * n, k, mm, n, true, false, true);
     }
   });
 }
@@ -384,7 +427,7 @@ function permute(a, axes) {
       cur -= str[d] * outShape[d]; idx[d] = 0;
     }
   }
-  const out = new Float64Array(a.size);
+  const out = new a.data.constructor(a.size);
   for (let k = 0; k < out.length; k++) out[k] = a.data[map[k]];
   return make(out, outShape, [a], "permute", (t) => () => {
     if (!a.requiresGrad) return;
@@ -420,7 +463,7 @@ function rows(a, start, end) {
 function indexSelect(a, ids) {
   if (a.ndim === 0) throw new TensorError("indexSelect needs a list or table, but this is a single number.");
   const len = a.shape[0], inner = a.size / (len || 1), n = ids.length;
-  const out = new Float64Array(n * inner);
+  const out = new a.data.constructor(n * inner);
   for (let i = 0; i < n; i++) {
     const id = ids[i];
     if (!Number.isInteger(id) || id < 0 || id >= len) {
@@ -448,8 +491,9 @@ function reducedShape(shape, ax, keep) { return keep ? shape.map((d, i) => (i ==
 function sum(a, axis, keep = false) {
   if (axis === undefined || axis === null) {
     let s = 0;
-    for (let i = 0; i < a.data.length; i++) s += a.data[i];
-    return make(Float64Array.of(s), keep ? a.shape.map(() => 1) : [], [a], "sum", (t) => () => {
+    if (accel && a.dtype === "f32" && a.size >= 1024) s = accel.sumF32(a.data);
+    else for (let i = 0; i < a.data.length; i++) s += a.data[i];
+    return make(a.data.constructor.of(s), keep ? a.shape.map(() => 1) : [], [a], "sum", (t) => () => {
       if (!a.requiresGrad) return;
       const ga = a.needGrad(), g = t.gdata[0];
       for (let i = 0; i < ga.length; i++) ga[i] += g;
@@ -462,7 +506,8 @@ function sum(a, axis, keep = false) {
     const base = (o * len + l) * inner;
     for (let i = 0; i < inner; i++) out[o * inner + i] += a.data[base + i];
   }
-  return make(out, reducedShape(a.shape, ax, keep), [a], "sum", (t) => () => {
+  const data = a.dtype === "f32" ? Float32Array.from(out) : out;
+  return make(data, reducedShape(a.shape, ax, keep), [a], "sum", (t) => () => {
     if (!a.requiresGrad) return;
     const g = t.gdata, ga = a.needGrad();
     for (let o = 0; o < outer; o++) for (let l = 0; l < len; l++) {
@@ -484,13 +529,13 @@ function max(a, axis, keep = false) {
   if (axis === undefined || axis === null) {
     let bi = 0;
     for (let i = 1; i < a.data.length; i++) if (a.data[i] > a.data[bi]) bi = i;
-    return make(Float64Array.of(a.data[bi]), keep ? a.shape.map(() => 1) : [], [a], "max", (t) => () => {
+    return make(a.data.constructor.of(a.data[bi]), keep ? a.shape.map(() => 1) : [], [a], "max", (t) => () => {
       if (a.requiresGrad) a.needGrad()[bi] += t.gdata[0];
     });
   }
   const ax = normAxis(axis, a.ndim, a.shape);
   const [outer, len, inner] = split3(a.shape, ax);
-  const out = new Float64Array(outer * inner), arg = new Int32Array(outer * inner);
+  const out = new a.data.constructor(outer * inner), arg = new Int32Array(outer * inner);
   for (let o = 0; o < outer; o++) for (let i = 0; i < inner; i++) {
     let best = -Infinity, bl = 0;
     for (let l = 0; l < len; l++) { const v = a.data[(o * len + l) * inner + i]; if (v > best) { best = v; bl = l; } }
@@ -526,7 +571,8 @@ function softmaxData(a, ax) {
 function softmax(a, axis = -1) {
   const ax = normAxis(axis, a.ndim, a.shape);
   const [out, outer, len, inner] = softmaxData(a, ax);
-  return make(out, a.shape.slice(), [a], "softmax", (t) => () => {
+  const data = a.dtype === "f32" ? Float32Array.from(out) : out;
+  return make(data, a.shape.slice(), [a], "softmax", (t) => () => {
     if (!a.requiresGrad) return;
     const g = t.gdata, ga = a.needGrad();
     for (let o = 0; o < outer; o++) for (let i = 0; i < inner; i++) {
@@ -539,7 +585,7 @@ function softmax(a, axis = -1) {
 function logSoftmax(a, axis = -1) {
   const ax = normAxis(axis, a.ndim, a.shape);
   const [outer, len, inner] = split3(a.shape, ax);
-  const out = new Float64Array(a.size);
+  const out = new a.data.constructor(a.size);
   for (let o = 0; o < outer; o++) for (let i = 0; i < inner; i++) {
     let mx = -Infinity;
     for (let l = 0; l < len; l++) mx = Math.max(mx, a.data[(o * len + l) * inner + i]);
@@ -592,7 +638,7 @@ function layerNorm(x, gamma, beta, eps = 1e-5) {
   if (gamma.size !== d || beta.size !== d) {
     throw new TensorError(`layerNorm: the input has ${d} numbers per row, so gamma and beta must each be a list of ${d} numbers, but gamma is ${describeShape(gamma.shape)} and beta is ${describeShape(beta.shape)}.`);
   }
-  const out = new Float64Array(x.size), xhat = new Float64Array(x.size), rstd = new Float64Array(nrows);
+  const out = new (combinedType(x, gamma, beta))(x.size), xhat = new Float64Array(x.size), rstd = new Float64Array(nrows);
   for (let r = 0; r < nrows; r++) {
     let mu = 0;
     for (let j = 0; j < d; j++) mu += x.data[r * d + j];
@@ -774,8 +820,8 @@ Tensor.prototype.toString_ = function () { return format(this); };
 Tensor.prototype.toString = Tensor.prototype.toString_;
 
 module.exports = {
-  TensorError, Tensor, Rng, describeShape, sizeOf, sameShape, noGrad,
-  fromData, fromNested, zeros, ones, full, scalar, arange, randn, rand, causalMask, detach, copyOf,
+  TensorError, Tensor, Rng, describeShape, sizeOf, sameShape, noGrad, backend,
+  fromData, fromNested, zeros, ones, full, scalar, arange, randn, rand, causalMask, detach, copyOf, astype,
   add, sub, mul, div, maximum, neg, exp, log, sqrt, tanh, sigmoid, relu, gelu, pow,
   matmul, reshape, permute, transpose, rows, indexSelect,
   sum, mean, max, argmax, softmax, logSoftmax, crossEntropy, layerNorm,

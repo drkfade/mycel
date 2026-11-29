@@ -1,13 +1,15 @@
 ## Tensors for Mycel (`tensor`): lists and tables of numbers that do maths fast, and learn.
-## The heavy maths runs in the host (typed arrays), Mycel code only calls it.
+## The heavy maths runs in the host (Accelerate or JavaScript typed arrays).
 ## Saving and loading weights needs `--allow-write` / `--allow-read`; everything else needs no permission.
 
-pub fn version() -> String => "0.1.0"
+pub fn version() -> String => "0.2.0"
+pub extern fn backend() -> String
 
 pub extern class Tensor {
   get shape: [Int]
   get ndim: Int
   get size: Int
+  get dtype: String
   get grad: Tensor
   get requiresGrad: Bool
 
@@ -16,6 +18,7 @@ pub extern class Tensor {
   fn toString() -> String
   fn requireGrad() -> Tensor
   fn detach() -> Tensor
+  fn astype(dtype: String) -> Tensor
   fn backward()
   fn zeroGrad()
 
@@ -72,6 +75,7 @@ pub extern class Optimizer {
 pub extern fn seed(n: Int)
 pub extern fn random() -> Float
 pub extern fn zeros(shape: [Int]) -> Tensor
+pub extern fn zeros(shape: [Int], dtype: String) -> Tensor
 pub extern fn ones(shape: [Int]) -> Tensor
 pub extern fn full(shape: [Int], value: Float) -> Tensor
 pub extern fn randn(shape: [Int]) -> Tensor

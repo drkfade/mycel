@@ -56,6 +56,19 @@ export function preludeNatives(rt: Runtime): Record<string, Fn> {
       throw new Panic(`len() does not apply to ${kindOf(v)}`);
     },
     typeName: (v: any) => kindOf(v),
+    // round(x, 2) → 14.85. Rounds half away from zero on the decimal digits a person sees, so round(2.675, 2) is 2.68
+    // (plain toFixed would give 2.67 from the binary value). `x.round()` stays the Int version.
+    round: (x: number, digits: bigint = 0n) => {
+      if (!Number.isFinite(x)) return x;
+      const d = Math.max(-15, Math.min(15, Number(digits))); // negative digits round to tens, hundreds… like Python
+      // Shift the decimal point through toExponential(): String(1e-7) and String(1e21) are already in
+      // exponent form, so appending "e2" to them gave NaN (round(0.0000001234, 9) printed nan).
+      const shift = (n: number, k: number) => { const [m, e] = n.toExponential().split("e"); return Number(m + "e" + (Number(e) + k)); };
+      const ax = Math.abs(x);
+      if (ax >= 2 ** 53) return x; // already a whole number; no decimals to round
+      const r = shift(Math.round(shift(ax, d)), -d);
+      return x < 0 ? -r : r;
+    },
 
     // ----- Int -----
     "Int.get_abs": (x: bigint) => (x < 0n ? (x === I64_MIN ? (() => { throw new Panic("integer overflow in abs()"); })() : -x) : x),

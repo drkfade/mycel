@@ -2,6 +2,9 @@ import * as fs from "fs";
 import * as nodePath from "path";
 import * as crypto from "crypto";
 import { withinPath, ordinaryWindowsPath, removeTree } from "./paths";
+import { permissionHint } from "./permissions";
+import type { RunPolicy } from "./environments";
+import type { HttpTransport } from "./isv-http";
 import { Panic, Runtime, display, eq, kindOf, makeTuple } from "./runtime";
 
 /** What a run may touch. Absent = denied. */
@@ -30,7 +33,7 @@ type Fn = (...a: any[]) => any;
 const N = (x: bigint | number) => Number(x);
 
 /** Deepest existing ancestor resolved through symlinks, so `..` and symlink escapes cannot leave a granted root. */
-function realish(p: string): string {
+export function realish(p: string): string {
   if (process.platform === "win32" && !ordinaryWindowsPath(p)) throw new Error("not an ordinary Windows file path");
   const abs = nodePath.resolve(p);
   let cur = abs, rest: string[] = [];
@@ -52,26 +55,26 @@ function realish(p: string): string {
 }
 
 /** Check whether `path` is allowed under `caps.fs[mode]` and return its resolved safe path or a denial message. */
-export function checkFsAccess(caps: Capabilities, path: string, mode: "read" | "write"): { path: string } | { why: string } {
+export function checkFsAccess(caps: Capabilities, path: string, mode: "read" | "write", policy?: RunPolicy, browserSandbox = false): { path: string } | { why: string } {
   const roots = caps.fs?.[mode] ?? [];
-  if (roots !== true && !roots.length) return { why: `this run was not granted ${mode} access to the file system (run with --allow-${mode})` };
-  let real: string;
+  const hint = policy && permissionHint(policy, "files", mode, nodePath.resolve(path));
+  if (roots !== true && !roots.length) return { why: hint ?? (browserSandbox
+    ? "the browser sandbox has no file access; run this file on your computer with myc"
+    : `this run was not granted ${mode} access to the file system (the host must grant capabilities.fs.${mode})`) };
   try {
-    real = realish(path);
-    if (roots === true) return { path: real };
-    for (const r of roots) {
-      const root = realish(r);
-      if (withinPath(root, real)) return { path: real };
-    }
+    const real = realish(path);
+    if (mode === "write" && policy?.protectedPaths?.some((p) => withinPath(real, p) || withinPath(p, real)))
+      return { why: `E0701: this isv protects environment settings from running code; edit ${policy.config} outside the run` };
+    if (roots === true || roots.some((r) => withinPath(realish(r), real))) return { path: real };
+    return { why: policy ? permissionHint(policy, "files", mode, real) : `outside the granted ${mode} locations (${roots.join(", ")})` };
   } catch (e: any) {
-    return { why: `cannot resolve a safe file path: ${e.message}` };
+    return { why: hint ?? `cannot resolve a safe file path: ${e.message}` };
   }
-  return { why: `outside the granted ${mode} locations (${roots.join(", ")}) (run with --allow-${mode}=<path>)` };
 }
 
 let lastUiContext: any = null;
 
-export function stdNatives(rt: Runtime, caps: Capabilities, args: string[], stdin?: StdinReader, inputSync?: () => string | null): Record<string, Fn> {
+export function stdNatives(rt: Runtime, caps: Capabilities, args: string[], stdin?: StdinReader, inputSync?: () => string | null, policy?: RunPolicy, transport?: HttpTransport, browserSandbox = false): Record<string, Fn> {
   const ctx = rt.ctx;
   lastUiContext = ctx;
   const P = () => ctx.M["prelude"];
@@ -88,20 +91,8 @@ export function stdNatives(rt: Runtime, caps: Capabilities, args: string[], stdi
 
   // ----- fs -----
   const fsCheck = (path: string, mode: "read" | "write"): { path: string } | { denied: any } => {
-    const roots = caps.fs?.[mode] ?? [];
-    if (roots !== true && !roots.length) return { denied: denied(`fs.${mode} of ${JSON.stringify(path)}`, `this run was not granted ${mode} access to the file system (run with --allow-${mode})`) };
-    let real: string;
-    try {
-      real = realish(path);
-      if (roots === true) return { path: real };
-      for (const r of roots) {
-        const root = realish(r);
-        if (withinPath(root, real)) return { path: real };
-      }
-    } catch (e: any) {
-      return { denied: denied(`fs.${mode} of ${JSON.stringify(path)}`, `cannot resolve a safe file path: ${e.message}`) };
-    }
-    return { denied: denied(`fs.${mode} of ${JSON.stringify(path)}`, `outside the granted ${mode} locations (${roots.join(", ")}) (run with --allow-${mode}=<path>)`) };
+    const result = checkFsAccess(caps, path, mode, policy, browserSandbox);
+    return "why" in result ? { denied: denied(`fs.${mode} of ${JSON.stringify(path)}`, result.why) } : result;
   };
   const withFs = (mode: "read" | "write", f: (p: string, ...rest: any[]) => unknown) => (path: string, ...rest: any[]) => {
     const c = fsCheck(path, mode);
@@ -186,7 +177,7 @@ export function stdNatives(rt: Runtime, caps: Capabilities, args: string[], stdi
   const hostAllowed = (url: URL): string | undefined => {
     const h = caps.net?.hosts;
     if (h === true) return undefined;
-    if (!h || !h.length) return "this run was not granted network access";
+    if (!h || !h.length) return policy ? permissionHint(policy, "network", "net", url.hostname) : browserSandbox ? "the browser sandbox has no network access; run this file on your computer with myc" : "this run was not granted network access";
     return h.some((x) => x === url.hostname || x === url.host) ? undefined : `${url.host} is not in the granted hosts (${h.join(", ")})`;
   };
   const toHeaders = (m: Map<string, string>) => Object.fromEntries(m);
@@ -198,25 +189,48 @@ export function stdNatives(rt: Runtime, caps: Capabilities, args: string[], stdi
     for (let hop = 0; hop < 6; hop++) {
       const why = hostAllowed(url);
       if (why) return denied(`network request to ${url.host}`, why);
-      const signals = [AbortSignal.timeout(30000)];
-      if (ctx.signal) signals.push(ctx.signal);
-      let res: Response;
-      try { res = await fetch(url, { method: m, body: m === "GET" || m === "HEAD" ? undefined : b, headers: toHeaders(headers), redirect: "manual", signal: AbortSignal.any(signals) }); }
-      catch (e: any) { return bad("NetError", `request to ${url.host} failed: ${e?.cause?.code ?? e?.name}: ${e?.message}`); }
-      if ([301, 302, 303, 307, 308].includes(res.status) && res.headers.get("location")) {
-        url = new URL(res.headers.get("location")!, url);
-        if (res.status === 303 || ((res.status === 301 || res.status === 302) && m === "POST")) { m = "GET"; b = undefined; }
+      let status: number, body: string;
+      const hs = new Map<string, string>();
+      if (policy?.kind === "isv") {
+        if (!transport) return bad("NetError", "E0703: isv HTTP broker unavailable");
+        const reply = await transport({ url: url.href, method: m, body: b, headers: toHeaders(headers) });
+        if ("denied" in reply) return denied(`network request to ${url.host}`, reply.denied);
+        if ("error" in reply) return bad("NetError", reply.error);
+        status = reply.status;
+        body = reply.body;
+        for (const [k, v] of Object.entries(reply.headers)) hs.set(k, v);
+      } else {
+        const signals = [AbortSignal.timeout(30000)];
+        if (ctx.signal) signals.push(ctx.signal);
+        try {
+          const res = await fetch(url, { method: m, body: m === "GET" || m === "HEAD" ? undefined : b, headers: toHeaders(headers), redirect: "manual", signal: AbortSignal.any(signals) });
+          status = res.status;
+          res.headers.forEach((v, k) => hs.set(k, v));
+          if ([301, 302, 303, 307, 308].includes(status) && hs.get("location")) { await res.body?.cancel(); body = ""; }
+          else {
+            const buf = Buffer.from(await res.arrayBuffer());
+            if (buf.length > 5_000_000) return bad("NetError", "response body is larger than 5 MB");
+            body = buf.toString("utf8");
+          }
+        } catch (e: any) { return bad("NetError", `request to ${url.host} failed: ${e?.cause?.code ?? e?.name}: ${e?.message}`); }
+      }
+      const location = hs.get("location");
+      if ([301, 302, 303, 307, 308].includes(status) && location) {
+        let next: URL;
+        try { next = new URL(location, url); } catch { return bad("NetError", "invalid HTTP redirect"); }
+        if (next.protocol !== "http:" && next.protocol !== "https:") return bad("NetError", `unsupported URL scheme ${next.protocol}`);
+        if (url.origin !== next.origin) headers = new Map([...headers].filter(([k]) => !["authorization", "cookie", "proxy-authorization"].includes(k.toLowerCase())));
+        url = next;
+        if (status === 303 || ((status === 301 || status === 302) && m === "POST")) { m = "GET"; b = undefined; }
         continue;
       }
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length > 5_000_000) return bad("NetError", "response body is larger than 5 MB");
-      const hs = new Map<string, string>(); res.headers.forEach((v, k) => hs.set(k, v));
-      return ok(new (ctx.M["std.http"].Response)().$init(BigInt(res.status), buf.toString("utf8"), hs));
+      return ok(new (ctx.M["std.http"].Response)().$init(BigInt(status), body, hs));
     }
     return bad("NetError", "too many redirects");
   };
   const serve = (port: bigint, handler: Fn, isAsync: boolean): any => {
-    if (!caps.net?.listen) return denied("starting an HTTP server", "this run was not granted `net.listen` (run it with --allow-listen)");
+    if (!caps.net?.listen || (policy?.kind === "isv" && !policy.allow.listen?.includes(N(port))))
+      return denied("starting an HTTP server", policy ? permissionHint(policy, "network", "listen", N(port) || 8080) : browserSandbox ? "the browser sandbox cannot open a port; run this file on your computer with myc" : "this run was not granted capabilities.net.listen");
     const http = require("http") as typeof import("http");
     const server = http.createServer(async (req, res) => {
       try {
@@ -349,7 +363,8 @@ export function stdNatives(rt: Runtime, caps: Capabilities, args: string[], stdi
       const g = caps.env?.read;
       // Windows environment names are case-insensitive (Path = PATH): a grant names the variable, not its spelling
       const granted = g === true || (g ?? []).some((x: string) => process.platform === "win32" ? x.toUpperCase() === name.toUpperCase() : x === name);
-      if (g !== true && !granted) return denied(`reading environment variable ${name}`, "this run was not granted access to it");
+      if (!granted) return denied(`reading environment variable ${name}`, policy ? permissionHint(policy, "env", "env", name) : browserSandbox ? "the browser sandbox cannot read environment variables; run this file on your computer with myc" : "this run was not granted access to it");
+      if (policy?.kind === "isv") return ok(Object.hasOwn(policy.envValues ?? {}, name) ? policy.envValues![name] : null);
       return ok(process.env[name] ?? null);
     },
     "std.env.platform": () => process.platform,
@@ -357,12 +372,12 @@ export function stdNatives(rt: Runtime, caps: Capabilities, args: string[], stdi
     // ----- std.process -----
     "std.process.run": (command: string, a: string[] = [], input = "", timeoutMs: bigint = 30000n) => {
       const g = caps.process?.run;
-      if (g !== true && !(g ?? []).includes(command)) return denied(`running ${JSON.stringify(command)}`, "this run was not granted permission to start that program");
+      if (g !== true && !(g ?? []).includes(command)) return denied(`running ${JSON.stringify(command)}`, policy ? permissionHint(policy, "run", "run", command) : browserSandbox ? "the browser sandbox cannot start subprocesses; run this file on your computer with myc" : "this run was not granted permission to start that program");
       const cp = require("child_process") as typeof import("child_process");
       if (process.platform === "win32" && /\.(cmd|bat)$/i.test(command)) return bad("IoError", "batch files require a command interpreter; std.process runs executables without a shell");
       const env: NodeJS.ProcessEnv = { PATH: process.env.PATH ?? "" };
       if (process.platform === "win32" && process.env.SystemRoot) env.SystemRoot = process.env.SystemRoot;
-      const r = cp.spawnSync(command, a, { input, timeout: N(timeoutMs), encoding: "utf8", maxBuffer: 5_000_000, shell: false, windowsHide: true, env });
+      const r = cp.spawnSync((policy?.kind === "isv" && policy.executables?.[command]) || command, a, { input, timeout: N(timeoutMs), encoding: "utf8", maxBuffer: 5_000_000, shell: false, windowsHide: true, env });
       if (r.error) return bad("IoError", `${(r.error as any).code ?? "error"}: ${r.error.message}`);
       return ok(new (ctx.M["std.process"].Output)().$init(BigInt(r.status ?? -1), r.stdout ?? "", r.stderr ?? ""));
     },
@@ -431,8 +446,17 @@ export function stdNatives(rt: Runtime, caps: Capabilities, args: string[], stdi
       let real = ":memory:";
       if (path !== ":memory:") { const c = fsCheck(path, "write"); if ("denied" in c) return c.denied; real = c.path; }
       try {
-        const { DatabaseSync } = require("node:sqlite");
-        return ok({ db: new DatabaseSync(real) });
+        const { DatabaseSync, constants } = require("node:sqlite");
+        const db = new DatabaseSync(real);
+        if (caps.fs?.read !== true || caps.fs?.write !== true) {
+          if (!db.setAuthorizer) {
+            if (policy) { db.close(); return bad("SqlError", "restricted SQLite needs a Node runtime with setAuthorizer"); }
+          } else {
+            // ATTACH also covers VACUUM INTO, whose destination bypasses Db.open.
+            db.setAuthorizer((action: number) => action === constants.SQLITE_ATTACH ? constants.SQLITE_DENY : constants.SQLITE_OK);
+          }
+        }
+        return ok({ db });
       } catch (e: any) { return bad("SqlError", e.message); }
     },
     "std.sqlite.Db.exec": (d: any, sql: string, params: any[] = []) => {

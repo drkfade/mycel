@@ -1,7 +1,6 @@
-# Optionals, Result/?, plain imports, and tensor via ply
+# Optionals, Result/? and built-in imports
 import http
 import json
-import tensor
 
 fn parse_positive(raw: String) -> Result<Int, String> {
   if let n = raw.toInt() {
@@ -20,5 +19,5 @@ print(double_positive("21"))
 print(double_positive("oops"))
 
 let reply = http.text("ok", status: 200)
-let weights = tensor.array([1.0, 2.0, 3.0])
-print(reply.status, json.encode({"sum": weights.sum().item()}))
+let weights = [1.0, 2.0, 3.0]
+print(reply.status, json.encode({"sum": sum(weights)}))

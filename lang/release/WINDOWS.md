@@ -49,7 +49,7 @@ only the known files and exact PATH entry, preserving user files and `.ply`.
 
 The separate `dist/install.ps1` is rendered from `windows/bootstrap.ps1` with
 the **actual ZIP SHA-256 pinned in the script**. It downloads
-`https://ol1x.xyz/mycel/download/Mycel-0.2.1-alpha-windows-x64.zip`, verifies it
+`https://ol1x.xyz/mycel/download/Mycel-0.2.2-alpha-windows-x64.zip`, verifies it
 before extracting/executing, validates archive names, and invokes the offline
 installer. Failures return to the caller; no installer uses `exit`, modifies
 machine PATH or changes machine execution policy. A trusted HTTPS copy of the

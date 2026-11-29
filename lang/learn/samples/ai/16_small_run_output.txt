@@ -1,0 +1,9 @@
+train 4500337 characters, held out 499693 characters
+model: 951256 parameters, width 160, 3 blocks, 5 heads, context 32
+64 steps x 4 x 32 = 8192 training tokens
+step  0  train probe 4.009  held-out loss 4.056
+step 16  train probe 2.798  held-out loss 2.708
+step 32  train probe 2.509  held-out loss 2.448
+step 48  train probe 2.376  held-out loss 2.300
+step 64  train probe 2.305  held-out loss 2.230
+training 2.142 s total, 33.5 ms per step (evaluation excluded)

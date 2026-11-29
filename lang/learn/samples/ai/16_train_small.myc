@@ -1,0 +1,163 @@
+import fs
+import tensor
+import time
+from tensor import Tensor
+
+let context = 32
+let embed = 160
+let heads = 5
+let layers = 3
+let batch = 4
+let steps = 64
+let learning_rate = 0.001
+
+struct Block {
+    let ln1_g: Tensor, ln1_b: Tensor
+    let wq: Tensor, wk: Tensor, wv: Tensor, wo: Tensor
+    let bq: Tensor, bk: Tensor, bv: Tensor, bo: Tensor
+    let ln2_g: Tensor, ln2_b: Tensor
+    let w1: Tensor, b1: Tensor, w2: Tensor, b2: Tensor
+}
+
+struct Model {
+    let tok: Tensor, pos: Tensor
+    let blocks: [Block]
+    let lnf_g: Tensor, lnf_b: Tensor
+    let head_w: Tensor, head_b: Tensor
+}
+
+fn weight(rows: Int, cols: Int) -> Tensor {
+    return tensor.randnStd([rows, cols], 0.02).requireGrad()
+}
+
+fn zero(n: Int) -> Tensor {
+    return tensor.zeros([n]).requireGrad()
+}
+
+fn one(n: Int) -> Tensor {
+    return tensor.ones([n]).requireGrad()
+}
+
+fn new_block() -> Block {
+    return Block(
+        ln1_g: one(embed), ln1_b: zero(embed),
+        wq: weight(embed, embed), wk: weight(embed, embed), wv: weight(embed, embed), wo: weight(embed, embed),
+        bq: zero(embed), bk: zero(embed), bv: zero(embed), bo: zero(embed),
+        ln2_g: one(embed), ln2_b: zero(embed),
+        w1: weight(embed, 4 * embed), b1: zero(4 * embed), w2: weight(4 * embed, embed), b2: zero(embed)
+    )
+}
+
+fn new_model(vocab: Int) -> Model {
+    var blocks: [Block] = []
+    for i in 0..layers {
+        blocks.push(new_block())
+    }
+    return Model(
+        tok: weight(vocab, embed), pos: weight(context, embed),
+        blocks: blocks,
+        lnf_g: one(embed), lnf_b: zero(embed),
+        head_w: weight(embed, vocab), head_b: zero(vocab)
+    )
+}
+
+fn parameters(m: Model) -> [Tensor] {
+    var all = [m.tok, m.pos, m.lnf_g, m.lnf_b, m.head_w, m.head_b]
+    for b in m.blocks {
+        all.append([b.ln1_g, b.ln1_b, b.wq, b.wk, b.wv, b.wo, b.bq, b.bk, b.bv, b.bo, b.ln2_g, b.ln2_b, b.w1, b.b1, b.w2, b.b2])
+    }
+    return all
+}
+
+fn count_numbers(params: [Tensor]) -> Int {
+    return params.reduce(0, (total, p) => total + p.size)
+}
+
+fn attention(b: Block, x: Tensor, mask: Tensor) -> Tensor {
+    let n = x.shape[0]
+    let t = x.shape[1]
+    let d = embed.div(heads)
+    let q = (x.matmul(b.wq) + b.bq).reshape([n, t, heads, d]).permute([0, 2, 1, 3])
+    let k = (x.matmul(b.wk) + b.bk).reshape([n, t, heads, d]).permute([0, 2, 1, 3])
+    let v = (x.matmul(b.wv) + b.bv).reshape([n, t, heads, d]).permute([0, 2, 1, 3])
+    let scores = q.matmul(k.permute([0, 1, 3, 2])) * (1.0 / d.toFloat().sqrt()) + mask
+    let mixed = scores.softmax().matmul(v)
+    let joined = mixed.permute([0, 2, 1, 3]).reshape([n, t, embed])
+    return joined.matmul(b.wo) + b.bo
+}
+
+fn block_forward(b: Block, x: Tensor, mask: Tensor) -> Tensor {
+    let a = x + attention(b, x.layerNorm(b.ln1_g, b.ln1_b), mask)
+    let h = (a.layerNorm(b.ln2_g, b.ln2_b).matmul(b.w1) + b.b1).gelu()
+    return a + h.matmul(b.w2) + b.b2
+}
+
+fn forward(m: Model, ids: [Int], n: Int, t: Int) -> Tensor {
+    let positions = tensor.arange(t).toList().map((p) => p.toInt())
+    let mask = tensor.causalMask(t)
+    var x = (m.tok.indexSelect(ids).reshape([n, t, embed]) + m.pos.indexSelect(positions))
+    for b in m.blocks {
+        x = block_forward(b, x, mask)
+    }
+    return x.layerNorm(m.lnf_g, m.lnf_b).matmul(m.head_w) + m.head_b
+}
+
+# Each character in the small dataset is in this fixed ASCII vocabulary.
+let alphabet = "\n ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.,"
+
+fn loss_on(m: Model, text: String, starts: [Int]) -> Tensor {
+    var inputs: [Int] = []
+    var targets: [Int] = []
+    for start in starts {
+        let window = text.substring(start, start + context + 1).chars()
+        let ids = window.map((c) => alphabet.indexOf(f"{c}")!)
+        inputs.append(ids.slice(0, context))
+        targets.append(ids.slice(1, context + 1))
+    }
+    return forward(m, inputs, starts.length, context).crossEntropy(targets)
+}
+
+fn random_starts(count: Int, limit: Int) -> [Int] {
+    var starts: [Int] = []
+    for i in 0..count {
+        starts.push((tensor.random() * limit.toFloat()).toInt())
+    }
+    return starts
+}
+
+fn report_loss(step: Int, model: Model, train: String, held: String, train_starts: [Int], held_starts: [Int]) {
+    let train_loss = loss_on(model, train, train_starts).item()
+    let held_loss = loss_on(model, held, held_starts).item()
+    print(f"step {step:>2}  train probe {train_loss:.3f}  held-out loss {held_loss:.3f}")
+}
+
+fn main() {
+    let train = fs.readText("small-train.txt").unwrap()
+    let held = fs.readText("small-val.txt").unwrap()
+    let vocab = alphabet.length
+    tensor.seed(16)
+    let model = new_model(vocab)
+    let params = parameters(model)
+    let opt = tensor.adam(params, learning_rate)
+    let train_limit = train.length - context
+    let held_limit = held.length - context
+    let train_starts = random_starts(16, train_limit)
+    let held_starts = random_starts(16, held_limit)
+    print(f"train {train.length} characters, held out {held.length} characters")
+    print(f"model: {count_numbers(params)} parameters, width {embed}, {layers} blocks, {heads} heads, context {context}")
+    print(f"{steps} steps x {batch} x {context} = {steps * batch * context} training tokens")
+    report_loss(0, model, train, held, train_starts, held_starts)
+    var training_ms = 0.0
+    for step in 1..=steps {
+        let start = time.monotonicMs()
+        opt.zeroGrad()
+        let loss = loss_on(model, train, random_starts(batch, train_limit))
+        loss.backward()
+        opt.step()
+        training_ms += time.monotonicMs() - start
+        if step % 16 == 0 {
+            report_loss(step, model, train, held, train_starts, held_starts)
+        }
+    }
+    print(f"training {training_ms / 1000.0:.3f} s total, {training_ms / steps.toFloat():.1f} ms per step (evaluation excluded)")
+}

@@ -1,9 +1,10 @@
-// Renders lang/docs/{SPEC.md, stdlib/*.md, HABITS.md} into site/public/mycel/docs/index.html
+// Renders lang/docs/{SPEC.md, stdlib/*.md, HABITS.md, ENVIRONMENTS.md, TENSOR.md} into the reference page
 // between <!-- docs:start --> and <!-- docs:end --> so the reference never drifts from the compiler docs.
 // Run: node lang/learn/build-docs.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stamp } from "./build-tour.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const docsDir = path.resolve(here, "../docs");
@@ -445,7 +446,7 @@ function renderMarkdownBlocks(lines, opts = {}) {
 
 function renderSpecSection(specText, makeId) {
   const lines = specText.split("\n");
-  // Drop top-level `# Mycel language specification (v0.1)` and split by `## `
+  // Drop top-level `# Mycel language specification` and split by `## `
   const parts = [];
   let current = { heading: null, lines: [] };
   for (const line of lines) {
@@ -571,9 +572,19 @@ ${headRender.html}
     }
 
     const sample = STDLIB_SAMPLES[mod] ? renderSample(STDLIB_SAMPLES[mod]) : "";
-    const browserNote = ["fs", "files", "db", "sqlite", "crypto", "env", "process"].includes(mod)
-      ? `<p class="note-dim">Requires CLI capabilities (e.g. <code>--allow-read</code>) on your machine; denied or unavailable in the browser sandbox.</p>`
-      : "";
+    const browserNotes = {
+      fs: "Plain runs and opev allow file access. Use --files=false to block reads and writes, or --files=read to block writes. The browser sandbox has no file access.",
+      files: "Plain runs and opev allow file access. Use --files=false to block reads and writes, or --files=read to block writes. Path manipulation also works in the browser.",
+      db: "Plain runs and opev can open file databases. Use --files=false or --files=read to block file databases. SQLite is unavailable in the browser.",
+      sqlite: "Plain runs and opev can open file databases. Use --files=false or --files=read to block file databases. SQLite is unavailable in the browser.",
+      env: "Plain runs and opev can read environment variables. Use --env=false to disable reads. The browser sandbox cannot read variables.",
+      process: "Plain runs and opev can start subprocesses. Use --run=false to disable them. The browser sandbox cannot start subprocesses.",
+      http: "Plain runs and opev allow HTTP requests and listeners. Use --network=false to disable both. The browser sandbox allows in-memory HTTP handlers.",
+      web: "Plain runs and opev can serve on a port. Use --network=false to disable serving. The browser sandbox can call app.handle in memory.",
+      crypto: "The browser sandbox supports UUIDs. Hashing is available in the local CLI.",
+      foreign: "Plain runs and opev enable bridges after install consent. Use --bridges=false to disable them. An isv needs named grants in env.json. Bridges are unavailable in the browser.",
+    };
+    const browserNote = browserNotes[mod] ? `<p class="note-dim">${esc(browserNotes[mod])}</p>` : "";
 
     modulesHtml.push(`<section class="doc-sec" id="${modId}" data-doc-section>
 <h3>${esc(displayName)} <a class="anchor" href="#${modId}" aria-label="Anchor for ${esc(displayName)}">#</a></h3>
@@ -638,15 +649,22 @@ ${renderSample(HABITS_SAMPLE)}
 export function renderDocs() {
   const makeId = makeSlugger();
   // Reserve top-level ids
-  for (const id of ["spec", "stdlib", "habits", "docs-nav", "docs-body", "toc", "doc-filter", "doc-clear", "doc-count"]) {
+  for (const id of ["environments", "spec", "stdlib", "habits", "docs-nav", "docs-body", "toc", "doc-filter", "doc-clear", "doc-count"]) {
     makeId(id);
   }
   const specText = fs.readFileSync(path.join(docsDir, "SPEC.md"), "utf8");
   const habitsText = fs.readFileSync(path.join(docsDir, "HABITS.md"), "utf8");
 
+  const guideText = fs.readFileSync(path.join(docsDir, "ENVIRONMENTS.md"), "utf8").split("\n");
+  const guideTitle = guideText.shift().replace(/^# /, "");
+  const guide = renderMarkdownBlocks(guideText, { makeId, parentPrefix: "environments", baseLevel: 3 });
+
   const spec = renderSpecSection(specText, makeId);
   const stdlib = renderStdlibSection(makeId);
   const habits = renderHabitsSection(habitsText, makeId);
+  const tensorId = makeId("pkg-tensor");
+  const tensorText = fs.readFileSync(path.join(docsDir, "TENSOR.md"), "utf8");
+  const tensor = renderMarkdownBlocks(tensorText.split("\n"), { makeId, parentPrefix: tensorId });
 
   const tocGroup = (title, href, items) => `<div class="toc-group">
 <a class="toc-head" href="${href}">${esc(title)}</a>
@@ -659,23 +677,35 @@ export function renderDocs() {
 <button id="doc-clear" type="button" hidden>Clear</button>
 <span id="doc-count" aria-live="polite"></span>
 </div>
-<details id="toc" open><summary>Contents (${spec.tocItems.length + stdlib.tocItems.length + habits.tocItems.length} sections)</summary>
+<details id="toc" open><summary>Reference contents</summary>
 <nav aria-label="Reference sections">
+${tocGroup(guideTitle, "#environments", guide.headings)}
 ${tocGroup("Language spec", "#spec", spec.tocItems)}
 ${tocGroup("Standard library", "#stdlib", stdlib.tocItems)}
 ${tocGroup("Other languages", "#habits", habits.tocItems)}
+${tocGroup("Packages", "#packages", [{ id: tensorId, title: "tensor" }, { id: "pkg-computer", title: "computer" }])}
 </nav>
 </details>
 </aside>`;
 
   const body = `<div id="docs-body">
+<section class="doc-part" id="environments">
+<h2>${esc(guideTitle)} <a class="anchor" href="#environments" aria-label="Anchor for ${esc(guideTitle)}">#</a></h2>
+${guide.html}
+</section>
 ${spec.html}
 ${stdlib.html}
 ${habits.html}
+<section class="doc-part" id="${tensorId}" data-doc-section>
+<h2><code>tensor</code> — Tensors and autograd <a class="anchor" href="#${tensorId}" aria-label="Anchor for tensor">#</a></h2>
+<div data-doc-entry>
+${tensor.html}
+</div>
+</section>
 </div>`;
 
   return {
-    sectionCount: spec.tocItems.length + stdlib.tocItems.length + habits.tocItems.length,
+    sectionCount: spec.tocItems.length + stdlib.tocItems.length + habits.tocItems.length + guide.headings.length + 2,
     html: `<!-- docs:start -->\n<div class="docs-layout">\n${sidebar}\n${body}\n</div>\n<!-- docs:end -->`
   };
 }
@@ -689,7 +719,7 @@ export function spliceDocs(html, block) {
 export function buildDocs() {
   const html = fs.readFileSync(docsPagePath, "utf8");
   const { html: rendered, sectionCount } = renderDocs();
-  const next = spliceDocs(html, rendered);
+  const next = stamp(spliceDocs(html, rendered));
   const changed = next !== html;
   if (changed) fs.writeFileSync(docsPagePath, next);
   return { changed, sectionCount };

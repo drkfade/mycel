@@ -1,0 +1,45 @@
+<div id="lock-gate" hidden>
+ <p id="lock-msg"></p>
+ <div class="lock-actions">
+  <button id="skip-ahead" type="button">Skip ahead &amp; unlock</button>
+  <button id="go-challenge" type="button">Go to previous challenge</button>
+  <button id="lock-back" type="button">&larr; Back</button>
+ </div>
+</div>
+
+<div id="work" class="ide">
+ <div class="ide-vsplit" id="ide-vsplit" role="separator" aria-orientation="vertical" aria-label="Resize lesson and editor. Arrow keys adjust." tabindex="0"></div>
+ <div class="ide-toolbar">
+  <button id="run" type="button">&#9654; Run</button><span class="kbd">Ctrl/Cmd+Enter</span>
+  <button id="hint" type="button">Hint</button>
+  <button id="back-exercise" type="button" hidden>Back to exercise</button>
+  <button id="reset" type="button">Start over</button>
+  <div id="nudge-actions" class="nudge-actions" hidden>
+   <button id="explain-btn" type="button" class="explain-btn">Explain why I'm wrong</button>
+  </div>
+ </div>
+ <div class="ide-tabs"><span class="ide-tab" id="ide-tab">main.myc</span><span class="ide-pos" id="ide-pos">Ln 1, Col 1</span></div>
+ <div class="editor"><pre id="gut" aria-hidden="true"></pre><div class="ide-edwrap"><div class="ide-curline" id="ide-curline"></div><textarea id="ed" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Mycel code. Ctrl or Cmd plus Enter runs it. Tab indents; press Escape then Tab to move on."></textarea></div></div>
+ <div class="ide-hsplit" id="ide-hsplit" role="separator" aria-orientation="horizontal" aria-label="Resize output panel. Up and down arrow keys adjust." tabindex="0"></div>
+ <div class="ide-console" id="ide-console">
+  <div class="ide-console-head"><span>Output</span><button id="out-clear" type="button">Clear</button></div>
+  <div class="ide-console-body">
+   <pre id="out" aria-live="polite" aria-label="output"></pre>
+   <form id="ask" hidden><label id="ask-label" for="ask-in">your answer</label><input id="ask-in" autocomplete="off" autocapitalize="off" enterkeyhint="send"><button type="submit">Enter</button></form>
+   <div id="verdict-wrap" class="verdict-wrap">
+    <div id="verdict" class="verdict" aria-live="polite"></div>
+    <div id="explain-panel" class="explain-panel" hidden>
+     <div id="explain-body"></div>
+     <div class="behind-explain">
+      <span class="prog-note">Using this explanation never costs XP.</span>
+      <button id="show-solution-btn" type="button" class="solution-reveal-btn">Show solution</button>
+     </div>
+     <div id="solution-box" class="solution-box" hidden><pre id="solution-code"></pre></div>
+    </div>
+    <div id="complete-card" class="complete-card" hidden></div>
+   </div>
+   <div id="hints"></div>
+  </div>
+ </div>
+ <div class="ide-status"><div class="pager"><button id="prev" type="button">&larr; Back</button><span id="count"></span><button id="next" type="button">Next &rarr;</button></div></div>
+</div>

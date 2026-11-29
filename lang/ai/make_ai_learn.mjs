@@ -9,10 +9,11 @@
  * 3. site/public/mycel/ai-learn/index.html (page with download links, sizes, and prompt copy box)
  *
  * All examples and diagnostics are executed against real tools:
- * - mycel run --allow-all
+ * - myc file.myc
  * - mycel check
  */
 
+import { stamp } from "../learn/build-tour.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -22,6 +23,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, "../..");
 const mycelBin = path.join(rootDir, "lang/bin/mycel");
+const version = JSON.parse(fs.readFileSync(path.join(rootDir, "lang/package.json"), "utf8")).version;
 const stdDir = path.join(rootDir, "lang/std");
 const outDir = path.join(rootDir, "site/public/mycel/ai-learn");
 const tmpDir = path.join("/tmp", `mycel_ai_${Date.now()}`);
@@ -36,7 +38,7 @@ function runMycel(code, input = "") {
   const tmp = path.join(tmpDir, `ex_${Date.now()}_${Math.random().toString(36).slice(2)}.myc`);
   fs.writeFileSync(tmp, code, "utf8");
   try {
-    const res = spawnSync(mycelBin, ["run", "--allow-all", tmp], {
+    const res = spawnSync(mycelBin, [tmp], {
       input,
       encoding: "utf8",
       timeout: 10000,
@@ -329,9 +331,9 @@ const EXAMPLES = [
   },
   {
     id: "ex43_std_fs",
-    title: "Standard Library `fs` (Sandboxed File I/O)",
+    title: "Standard Library `fs` (Local File I/O)",
     category: "Standard Library",
-    code: `import fs\nfn main() {\n  let file = "/tmp/mycel_demo_fs.txt"\n  fs.writeText(file, "Mycel sandbox filesystem verified").unwrap()\n  let content = fs.readText(file).unwrap()\n  print("Read back:", content)\n  fs.remove(file).unwrap()\n  print("Cleaned up file:", !fs.exists(file).unwrap())\n}`
+    code: `import fs\nfn main() {\n  let file = "/tmp/mycel_demo_fs.txt"\n  fs.writeText(file, "Mycel local filesystem verified").unwrap()\n  let content = fs.readText(file).unwrap()\n  print("Read back:", content)\n  fs.remove(file).unwrap()\n  print("Cleaned up file:", !fs.exists(file).unwrap())\n}`
   },
   {
     id: "ex44_std_test",
@@ -509,7 +511,7 @@ console.log("Generating site/public/mycel/ai-learn/mycel-for-ai.md...");
 let md = `# Mycel Reference for AI Models & Large Language Models
 
 > **Self-contained reference manual for Cloud and Local AI Models (Claude, ChatGPT, Gemini, Copilot)**
-> Language: **Mycel** (\`.myc\`, \`.olx\`) | Manifest: \`ply.json\` | Compiler: \`mycel v0.1.0\`
+> Language: **Mycel** (\`.myc\`, \`.olx\`) | Manifest: \`ply.json\` | Compiler: \`mycel v${version}\`
 > Copyright (c) 2026 drky. All examples and compiler outputs in this document are verified against the real Mycel compiler.
 
 ---
@@ -571,11 +573,12 @@ When generating Mycel code, AI models MUST obey these 10 core rules to avoid syn
 - \`7 % 2\` evaluates to \`1\` (\`Int\`).
 - \`2 ** 8\` evaluates to \`256\` (\`Int\`).
 - Integer and Float can be mixed in arithmetic expressions (e.g. \`10 * 1.5\` yields \`15.0\`).
+- \`round(x, digits)\` rounds a Float to decimal places. \`x.round()\` gives an Int.
 - Number methods: \`.abs\`, \`.sign\`, \`.isEven\`, \`.isOdd\`, \`.min(other)\`, \`.max(other)\`, \`.clamp(lo, hi)\`, \`.toFloat()\`, \`.toInt()\`.
 
 ### Strings & Interpolation
 - Double quotes: \`"text"\`. Escape sequences: \`\\n\`, \`\\t\`, \`\\r\`, \`\\\\ \`, \`\\"\`, \`\\'\`, \`\\$\`, \`\\u{1F600}\`.
-- F-Strings: \`f"Hello, {name}!"\`. Formatting specifiers: \`f"Price: \${price:.2f}"\`. Debug expression: \`f"{x + y = }"\`. Escaped braces: \`{{\` and \`}}\`.
+- F-Strings: \`f"Hello, {name}!"\`. Formatting specifiers: \`f"Price: {price:.2f}"\`. Debug expression: \`f"{x + y = }"\`. Escaped braces: \`{{\` and \`}}\`.
 - Multiline Strings: Triple double quotes \`"""..."""\`. Leading indentation equal to the closing delimiter is automatically stripped.
 
 ### Collections
@@ -622,6 +625,12 @@ When generating Mycel code, AI models MUST obey these 10 core rules to avoid syn
 - **Extension**: Add methods to existing types: \`extend String { fn padBoth() -> String { ... } }\`.
 - **Operator Overloading**: \`operator +(other: Vector) -> Vector\`.
 
+### Modules & Imports
+- Built-in modules use plain imports such as \`import math\` or \`from math import sqrt\`.
+- Use third-party libraries directly. Install with \`ply install requests --python\` or \`ply install lodash --npm\`, then use \`import requests --python\` or \`import lodash --npm\`. With a JDK, use \`from java.util import ArrayList --java\`. Third-party installs require consent.
+- Plain runs and opev enable file, network, subprocess, environment, bridge and desktop access. Flags after the file narrow a run, as in \`myc app.myc --network=false\`. Put dashed program arguments after \`--\`.
+- The browser sandbox blocks host access. An isv permits public HTTP(S) and project reads by default. Named grants come from \`env.json\`.
+
 ### Error Handling
 - \`Result<T, Error>\` with \`Ok(val)\` and \`Err(err)\`.
 - The \`?\` postfix operator unwraps \`Ok\` or returns early with \`Err\`.
@@ -656,7 +665,7 @@ for (const mod of STDLIB_MODULES) {
 }
 
 md += `---\n\n## 5. 47 Verified Executable Examples\n\n`;
-md += `Every single example below was compiled and executed with \`mycel run --allow-all\` by \`lang/ai/make_ai_learn.mjs\`. Outputs are exact real outputs.\n\n`;
+md += `Every single example below was compiled and executed with \`myc file.myc\` by \`lang/ai/make_ai_learn.mjs\`. Outputs are exact real outputs.\n\n`;
 
 for (let i = 0; i < EXAMPLES.length; i++) {
   const ex = EXAMPLES[i];
@@ -709,6 +718,7 @@ You are an expert programmer in the Mycel programming language (.myc). When writ
 1. DIVISION:
    - Floating-point division: 'a / b' ALWAYS yields Float (e.g. 7 / 2 == 3.5, 8 / 2 == 4.0).
    - Whole-number integer division: Use '//', e.g. '7 // 2 == 3' (floor, like Python); '/' always gives a Float.
+   - 'round(x, digits)' rounds a Float to decimal places. 'x.round()' gives an Int.
    - Remainder: '7 % 2 == 1'. Exponentiation: '2 ** 8 == 256'.
 
 2. STRINGS & CHARACTERS:
@@ -753,6 +763,8 @@ You are an expert programmer in the Mycel programming language (.myc). When writ
    - 'import re' (re.Regex.compile, pattern.find)
    - 'import env' (env.args, env.platform)
    - 'import test' (test "name" { test.assertEq(a, b) })
+   - Direct package imports: 'import requests --python', 'import lodash --npm', 'from java.util import ArrayList --java'.
+   - Plain CLI runs and opev enable file, network, subprocess, environment, bridge and desktop access. The browser sandbox blocks host access. Pass trailing switches to narrow CLI runs and put dashed program arguments after '--'.
 \`\`\`
 
 ---
@@ -848,14 +860,15 @@ const html = `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Learn Mycel for Cloud AI Models — Complete Reference &amp; System Prompts</title>
 <meta name="description" content="Complete reference manual, pasteable system prompts, standard library signatures, habits comparison, and 47 verified executable examples for ChatGPT, Claude, and Gemini to generate accurate Mycel code.">
-<meta name="theme-color" content="#0a0a0a">
+<meta name="theme-color" content="#1a1a1b" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1a1b" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" sizes="32x32" href="/mycel/brand/mycel-32.png">
 <link rel="apple-touch-icon" href="/mycel/brand/mycel-256.png">
 <link rel="canonical" href="https://ol1x.xyz/mycel/ai-learn/">
 <meta property="og:type" content="article">
 <meta property="og:url" content="https://ol1x.xyz/mycel/ai-learn/">
 <meta property="og:title" content="Learn Mycel for Cloud AI Models — Reference &amp; Prompts">
-<meta property="og:description" content="Self-contained reference manual, pasteable system prompts, habits translation, and 47 verified executable examples for Claude, ChatGPT, and Gemini.">
+<meta property="og:description" content="Self-contained reference manual, pasteable system prompts, language habit comparisons, and 47 verified executable examples for Claude, ChatGPT, and Gemini.">
 <meta property="og:image" content="https://ol1x.xyz/mycel/brand/mycel-512.png">
 <meta name="twitter:card" content="summary">
 <script type="application/ld+json">
@@ -866,7 +879,7 @@ const html = `<!doctype html>
   "description": "Complete reference manual, system prompt, standard library signatures, habits guide, and 47 verified executable examples for ChatGPT, Claude, and Gemini to generate accurate Mycel code.",
   "url": "https://ol1x.xyz/mycel/ai-learn/",
   "datePublished": "2026-11-07",
-  "dateModified": "2026-11-07",
+  "dateModified": "2026-11-29",
   "author": {
     "@type": "Person",
     "name": "drky"
@@ -878,56 +891,25 @@ const html = `<!doctype html>
   }
 }
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-:root{
- --bg:#0a0a0a;--bg-2:#101010;--bg-3:#171717;
- --surface:rgba(255,255,255,.035);--raised:rgba(255,255,255,.055);--bubble:rgba(255,255,255,.085);
- --hair:rgba(255,255,255,.11);--stroke:rgba(255,255,255,.08);
- --text:rgba(255,255,255,.92);--text-2:rgba(255,255,255,.62);--text-3:rgba(255,255,255,.4);
- --code-bg:#050505;--blue:#0857d1;--indigo:#2b33a8;--violet:#4d2b94;--accent:#4085ff;--ok:#30d158;--warn:#ff9f0a;
- --sans:Inter,system-ui,-apple-system,sans-serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
- --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--s8:64px;
- --r-sm:6px;--r-md:10px;--r-lg:16px;
- --fs-xs:12px;--fs-sm:14px;--fs-base:16px;--fs-md:18px;--fs-lg:22px;--fs-xl:32px;
-}
-@media (prefers-color-scheme: light){
- :root{
-  --bg:#f8f9fa;--bg-2:#f1f3f5;--bg-3:#e9ecef;
-  --surface:rgba(0,0,0,.03);--raised:rgba(0,0,0,.05);--bubble:rgba(0,0,0,.08);
-  --hair:rgba(0,0,0,.12);--stroke:rgba(0,0,0,.1);
-  --text:rgba(0,0,0,.9);--text-2:rgba(0,0,0,.65);--text-3:rgba(0,0,0,.45);
-  --code-bg:#ffffff;--accent:#0857d1;
- }
-}
 *{box-sizing:border-box;margin:0;padding:0}
-html{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:var(--fs-base);line-height:1.6;-webkit-font-smoothing:antialiased}
+html{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
 body{min-height:100vh;display:flex;flex-direction:column}
 a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline}
-.wrap{width:100%;max-width:980px;margin:0 auto;padding:0 var(--s4)}
 header{padding:var(--s5) 0 var(--s4);border-bottom:1px solid var(--stroke)}
 .nav{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);flex-wrap:wrap}
 .crumbs{font:var(--fs-sm) var(--mono);color:var(--text-3);display:flex;align-items:center;gap:var(--s2)}
 .crumbs a{color:var(--text-2)}
 .pills{display:flex;gap:var(--s2);flex-wrap:wrap}
-.pill{font:var(--fs-xs) var(--mono);padding:4px 10px;border-radius:999px;border:1px solid var(--stroke);color:var(--text-2);background:var(--surface)}
-.pill:hover{border-color:var(--hair);color:var(--text);text-decoration:none}
-.pill.active{background:var(--bubble);color:var(--text);border-color:var(--hair)}
-.tag{display:inline-block;font:11px/1.4 var(--mono);padding:2px 8px;border-radius:4px;text-transform:uppercase;letter-spacing:.05em}
-.tag.ok{background:rgba(48,209,88,.15);color:#30d158;border:1px solid rgba(48,209,88,.3)}
-.tag.info{background:rgba(64,133,255,.15);color:#4085ff;border:1px solid rgba(64,133,255,.3)}
 .hero{padding-top:var(--s7);padding-bottom:var(--s6)}
-.eyebrow{font:var(--fs-xs) var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:.1em;margin-bottom:var(--s2)}
 h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.03em;line-height:1.15;margin-bottom:var(--s3)}
 .lead{font-size:clamp(16px,2vw,19px);color:var(--text-2);line-height:1.5;max-width:760px;margin-bottom:var(--s5)}
 section{padding:var(--s6) 0;border-top:1px solid var(--stroke)}
 h2{font-size:clamp(20px,3.5vw,28px);letter-spacing:-.02em;margin-bottom:var(--s3)}
 h3{font-size:var(--fs-md);margin-bottom:var(--s2)}
 p{color:var(--text-2);margin-bottom:var(--s4)}
-.grid-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:var(--s4);margin-top:var(--s4)}
+.grid-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s4);margin-top:var(--s4)}
 .card{background:var(--surface);border:1px solid var(--stroke);border-radius:var(--r-lg);padding:var(--s5);display:flex;flex-direction:column;justify-content:space-between}
 .card:hover{border-color:var(--hair)}
 .card-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:var(--s3)}
@@ -935,7 +917,6 @@ p{color:var(--text-2);margin-bottom:var(--s4)}
 .meta-row{font:var(--fs-xs) var(--mono);color:var(--text-3);display:flex;gap:var(--s3);margin-bottom:var(--s4)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);padding:8px 16px;border-radius:var(--r-md);font:var(--fs-sm) var(--sans);font-weight:500;cursor:pointer;border:1px solid var(--stroke);background:var(--bubble);color:var(--text);transition:background .15s}
 .btn:hover{background:var(--hair);text-decoration:none}
-.btn-primary{background:var(--accent);color:#fff;border-color:transparent}
 .btn-primary:hover{opacity:.9}
 .btn-group{display:flex;gap:var(--s2);flex-wrap:wrap;margin-top:auto}
 .code-wrap{background:var(--code-bg);border:1px solid var(--stroke);border-radius:var(--r-md);overflow:hidden;margin:var(--s4) 0}
@@ -944,15 +925,12 @@ pre{padding:var(--s4);overflow-x:auto;font:13px/1.6 var(--mono);color:var(--text
 code{font-family:var(--mono);font-size:13px}
 .copy-btn{font:var(--fs-xs) var(--mono);padding:4px 10px;border-radius:var(--r-sm);border:1px solid var(--stroke);background:var(--surface);color:var(--text-2);cursor:pointer}
 .copy-btn:hover{color:var(--text);background:var(--bubble)}
-.copy-btn.copied{background:rgba(48,209,88,.2);color:#30d158;border-color:rgba(48,209,88,.4)}
-.rule-box{background:rgba(64,133,255,.06);border:1px solid rgba(64,133,255,.2);border-radius:var(--r-md);padding:var(--s4);margin:var(--s4) 0}
 .rule-box strong{color:var(--accent)}
-.tbl-wrap{overflow-x:auto;margin:var(--s4) 0;border:1px solid var(--stroke);border-radius:var(--r-md)}
 table{width:100%;border-collapse:collapse;font-size:var(--fs-sm);text-align:left}
 th,td{padding:var(--s3) var(--s4);border-bottom:1px solid var(--stroke)}
 th{background:var(--surface);font-family:var(--mono);font-size:var(--fs-xs);color:var(--text-2);text-transform:uppercase;letter-spacing:.05em}
 tr:last-child td{border-bottom:none}
-footer{margin-top:auto;padding:var(--s6) 0;border-top:1px solid var(--stroke);font-size:var(--fs-sm);color:var(--text-3);text-align:center}
+footer{margin-top:auto;padding-block:var(--s6);border-top:1px solid var(--stroke)}
 footer a{color:var(--text-2)}
 </style>
 <link rel="stylesheet" href="/mycel/site.css?v=2ba6e2e275">
@@ -971,7 +949,7 @@ footer a{color:var(--text-2)}
   </div>
   <div class="pills">
    <a href="/mycel/fine-tune/" class="pill">Fine-tuning Data</a>
-   <a href="/mycel/ai-learn/" class="pill active">For Cloud AI</a>
+   <a href="/mycel/ai-learn/" class="pill active" aria-current="page">For Cloud AI</a>
    <a href="/mycel/learn/" class="pill">Learn Tour</a>
    <a href="/mycel/play/" class="pill">Playground</a>
   </div>
@@ -980,7 +958,7 @@ footer a{color:var(--text-2)}
 
 <main>
  <div class="wrap hero">
-  <h1>Teach Cloud AI Models Mycel</h1>
+  <h1>Teach an AI model Mycel</h1>
   <p class="lead">Chat models don't know Mycel yet. Paste one of these into Claude, ChatGPT, Gemini or Copilot first: a short system prompt, a cheatsheet, or the full reference with the real standard library signatures.</p>
  </div>
 
@@ -1048,6 +1026,7 @@ footer a{color:var(--text-2)}
 1. DIVISION:
    - Floating-point division: 'a / b' ALWAYS yields Float (e.g. 7 / 2 == 3.5, 8 / 2 == 4.0).
    - Whole-number integer division: Use '//', e.g. '7 // 2 == 3' (floor, like Python); '/' always gives a Float.
+   - 'round(x, digits)' rounds a Float to decimal places. 'x.round()' gives an Int.
    - Remainder: '7 % 2 == 1'. Exponentiation: '2 ** 8 == 256'.
 
 2. STRINGS &amp; CHARACTERS:
@@ -1091,12 +1070,14 @@ footer a{color:var(--text-2)}
    - 'import fs' (fs.readText, fs.writeText, fs.exists)
    - 'import re' (re.Regex.compile, pattern.find)
    - 'import env' (env.args, env.platform)
-   - 'import test' (test "name" { test.assertEq(a, b) })</code></pre>
+   - 'import test' (test "name" { test.assertEq(a, b) })
+   - Direct package imports: 'import requests --python', 'import lodash --npm', 'from java.util import ArrayList --java'.
+   - Plain CLI runs and opev enable file, network, subprocess, environment, bridge and desktop access. The browser sandbox blocks host access. Pass trailing switches to narrow CLI runs and put dashed program arguments after '--'.</code></pre>
   </div>
  </div></section>
 
  <section><div class="wrap">
-  <div class="eyebrow">Zero Hallucinations</div>
+
   <h2>What Large Language Models Get Wrong (And The Fix)</h2>
   <p>Cloud AI models are heavily trained on Python and JavaScript. When generating Mycel, they tend to regress to those habits. Here are the top four:</p>
 
@@ -1141,7 +1122,7 @@ footer a{color:var(--text-2)}
  </div></section>
 
  <section><div class="wrap">
-  <div class="eyebrow">Verification Evidence</div>
+
   <h2>Verified Compiler Diagnostics &amp; Real Outputs</h2>
   <p>Every example in the reference files was executed against the real Mycel compiler (<code>lang/bin/mycel</code>). Here is an excerpt showing how the compiler guides models back on track:</p>
 
@@ -1163,7 +1144,7 @@ footer a{color:var(--text-2)}
  </div></section>
 
  <section><div class="wrap">
-  <div class="eyebrow">Related Resources</div>
+
   <h2>Fine-tuning and documentation</h2>
   <div class="grid-cards">
    <div class="card">
@@ -1240,7 +1221,7 @@ function copySystemPrompt(btn){
 `;
 
 const htmlPath = path.join(outDir, "index.html");
-fs.writeFileSync(htmlPath, html, "utf8");
+fs.writeFileSync(htmlPath, stamp(html), "utf8");
 console.log(`Wrote index.html to ${htmlPath}`);
 
 console.log("\n✔ All Cloud AI learning materials generated successfully.");

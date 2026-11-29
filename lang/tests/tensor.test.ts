@@ -1,26 +1,114 @@
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import * as assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createTarGz, DEFAULT_PACKAGE_INDEX, install, readLock } from "../src/project";
+import { packageIndexForTest, spawnCli } from "./helpers";
 
-const core = require(path.resolve(__dirname, "..", "..", "packages", "tensor", "native", "core.cjs"));
-const T = core;
+const LANG = path.resolve(__dirname, "../..");
+const PKG = path.join(LANG, "packages", "tensor");
+const PLY = path.join(LANG, "bin", "ply");
+const MYCEL = path.join(LANG, "bin", "mycel");
+const work = fs.mkdtempSync(path.join(os.tmpdir(), "tensor-idx-"));
+const indexPath = packageIndexForTest("tensor", work);
+const registry = path.join(work, "registry");
+const app = path.join(work, "official");
+const installedDir = path.join(app, "ply_modules", "tensor");
+const nativePlatform = process.platform === "darwin" && ["arm64", "x64"].includes(process.arch);
+const core = require(path.join(PKG, "native", "core.cjs"));
+let accelerated: typeof core;
+let T = core;
+let rng = new core.Rng(123);
 
-const rng = new core.Rng(123);
+function createApp(dir: string, dependency?: string) {
+  fs.mkdirSync(path.join(dir, "src"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "ply.json"), JSON.stringify({
+    name: "demo", version: "0.1.0", main: "src/main.myc", ...(dependency ? { dependencies: { tensor: dependency } } : {}),
+  }));
+  fs.writeFileSync(path.join(dir, "src", "main.myc"), `import tensor
+fn main() {
+  let a = tensor.zeros([2, 2], "f32") + 2.0
+  print(tensor.version(), tensor.backend(), a.dtype, a.matmul(a).toList())
+}
+`);
+}
+
+before(async () => {
+  createApp(app, "0.2.0");
+  // Supply the staged release bytes at the official URLs while exercising the real resolver.
+  const oldFetch = globalThis.fetch;
+  const previousIndex = process.env.PLY_PACKAGE_INDEX, previousRegistry = process.env.PLY_REGISTRY;
+  delete process.env.PLY_PACKAGE_INDEX;
+  process.env.PLY_REGISTRY = registry;
+  const index = JSON.parse(fs.readFileSync(indexPath, "utf8"));
+  const localArchive = new URL(index.packages.tensor.versions["0.2.0"].url, pathToFileURL(indexPath));
+  const archiveUrl = new URL(localArchive.pathname.split("/").pop()!, DEFAULT_PACKAGE_INDEX).href;
+  const archive = fs.readFileSync(fileURLToPath(localArchive));
+  const requests: string[] = [];
+  let corrupt = true;
+  globalThis.fetch = async (url, options) => {
+    const address = String(url);
+    requests.push(address);
+    if (address === DEFAULT_PACKAGE_INDEX) assert.equal(options?.redirect, "error");
+    assert.ok(address === DEFAULT_PACKAGE_INDEX || address === archiveUrl, address);
+    return new Response(address === DEFAULT_PACKAGE_INDEX ? fs.readFileSync(indexPath) : corrupt ? Buffer.from("wrong archive") : archive);
+  };
+  try {
+    // The first install verifies the archive and fills the cache; the second is offline.
+    await assert.rejects(install(app), /sha256 mismatch for tensor@0.2.0/);
+    assert.equal(readLock(app).packages.tensor, undefined);
+    corrupt = false;
+    requests.length = 0;
+    await install(app, { approve: async () => {} });
+    assert.deepEqual(requests, [DEFAULT_PACKAGE_INDEX, archiveUrl]);
+    const lock = await install(app, { offline: true });
+    assert.equal(lock.packages.tensor.source, `index:${DEFAULT_PACKAGE_INDEX}`);
+    assert.equal(lock.packages.tensor.verifiedTarball?.sha256, index.packages.tensor.versions["0.2.0"].sha256);
+  } finally {
+    globalThis.fetch = oldFetch;
+    if (previousIndex === undefined) delete process.env.PLY_PACKAGE_INDEX; else process.env.PLY_PACKAGE_INDEX = previousIndex;
+    if (previousRegistry === undefined) delete process.env.PLY_REGISTRY; else process.env.PLY_REGISTRY = previousRegistry;
+  }
+  if (nativePlatform) {
+    const forced = process.env.MYCEL_TENSOR_BACKEND;
+    delete process.env.MYCEL_TENSOR_BACKEND;
+    try { accelerated = require(path.join(installedDir, "native/core.cjs")); }
+    finally { if (forced !== undefined) process.env.MYCEL_TENSOR_BACKEND = forced; }
+    assert.equal(accelerated.backend(), "accelerate");
+  }
+});
+after(() => fs.rmSync(work, { recursive: true, force: true }));
+
 const rnd = (shape: number[], std = 1) => T.randn(rng, shape, std);
 const leaf = (shape: number[], std = 1) => T.requireGrad(rnd(shape, std));
 const positive = (shape: number[]) => { const t = T.requireGrad(T.rand(rng, shape)); for (let i = 0; i < t.data.length; i++) t.data[i] += 0.5; return t; };
 
+const baseline = new Map<string, Float64Array[]>();
+
+function within(actual: ArrayLike<number>, expected: ArrayLike<number>, tolerance: number, label: string) {
+  assert.equal(actual.length, expected.length, label);
+  for (let i = 0; i < actual.length; i++) {
+    assert.ok(Math.abs(actual[i] - expected[i]) <= tolerance, `${label} at ${i}: ${actual[i]} vs ${expected[i]}`);
+  }
+}
+
 /** loss = sum(f(inputs) * fixed random weights): a non-trivial scalar so every output element matters */
-function check(name: string, inputs: any[], f: (...xs: any[]) => any, tol = 1e-5) {
+function check(name: string, inputs: any[], f: (...xs: any[]) => any, tol = 1e-5, eps = 1e-6) {
   const probe = f(...inputs);
-  const weights = T.randn(new core.Rng(7), probe.shape);
+  const weights = T.randn(new core.Rng(7), probe.shape, 1, probe.dtype);
   const lossOf = () => T.sum(T.mul(f(...inputs), weights));
   for (const x of inputs) T.zeroGrad(x);
   T.backward(lossOf());
   const analytic = inputs.map((x) => Float64Array.from(x.gdata));
-  const eps = 1e-6;
+  if (eps === 1e-6) {
+    const actual = [Float64Array.from(probe.data), ...analytic];
+    if (T === core) baseline.set(name, actual);
+    else actual.forEach((v, i) => within(v, baseline.get(name)![i], 1e-12, `${name} output/grad ${i}`));
+  }
   inputs.forEach((x, k) => {
     for (let i = 0; i < x.data.length; i++) {
       const old = x.data[i];
@@ -34,7 +122,18 @@ function check(name: string, inputs: any[], f: (...xs: any[]) => any, tol = 1e-5
   });
 }
 
-test("gradient check: elementwise binary ops with and without broadcasting", () => {
+function gradientTest(name: string, fn: () => void) {
+  for (const backend of ["js", "accelerate"]) {
+    test(`gradient check (${backend}): ${name}`, { skip: backend === "accelerate" && !nativePlatform }, () => {
+      rng = new core.Rng(123);
+      T = backend === "accelerate" ? accelerated : core;
+      try { fn(); }
+      finally { T = core; }
+    });
+  }
+}
+
+gradientTest("elementwise binary ops with and without broadcasting", () => {
   check("add", [leaf([3, 4]), leaf([3, 4])], T.add);
   check("add bcast row", [leaf([3, 4]), leaf([4])], T.add);
   check("add bcast col", [leaf([3, 1]), leaf([1, 4])], T.add);
@@ -49,7 +148,7 @@ test("gradient check: elementwise binary ops with and without broadcasting", () 
   check("maximum", [leaf([3, 4]), leaf([4])], T.maximum);
 });
 
-test("gradient check: unary ops", () => {
+gradientTest("unary ops", () => {
   check("neg", [leaf([3, 4])], T.neg);
   check("exp", [leaf([3, 4], 0.5)], T.exp);
   check("log", [positive([3, 4])], T.log);
@@ -61,7 +160,7 @@ test("gradient check: unary ops", () => {
   check("pow", [positive([3, 4])], (x: any) => T.pow(x, 3));
 });
 
-test("gradient check: matmul (2-d, batched, shared right side, vectors)", () => {
+gradientTest("matmul (2-d, batched, shared right side, vectors)", () => {
   check("matmul 2d", [leaf([3, 4]), leaf([4, 5])], T.matmul);
   check("matmul batched", [leaf([2, 3, 4]), leaf([2, 4, 5])], T.matmul);
   check("matmul shared", [leaf([2, 3, 4]), leaf([4, 5])], T.matmul);
@@ -71,7 +170,7 @@ test("gradient check: matmul (2-d, batched, shared right side, vectors)", () => 
   check("matmul dot", [leaf([4]), leaf([4])], T.matmul);
 });
 
-test("gradient check: shape ops", () => {
+gradientTest("shape ops", () => {
   check("reshape", [leaf([2, 6])], (x: any) => T.reshape(x, [3, -1]));
   check("transpose", [leaf([2, 3, 4])], T.transpose);
   check("permute", [leaf([2, 3, 4])], (x: any) => T.permute(x, [2, 0, 1]));
@@ -79,7 +178,7 @@ test("gradient check: shape ops", () => {
   check("indexSelect (repeated ids)", [leaf([5, 3])], (x: any) => T.indexSelect(x, [4, 0, 4, 2]));
 });
 
-test("gradient check: reductions", () => {
+gradientTest("reductions", () => {
   check("sum all", [leaf([3, 4])], (x: any) => T.sum(x));
   check("sum axis 0", [leaf([3, 4])], (x: any) => T.sum(x, 0));
   check("sum axis -1 keep", [leaf([3, 4, 2])], (x: any) => T.sum(x, -1, true));
@@ -90,7 +189,7 @@ test("gradient check: reductions", () => {
   check("max axis 1", [leaf([3, 4, 2])], (x: any) => T.max(x, 1));
 });
 
-test("gradient check: softmax family, cross-entropy, layer norm", () => {
+gradientTest("softmax family, cross-entropy, layer norm", () => {
   check("softmax last", [leaf([3, 5])], (x: any) => T.softmax(x));
   check("softmax axis 0", [leaf([3, 5])], (x: any) => T.softmax(x, 0));
   check("softmax 3d middle", [leaf([2, 4, 3])], (x: any) => T.softmax(x, 1));
@@ -101,7 +200,7 @@ test("gradient check: softmax family, cross-entropy, layer norm", () => {
   check("layerNorm 3d", [leaf([2, 3, 4]), leaf([4]), leaf([4])], (x: any, g: any, b: any) => T.layerNorm(x, g, b), 1e-4);
 });
 
-test("gradient check: a whole one-head attention block", () => {
+gradientTest("a whole one-head attention block", () => {
   const T_ = 4, D = 6;
   const mask = T.causalMask(T_);
   check("attention", [leaf([T_, D]), leaf([D, D], 0.5), leaf([D, D], 0.5), leaf([D, D], 0.5)], (x: any, wq: any, wk: any, wv: any) => {
@@ -109,6 +208,34 @@ test("gradient check: a whole one-head attention block", () => {
     const scores = T.add(T.mul(T.matmul(q, T.transpose(k)), 1 / Math.sqrt(D)), mask);
     return T.matmul(T.softmax(scores), v);
   }, 1e-4);
+});
+
+gradientTest("large contiguous elementwise kernels and float32 matmul", () => {
+  for (const name of ["add", "sub", "mul"]) check(`vector ${name}`, [leaf([256]), leaf([256])], T[name]);
+  const a = T.requireGrad(T.randn(rng, [4, 5], 0.3, "f32"));
+  const b = T.requireGrad(T.randn(rng, [5, 3], 0.3, "f32"));
+  const product = T.matmul(a, b);
+  assert.equal(product.dtype, "f32");
+  assert.ok(a.gdata instanceof Float32Array);
+  check("f32 matmul backward", [a, b], T.matmul, 2e-4, 0.002);
+  check("f32 cast backward", [a], (x) => T.astype(x, "f64"), 2e-4, 0.002);
+  assert.equal(T.matmul(a, T.astype(b, "f64")).dtype, "f64");
+  assert.equal(T.sum(T.ones([1024], "f32")).data[0], 1024);
+  assert.deepEqual(Array.from(T.matmul(T.zeros([2, 0]), T.zeros([0, 2])).data), [0, 0, 0, 0]);
+  assert.deepEqual(T.add(T.zeros([0, 3]), T.ones([1, 3])).shape, [0, 3]);
+});
+
+test("Accelerate matches JS for larger f64 GEMM, including both gradients", { skip: !nativePlatform }, () => {
+  function evaluate(backend: typeof core) {
+    const rng = new core.Rng(112);
+    const a = backend.requireGrad(backend.randn(rng, [2, 65, 135], 0.5));
+    const b = backend.requireGrad(backend.randn(rng, [135, 137], 0.5));
+    const y = backend.matmul(a, b);
+    backend.backward(backend.sum(backend.mul(y, backend.randn(rng, y.shape, 0.5))));
+    return [y.data, a.gdata, b.gdata];
+  }
+  const expected = evaluate(core);
+  evaluate(accelerated).forEach((v, i) => within(v, expected[i], 1e-12, `larger GEMM output/grad ${i}`));
 });
 
 test("hand maths: y = (3x + 2)^2 has gradient 6 * (3x + 2) at x = 1, i.e. 30", () => {
@@ -311,34 +438,106 @@ test("the Mycel-level tests in packages/tensor/tests pass in a project that inst
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("official package index: ply install tensor verifies sha256, the tarball is current, and it runs with no permission flags", () => {
-  const crypto = require("node:crypto");
-  const { pathToFileURL } = require("node:url");
-  const { spawnCli } = require("./helpers");
-  const { createTarGz } = require("../src/project");
-  const PLY = path.resolve(__dirname, "..", "..", "bin", "ply");
-  const PKG = path.resolve(__dirname, "..", "..", "packages", "tensor");
-  const SITE = path.resolve(__dirname, "..", "..", "..", "site", "public", "mycel", "packages");
-  const index = JSON.parse(fs.readFileSync(path.join(SITE, "index.json"), "utf8"));
-  const entry = index.packages.tensor.versions["0.1.0"];
-  // a stale tarball would install old code: rebuild from the package folder and compare
-  const tmpTar = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tensor-tar-")), "t.tar.gz");
-  createTarGz(PKG, tmpTar);
-  const fresh = crypto.createHash("sha256").update(fs.readFileSync(tmpTar)).digest("hex");
-  assert.equal(entry.sha256, fresh, "site tarball is out of date: rebuild site/public/mycel/packages/tensor-0.1.0.tar.gz and update index.json");
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), "tensor-idx-")), reg = fs.mkdtempSync(path.join(os.tmpdir(), "tensor-reg-"));
-  try {
-    const app = path.join(work, "demo");
-    fs.mkdirSync(path.join(app, "src"), { recursive: true });
-    fs.writeFileSync(path.join(app, "ply.json"), JSON.stringify({ name: "demo", version: "0.1.0", main: "src/main.myc" }));
-    fs.writeFileSync(path.join(app, "src", "main.myc"), 'import tensor\nfn main() {\n  print(tensor.ones([2]) * 3.0)\n}\n');
-    const env = { ...process.env, PLY_REGISTRY: reg, PLY_PACKAGE_INDEX: pathToFileURL(path.join(SITE, "index.json")).href };
-    const inst = spawnCli(PLY, ["install", "tensor"], { cwd: app, encoding: "utf8", env });
-    assert.equal(inst.status, 0, String(inst.stderr) + String(inst.stdout));
-    assert.match(String(inst.stdout), /added tensor \^0\.1\.0/);
-    const MYCEL = path.resolve(__dirname, "..", "..", "bin", "mycel");
+const defaultEnv = () => {
+  const env = { ...process.env };
+  delete env.MYCEL_TENSOR_BACKEND;
+  return env;
+};
+
+test("Ply installs a current tensor tarball from a custom index, with JS only", () => {
+  const index = JSON.parse(fs.readFileSync(indexPath, "utf8"));
+  const entry = index.packages.tensor.versions["0.2.0"];
+  const fresh = createTarGz(PKG, path.join(work, "fresh.tar.gz"));
+  assert.equal(entry.sha256, fresh, "rebuild the tensor 0.2.0 archive and update its index SHA-256");
+  const custom = path.join(work, "custom");
+  createApp(custom);
+  const env = { ...defaultEnv(), PLY_REGISTRY: path.join(work, "custom-reg"), PLY_PACKAGE_INDEX: pathToFileURL(indexPath).href };
+  const inst = spawnCli(PLY, ["install", "tensor", "--yes"], { cwd: custom, encoding: "utf8", env });
+  assert.equal(inst.status, 0, String(inst.stderr) + String(inst.stdout));
+  assert.match(String(inst.stdout), /added tensor \^0\.2\.0/);
+  assert.equal(readLock(custom).packages.tensor.verifiedTarball, undefined);
+  assert.deepEqual(probeBackend(custom, true), { backend: "js", attempts: 0 });
+  const r = spawnCli(MYCEL, ["run"], { cwd: custom, encoding: "utf8", env });
+  assert.equal(r.status, 0, String(r.stderr));
+  assert.match(String(r.stdout), /0\.2\.0 js f32 \[8\.0, 8\.0, 8\.0, 8\.0\]/);
+});
+
+test("official index installs run from Mycel without permission flags and honor the JS override", () => {
+  for (const forced of [false, true]) {
+    const env = defaultEnv();
+    if (forced) env.MYCEL_TENSOR_BACKEND = "js";
     const r = spawnCli(MYCEL, ["run"], { cwd: app, encoding: "utf8", env });
     assert.equal(r.status, 0, String(r.stderr));
-    assert.match(String(r.stdout), /tensor\(\[3\.0, 3\.0\]\)/);
-  } finally { fs.rmSync(work, { recursive: true, force: true }); fs.rmSync(reg, { recursive: true, force: true }); }
+    const expected = nativePlatform && !forced ? "accelerate" : "js";
+    assert.equal(String(r.stdout).trim(), `0.2.0 ${expected} f32 [8.0, 8.0, 8.0, 8.0]`);
+  }
+});
+
+function probeBackend(dir: string, intercept = false) {
+  const script = `
+    let attempts = 0;
+    if (process.argv[2] === "true") {
+      require("node:module")._extensions[".node"] = (mod) => {
+        attempts++;
+        // Record the load even when macOS code signing would reject the altered bytes.
+        mod.exports = { gemm() {}, binary() {}, sumF32() {} };
+      };
+    }
+    const backend = require(process.argv[1]).backend();
+    console.log(JSON.stringify({ backend, attempts }));
+  `;
+  const file = path.join(dir, "ply_modules/tensor/native/core.cjs");
+  const r = spawnSync(process.execPath, ["-e", script, file, String(intercept)], { encoding: "utf8", env: defaultEnv() });
+  assert.equal(r.status, 0, String(r.stderr));
+  return JSON.parse(r.stdout);
+}
+
+test("a path dependency with prebuilds and an index-source string still has no verification receipt", () => {
+  const local = path.join(work, "local");
+  createApp(local, "path:" + PKG);
+  const r = spawnCli(PLY, ["install", "--offline", "--yes"], { cwd: local, encoding: "utf8", env: defaultEnv() });
+  assert.equal(r.status, 0, String(r.stderr));
+  const lock = readLock(local);
+  assert.match(lock.packages.tensor.source, /^path:/);
+  assert.equal(lock.packages.tensor.verifiedTarball, undefined);
+  lock.packages.tensor.source = `index:${DEFAULT_PACKAGE_INDEX}`;
+  fs.writeFileSync(path.join(local, "ply.lock"), JSON.stringify(lock));
+  assert.deepEqual(probeBackend(local, true), { backend: "js", attempts: 0 });
+});
+
+test("one flipped addon byte is rejected before loading", { skip: !nativePlatform }, () => {
+  const dir = path.join(work, "tampered-binary");
+  fs.cpSync(app, dir, { recursive: true });
+  const file = path.join(dir, "ply_modules/tensor/prebuilds", `darwin-${process.arch}`, "tensor_accel.node");
+  const bytes = fs.readFileSync(file);
+  bytes[bytes.length - 1] ^= 1;
+  fs.writeFileSync(file, bytes);
+  assert.deepEqual(probeBackend(dir, true), { backend: "js", attempts: 0 });
+  assert.equal(probeBackend(dir).backend, "js");
+});
+
+test("changed manifest and actual addon load failures both fall back", { skip: !nativePlatform }, () => {
+  const dir = path.join(work, "tampered-manifest");
+  fs.cpSync(app, dir, { recursive: true });
+  const pkg = path.join(dir, "ply_modules/tensor");
+  const manifestFile = path.join(pkg, "ply.json");
+  const manifest = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
+  const platform = `darwin-${process.arch}`;
+  const digest = (bytes: string | Buffer) => createHash("sha256").update(bytes).digest("hex");
+  // A valid-looking new hash in the manifest does not match the verified download's manifest.
+  manifest.prebuilds[platform].sha256 = "a".repeat(64);
+  fs.writeFileSync(manifestFile, JSON.stringify(manifest));
+  assert.deepEqual(probeBackend(dir, true), { backend: "js", attempts: 0 });
+
+  // Match both hashes in this synthetic fixture to exercise the dlopen error itself.
+  const broken = "This is not a Mach-O binary.";
+  fs.writeFileSync(path.join(pkg, "prebuilds", platform, "tensor_accel.node"), broken);
+  manifest.prebuilds[platform].sha256 = digest(broken);
+  const text = JSON.stringify(manifest);
+  fs.writeFileSync(manifestFile, text);
+  const lock = readLock(dir);
+  lock.packages.tensor.verifiedTarball!.manifestSha256 = digest(text);
+  fs.writeFileSync(path.join(dir, "ply.lock"), JSON.stringify(lock));
+  assert.deepEqual(probeBackend(dir, true), { backend: "accelerate", attempts: 1 });
+  assert.equal(probeBackend(dir).backend, "js");
 });

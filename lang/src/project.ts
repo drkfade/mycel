@@ -104,10 +104,19 @@ export function findProject(from: string): Project | undefined {
 }
 export function loadProject(root: string): Project {
   const manifest = readManifest(root);
-  const packages: Record<string, string> = {};
-  const pm = path.join(root, "ply_modules");
-  if (fs.existsSync(pm)) for (const n of fs.readdirSync(pm)) packages[n] = fs.realpathSync(path.join(pm, n));
+  const packages = installedPackages(root);
   return { root, manifest, srcDir: path.join(root, "src"), main: path.join(root, manifest.main ?? (fs.existsSync(path.join(root, "src/main.myc")) ? "src/main.myc" : "src/main.olx")), packages };
+}
+
+export function installedPackages(root: string): Record<string, string> {
+  const pm = path.join(root, "ply_modules");
+  const entries: [string, string][] = [];
+  if (fs.existsSync(pm)) for (const d of fs.readdirSync(pm, { withFileTypes: true })) {
+    if (!NAME_RE.test(d.name) || (!d.isDirectory() && !d.isSymbolicLink())) continue;
+    const dir = path.join(pm, d.name);
+    if (fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory()) entries.push([d.name, dir]);
+  }
+  return Object.fromEntries(entries);
 }
 
 // ---------- registry / install / official package index ----------
@@ -138,13 +147,17 @@ function copyDir(src: string, dst: string) {
 export function publish(dir: string): { name: string; version: string; dest: string } {
   const m = readManifest(dir);
   const dest = path.join(registryDir(), m.name, m.version);
-  if (fs.existsSync(dest)) throw new PlyError(`${m.name}@${m.version} is already published; bump "version" in ply.json (published versions are immutable)`);
+  if (fs.existsSync(dest) || officialCached(m.name, m.version)) throw new PlyError(`${m.name}@${m.version} is already published; bump "version" in ply.json (published versions are immutable)`);
   if (!fs.existsSync(path.join(dir, "src"))) throw new PlyError(`${dir} has no src/ directory to publish`);
   copyDir(dir, dest);
   return { name: m.name, version: m.version, dest };
 }
 
-export interface LockEntry { version: string; source: string; integrity: string; dependencies: Record<string, string> }
+interface VerifiedTarball { sha256: string; manifestSha256: string }
+export interface LockEntry {
+  version: string; source: string; integrity: string; dependencies: Record<string, string>; consent?: Capabilities;
+  verifiedTarball?: VerifiedTarball;
+}
 export interface Lock { lockVersion: 1; packages: Record<string, LockEntry> }
 
 export interface IndexVersionEntry { url: string; sha256: string }
@@ -157,16 +170,16 @@ function toFetchTarget(raw: string): string {
   return pathToFileURL(path.resolve(raw)).href;
 }
 
-async function fetchBytes(rawUrl: string): Promise<Buffer> {
+async function fetchBytes(rawUrl: string, official = false): Promise<Buffer> {
   if (rawUrl.startsWith("file://")) return fs.readFileSync(fileURLToPath(rawUrl));
   if (!isHttpUrl(rawUrl)) return fs.readFileSync(path.resolve(rawUrl));
-  const res = await fetch(rawUrl, { signal: AbortSignal.timeout(10_000) });
+  const res = await fetch(rawUrl, { signal: AbortSignal.timeout(10_000), redirect: official ? "error" : "follow" });
   if (!res.ok) throw new PlyError(`HTTP ${res.status} fetching ${rawUrl}`);
   return Buffer.from(await res.arrayBuffer());
 }
 
 async function fetchPackageIndex(indexUrl: string): Promise<PackageIndex> {
-  const buf = await fetchBytes(indexUrl);
+  const buf = await fetchBytes(indexUrl, indexUrl === DEFAULT_PACKAGE_INDEX);
   let parsed: any;
   try { parsed = JSON.parse(buf.toString("utf8")); } catch (e: any) { throw new PlyError(`invalid package index JSON at ${indexUrl}: ${e.message}`); }
   if (parsed && typeof parsed === "object" && parsed.packages && typeof parsed.packages === "object") return parsed as PackageIndex;
@@ -272,8 +285,40 @@ export function createTarGz(srcDir: string, outFile: string): string {
   return crypto.createHash("sha256").update(gz).digest("hex");
 }
 
-interface Resolved { name: string; version: string; dir: string; source: string; deps: Record<string, string> }
-export interface InstallOptions { offline?: boolean }
+interface Resolved { name: string; version: string; dir: string; source: string; deps: Record<string, string>; verifiedTarball?: VerifiedTarball }
+// Keep verified downloads separate from local publishes and configurable indexes.
+const officialBase = (name: string) => path.join(registryDir(), ".official", name);
+const sha256 = (bytes: Buffer) => crypto.createHash("sha256").update(bytes).digest("hex");
+
+function officialCached(name: string, version: string): Resolved | undefined {
+  try {
+    const cached = path.join(officialBase(name), version);
+    const dir = path.join(cached, "package");
+    const receipt = JSON.parse(fs.readFileSync(path.join(cached, "verified.json"), "utf8")) as VerifiedTarball;
+    if (!/^[a-f0-9]{64}$/.test(receipt.sha256) || sha256(fs.readFileSync(path.join(dir, "ply.json"))) !== receipt.manifestSha256) return;
+    const m = readManifest(dir);
+    if (m.name !== name || m.version !== version) return;
+    return { name, version, dir, source: `index:${DEFAULT_PACKAGE_INDEX}`, deps: m.dependencies ?? {}, verifiedTarball: receipt };
+  } catch { return undefined; }
+}
+export interface InstallOptions {
+  offline?: boolean;
+  store?: string;
+  approve?: (name: string, capabilities: Capabilities) => Promise<void>;
+}
+
+export function readLock(root: string): Lock & { foreign?: unknown } {
+  try { return JSON.parse(fs.readFileSync(path.join(root, "ply.lock"), "utf8")); }
+  catch (e: any) { if (e.code === "ENOENT") return { lockVersion: 1, packages: {} }; throw e; }
+}
+
+/** Every requested capability must be covered. A named grant cannot cover a wildcard. */
+export function coversCapabilities(prior: unknown, requested: unknown): boolean {
+  if (Array.isArray(requested)) return prior === true || (Array.isArray(prior) && requested.every((item) => prior.includes(item)));
+  if (requested && typeof requested === "object")
+    return Object.entries(requested).every(([k, v]) => coversCapabilities(prior && typeof prior === "object" && Object.hasOwn(prior, k) ? (prior as any)[k] : undefined, v));
+  return requested === false || requested === undefined || prior === requested;
+}
 
 async function resolveFromIndex(name: string, spec: string): Promise<Resolved | undefined> {
   const idxUrl = packageIndexUrl();
@@ -292,8 +337,9 @@ async function resolveFromIndex(name: string, spec: string): Promise<Resolved | 
   const entry = pkg.versions[v];
   if (!entry?.url || !entry?.sha256) throw new PlyError(`package index entry for ${name}@${v} is missing url or sha256`);
   const tarUrl = new URL(entry.url, toFetchTarget(idxUrl)).href;
+  const official = idxUrl === DEFAULT_PACKAGE_INDEX;
   const tgz = await fetchBytes(tarUrl);
-  const actual = crypto.createHash("sha256").update(tgz).digest("hex");
+  const actual = sha256(tgz);
   const expected = entry.sha256.replace(/^sha256[:-]/i, "").toLowerCase();
   if (actual !== expected) throw new PlyError(`sha256 mismatch for ${name}@${v} from ${tarUrl}: expected ${expected}, got ${actual}`);
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `ply-dl-${name}-`));
@@ -301,12 +347,32 @@ async function resolveFromIndex(name: string, spec: string): Promise<Resolved | 
     extractTarGz(tgz, tmpDir);
     const m = readManifest(tmpDir);
     if (m.name !== name || m.version !== v) throw new PlyError(`downloaded archive for ${name}@${v} has mismatched ply.json (${m.name}@${m.version})`);
+    if (official) {
+      const base = officialBase(name);
+      fs.mkdirSync(base, { recursive: true });
+      const dest = path.join(base, v);
+      const stage = fs.mkdtempSync(path.join(base, ".download-"));
+      try {
+        copyDir(tmpDir, path.join(stage, "package"));
+        const receipt = { sha256: actual, manifestSha256: sha256(fs.readFileSync(path.join(tmpDir, "ply.json"))) };
+        fs.writeFileSync(path.join(stage, "verified.json"), JSON.stringify(receipt));
+        try { fs.renameSync(stage, dest); }
+        catch (e: any) { if (e.code !== "EEXIST" && e.code !== "ENOTEMPTY") throw e; }
+        const resolved = officialCached(name, v);
+        if (!resolved || resolved.verifiedTarball?.sha256 !== actual) throw new PlyError(`verified cache for ${name}@${v} does not match the official archive`);
+        return resolved;
+      } finally { removeTree(stage, true); }
+    }
     const dest = path.join(registryDir(), name, v);
     if (!fs.existsSync(dest)) copyDir(tmpDir, dest);
     return { name, version: v, dir: dest, source: `index:${idxUrl}`, deps: m.dependencies ?? {} };
   } finally {
     removeTree(tmpDir, true);
   }
+}
+
+function cachedVersions(base: string): string[] {
+  return fs.existsSync(base) ? fs.readdirSync(base).filter((v) => parseVer(v)) : [];
 }
 
 async function resolveSpec(name: string, spec: string, fromDir: string, opts: InstallOptions = {}): Promise<Resolved> {
@@ -317,10 +383,16 @@ async function resolveSpec(name: string, spec: string, fromDir: string, opts: In
     return { name, version: m.version, dir, source: `path:${spec.slice(5)}`, deps: m.dependencies ?? {} };
   }
   const base = path.join(registryDir(), name);
-  const versions = fs.existsSync(base) ? fs.readdirSync(base).filter((v) => parseVer(v)) : [];
+  const local = new Set(cachedVersions(base));
+  const official = new Map(cachedVersions(officialBase(name)).flatMap((v) => {
+    const entry = officialCached(name, v);
+    return entry ? [[v, entry] as const] : [];
+  }));
+  const versions = [...new Set([...local, ...official.keys()])];
   const ok = versions.filter((v) => { try { return satisfies(v, spec); } catch (e) { throw new PlyError(`dependency "${name}": ${(e as Error).message}`); } }).sort((a, b) => cmpVer(parseVer(a)!, parseVer(b)!));
   if (ok.length) {
     const v = ok[ok.length - 1];
+    if (!local.has(v)) return official.get(v)!;
     const dir = path.join(base, v);
     return { name, version: v, dir, source: "registry", deps: readManifest(dir).dependencies ?? {} };
   }
@@ -343,8 +415,8 @@ async function resolveSpec(name: string, spec: string, fromDir: string, opts: In
 }
 
 /** Resolve the dependency graph (flat: one version per package) and copy it into ply_modules/. */
-export async function install(root: string, opts: InstallOptions = {}): Promise<Lock> {
-  const m = readManifest(root);
+export async function install(root: string, opts: InstallOptions = {}, m = readManifest(root)): Promise<Lock> {
+  const store = opts.store ?? root;
   const chosen = new Map<string, Resolved>();
   const wanted = new Map<string, { spec: string; by: string }[]>();
   const visit = async (deps: Record<string, string>, by: string, fromDir: string, stack: string[]) => {
@@ -364,17 +436,37 @@ export async function install(root: string, opts: InstallOptions = {}): Promise<
     }
   };
   await visit(m.dependencies ?? {}, m.name, root, []);
-  const pmDir = path.join(root, "ply_modules");
-  removeTree(pmDir, true); // not fs.rmSync: see removeTree (non-ASCII project paths on Windows)
-  const lock: Lock = { lockVersion: 1, packages: {} };
-  if (chosen.size) fs.mkdirSync(pmDir, { recursive: true });
-  for (const [name, r] of [...chosen].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-    copyDir(r.dir, path.join(pmDir, name));
-    lock.packages[name] = { version: r.version, source: r.source, integrity: integrity(path.join(pmDir, name)), dependencies: r.deps };
-  }
-  // Python/npm packages (foreign.ts) live in the same lock and are managed by `ply install --python|--npm`
-  try { const prev = JSON.parse(fs.readFileSync(path.join(root, "ply.lock"), "utf8")); if (prev.foreign) (lock as any).foreign = prev.foreign; } catch { /* no lock yet */ }
-  fs.writeFileSync(path.join(root, "ply.lock"), JSON.stringify(lock, null, 2) + "\n");
+  const prev = readLock(store);
+  const lock: Lock & { foreign?: unknown } = { lockVersion: 1, packages: {}, ...(prev.foreign ? { foreign: prev.foreign } : {}) };
+  const staging = fs.mkdtempSync(path.join(store, ".ply-install-"));
+  const modules = path.join(staging, "modules");
+  const previousModules = path.join(staging, "old");
+  const pmDir = path.join(store, "ply_modules");
+  try {
+    fs.mkdirSync(modules);
+    for (const [name, r] of [...chosen].sort(([a], [b]) => a.localeCompare(b))) {
+      const dest = path.join(modules, name);
+      copyDir(r.dir, dest);
+      const capabilities = readManifest(dest).capabilities ?? {};
+      const previous = prev.packages?.[name]?.consent;
+      const accepted = previous !== undefined && coversCapabilities(previous, capabilities);
+      if (!accepted) await opts.approve?.(`${name}@${r.version}`, capabilities);
+      lock.packages[name] = { version: r.version, source: r.source, integrity: integrity(dest), dependencies: r.deps,
+        ...(r.verifiedTarball ? { verifiedTarball: r.verifiedTarball } : {}),
+        ...(accepted || opts.approve ? { consent: capabilities } : {}) };
+    }
+    const nextLock = path.join(staging, "ply.lock");
+    fs.writeFileSync(nextLock, JSON.stringify(lock, null, 2) + "\n");
+    if (fs.existsSync(pmDir)) fs.renameSync(pmDir, previousModules);
+    try {
+      fs.renameSync(modules, pmDir);
+      fs.renameSync(nextLock, path.join(store, "ply.lock"));
+    } catch (e) {
+      if (fs.existsSync(pmDir)) fs.renameSync(pmDir, modules);
+      if (fs.existsSync(previousModules)) fs.renameSync(previousModules, pmDir);
+      throw e;
+    }
+  } finally { removeTree(staging, true); }
   return lock;
 }
 
@@ -395,32 +487,27 @@ export function verifyLock(root: string): string[] {
 export async function addDependency(root: string, spec: string, opts: InstallOptions = {}): Promise<{ name: string; range: string; capabilities?: Capabilities }> {
   const at = spec.indexOf("@");
   const name = at > 0 ? spec.slice(0, at) : spec;
+  if (!NAME_RE.test(name)) throw new PlyError(`"${name}" is not a valid package name`);
   let range = at > 0 ? spec.slice(at + 1) : "";
   const m = readManifest(root);
   if (!range) {
-    const base = path.join(registryDir(), name);
-    const versions = fs.existsSync(base) ? fs.readdirSync(base).filter((v) => parseVer(v) && !parseVer(v)!.pre).sort((a, b) => cmpVer(parseVer(a)!, parseVer(b)!)) : [];
-    if (versions.length) {
-      range = "^" + versions[versions.length - 1];
-    } else {
-      const r = await resolveSpec(name, "*", root, opts);
-      range = "^" + r.version;
-    }
+    const r = await resolveSpec(name, "*", root, opts);
+    range = "^" + r.version;
   }
   const resolved = await resolveSpec(name, range, root, opts); // validates before touching the manifest
   m.dependencies = { ...(m.dependencies ?? {}), [name]: range };
+  await install(root, opts, m);
   writeManifest(root, m);
-  await install(root, opts);
   let capabilities: Capabilities | undefined;
   try { capabilities = readManifest(resolved.dir).capabilities; } catch { /* optional */ }
   return { name, range, capabilities };
 }
-export async function removeDependency(root: string, name: string) {
+export async function removeDependency(root: string, name: string, opts: InstallOptions = {}) {
   const m = readManifest(root);
   if (!m.dependencies || !(name in m.dependencies)) throw new PlyError(`"${name}" is not a dependency of ${m.name} (dependencies: ${Object.keys(m.dependencies ?? {}).join(", ") || "none"})`);
   delete m.dependencies[name];
+  await install(root, opts, m);
   writeManifest(root, m);
-  await install(root);
 }
 
 export function initProject(dir: string, name: string) {

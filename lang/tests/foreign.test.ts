@@ -23,7 +23,7 @@ if (python) spawnSync("python3", [path.join(FIX, "mkwheel.py"), wheels], { encod
 if (npm) { fs.mkdirSync(tgz, { recursive: true }); for (const d of ["npm-greet", "npm-pad"]) spawnSync("npm", ["pack", path.join(FIX, d), "--pack-destination", tgz, "--cache", cache, "--offline", "--loglevel=error"], { encoding: "utf8", shell: process.platform === "win32" }); }
 const ENV = { PIP_NO_INDEX: "1", PIP_FIND_LINKS: wheels, PIP_DISABLE_PIP_VERSION_CHECK: "1", npm_config_cache: cache, npm_config_offline: "true", npm_config_registry: "http://127.0.0.1:9/", npm_config_update_notifier: "false" };
 function ply(cwd: string, args: string[]) {
-  const r = spawnCli(PLY, args, { cwd, encoding: "utf8", env: { ...process.env, ...ENV } });
+  const r = spawnCli(PLY, ["install", "update"].includes(args[0]) ? [...args, "--yes"] : args, { cwd, encoding: "utf8", env: { ...process.env, ...ENV } });
   return { code: r.status, out: r.stdout, err: r.stderr, all: `${r.stdout}\n${r.stderr}` };
 }
 const newProject = (name: string) => { const r = ply(tmp, ["new", name]); assert.equal(r.code, 0, r.all); return path.join(tmp, name); };
@@ -63,7 +63,7 @@ Err(ForeignError: ValueError: fixture says no (python))
 Err(ForeignError: AttributeError: \`__class__\` cannot be reached from Mycel (names starting with __ are blocked) (python))
 `;
 
-test("python: install pins + hashes, run is denied until granted, then calls work", { skip: python ? false : "python3 with venv not available" }, () => {
+test("python: install pins + hashes and consent, then calls work", { skip: python ? false : "python3 with venv not available" }, () => {
   const p = newProject("pyapp");
   const ins = ply(p, ["install", "mycel-fixture-greet", "--python"]); // flag after the package
   assert.equal(ins.code, 0, ins.all);
@@ -78,10 +78,10 @@ test("python: install pins + hashes, run is denied until granted, then calls wor
   assert.equal(lock["mycel-fixture-base"].direct, false);
 
   fs.writeFileSync(path.join(p, "src", "main.myc"), PY_MAIN);
-  const denied = ply(p, ["run"]);
+  const denied = ply(p, ["run", "--bridges=false"]);
   assert.equal(denied.code, 1, denied.all);
-  assert.match(denied.err, /calling the Python package mycel-fixture-greet denied: .*"capabilities": \{ "packages": \{ "python": \["mycel-fixture-greet"\] \} \}/);
-  setJson(path.join(p, "ply.json"), (j) => { j.capabilities = { packages: { python: ["mycel-fixture-greet"] } }; });
+  assert.match(denied.err, /this plain run blocks bridges access.*--bridges=false/);
+  assert.equal(lock["mycel-fixture-greet"].consent, true);
   const r = ply(p, ["run"]);
   assert.equal(r.code, 0, r.all);
   assert.equal(r.out, PY_OUT);
@@ -216,8 +216,8 @@ test("npm: install from tarballs with integrity, quoted names need `as`, calls g
   for (const e of Object.values<any>(lock.npm)) assert.match(e.integrity, /^sha512-/);
   assert.ok(fs.existsSync(path.join(p, ".ply", "node", "node_modules", "pad-fixture", "index.js")));
   fs.writeFileSync(path.join(p, "src", "main.myc"), JS_MAIN);
-  const denied = ply(p, ["run"]);
-  assert.match(denied.err, /calling the npm package @mycel-fixture\/greet-js denied/, denied.all);
+  const denied = ply(p, ["run", "--bridges=false"]);
+  assert.match(denied.err, /this plain run blocks bridges access.*--bridges=false/, denied.all);
   setJson(path.join(p, "ply.json"), (j) => { j.capabilities = { packages: { npm: ["@mycel-fixture/greet-js", "pad-fixture"] } }; });
   const r = ply(p, ["run"]);
   assert.equal(r.code, 0, r.all);
@@ -301,7 +301,7 @@ test("java: offline headless JDK imports, JavaBridge, Maven install with sha256 
   fs.writeFileSync(path.join(jarDir, "calc-1.0.0.pom"), `<project><dependencies></dependencies></project>`);
   spawnSync("jar", ["cf", path.join(jarDir, "calc-1.0.0.jar"), "-C", msrc, "demo/Calc.class"], { encoding: "utf8" });
 
-  const ins = spawnCli(PLY, ["install", "org.demo:calc:1.0.0", "--java"], { cwd: p, encoding: "utf8", env: { ...process.env, PLY_MAVEN_REPO: repo } });
+  const ins = spawnCli(PLY, ["install", "org.demo:calc:1.0.0", "--java", "--yes"], { cwd: p, encoding: "utf8", env: { ...process.env, PLY_MAVEN_REPO: repo } });
   assert.equal(ins.status, 0, ins.stdout + ins.stderr);
   assert.match(ins.stdout, /added org\.demo:calc 1\.0\.0 \(Java\)/);
   const lock = JSON.parse(fs.readFileSync(path.join(p, "ply.lock"), "utf8")).foreign.java;
@@ -324,9 +324,9 @@ print(c.add(5), Calc.mul(3, 4), c.bias)
 c.bias = 20
 print(c.add(5))
 `);
-  const denied = ply(p, ["run"]);
+  const denied = ply(p, ["run", "--bridges=false"]);
   assert.notEqual(denied.code, 0);
-  assert.match(denied.err, /Java.*denied.*"java": true/i);
+  assert.match(denied.err, /this plain run blocks bridges access.*--bridges=false/);
   setJson(path.join(p, "ply.json"), (j) => { j.capabilities = { java: true }; });
   const okRun = spawnCli(PLY, ["run"], { cwd: p, encoding: "utf8", env: { ...process.env, MYCEL_JAVA_HEADLESS: "1" } });
   assert.equal(okRun.status, 0, okRun.stdout + okRun.stderr);

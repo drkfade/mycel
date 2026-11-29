@@ -12,6 +12,8 @@ extern fn str(value: Any) -> String
 extern fn repr(value: Any) -> String
 extern fn len(value: Any) -> Int
 extern fn typeName(value: Any) -> String
+## Round to a number of decimal places: round(14.850000000000001, 2) is 14.85; round(1234.5, -2) is 1200.0. `x.round()` gives a whole Int instead.
+extern fn round(value: Float, digits: Int = 0) -> Float
 
 interface Printable { fn toString() -> String }
 interface Equatable {}

@@ -1,6 +1,6 @@
-# Mycel language specification (v0.1)
+# Mycel language specification
 
-Mycel (formerly Ply) is statically typed, expression-friendly, and compiles to JavaScript that runs in a capability sandbox.
+Mycel (formerly Ply) is statically typed, expression-friendly, and compiles to JavaScript with host-managed capabilities.
 File extension `.myc` (`.olx` is accepted everywhere); project manifest `ply.json`; CLI `mycel` (short alias `myc`: `myc file.myc`), package manager `ply`. A file may be just statements
 (`print("hi")` is a whole program): top-level statements become the implicit `fn main()`.
 
@@ -40,9 +40,9 @@ parameters and fields always need a type or an initial value. Nothing converts i
 literal is accepted where a Float is expected (`let f: Float = 3`), and where a `json.Json` is expected, JSON-shaped
 literals are that JSON value (JavaScript): `let v: json.Json = {"name": "Ada", "tags": [1, true, nil]}`. A variable
 still names its kind (`.Str(name)`); the compiler suggests it. Type parameters are **invariant** and erased at
-run time. Numbers mix like Python: `Int` and `Float` arithmetic yields `Float` (`n * 1.5`), `7 / 2` is `3.5` (`/` is always exact), and whole-number division is `//` with Python's floor semantics: `7 // 2` is `3`,
+run time. Numbers mix like Python: `Int` and `Float` arithmetic yields `Float` (`n * 1.5`), `7 / 2` is `3.5` (`/` returns Float), and whole-number division is `//` with Python's floor semantics: `7 // 2` is `3`,
 `-7 // 2` is `-4`, and with a `Float` operand the result is a floored `Float` (`7.0 // 2` is `3.0`); `//=` compounds it, and `x // 0`
-is a division-by-zero panic. `%` is the matching floor remainder (`-7 % 3` is `2`), so `(a // b) * b + a % b == a`.
+is a division-by-zero panic. `%` is the matching floor remainder (`-7 % 3` is `2`), so `(a // b) * b + a % b == a`. `round(x, digits)` rounds a Float to decimal places. `x.round()` returns an Int.
 
 ## 3. Declarations
 
@@ -56,7 +56,7 @@ struct P { let x: Int, y: Int }     # immutable value type: structural ==, gener
 enum E { A, B(n: Int), C(String, Int)   fn method() {}   get prop: T { ... } }
 interface I: J { get name: String   fn f() -> Int   fn g() -> String { default body } }
 type Alias<T> = ...        extend Int { fn double() -> Int { self * 2 } }      extend Int: Iface { ... }
-test "name" { ... }        import a.b      import a.b as c      import a.b.{x, Y as Z}      import a.b.*
+test "name" { ... }        import a.b      import a.b as c      from a.b import x, Y as Z     from a.b import *
 ```
 
 * **Destructuring**: `let (a, b) = pair`, `let P{x, y} = p`, `for (k, v) in map`, and in parameters:
@@ -150,10 +150,11 @@ the others keep theirs).
 
 ## 8. Modules and packages
 
+Built-in modules use plain names, such as `import math` and `from math import sqrt`.
 A file is a module named by its path under `src/` (`src/models/user.olx` → `models.user`); modules form namespaces
 (`user.User`). Import cycles are rejected with the cycle spelled out. A package is a directory with `ply.json`
 (`name`, `version`, `dependencies`, `capabilities`); dependencies are semver ranges (`^1.2.0 ~1.2.3 >=1.0.0 1.x *`)
-or `path:../dir`, installed flat into `ply_modules/` with `ply.lock` (sha256 integrity, verified by `ply install`).
+or `path:../dir`, installed flat into `ply_modules/` with `ply.lock` (SHA-256 integrity and capability consent).
 `ply publish` copies a package to the local registry (`$PLY_REGISTRY`, default `~/.ply/registry`); versions are immutable.
 
 **Python, npm and Java packages**: `ply install requests --python` / `ply install lodash --npm` / `ply install group:artifact --java` (the runtime flag may
@@ -162,18 +163,19 @@ Go and Swift flags are recognised and refused as "not supported yet"). ply.json 
 `npm` / `java`; ply.lock's `foreign` section records hashes (sha256 / npm integrity) and the modules each package provides.
 Imports use the module's real name: `import requests --python`, `import numpy as np --python`, `from requests import get --python`,
 `from java.util import ArrayList --java`, `import "@scope/pkg" as pkg --npm` (a name that is not an identifier is quoted and needs `as`).
-JDK classes (`java.*`, `javax.*`) need no `ply install`; Maven jars go in `.ply/java/` and require `--allow-java` (`capabilities.java: true`).
-Python/npm calls require `capabilities.packages` (or `--allow-pkg`), because a foreign package runs with the full power of the user's account. Mistakes are
+JDK classes (`java.*`, `javax.*`) and the Python standard library need no package install. Maven jars go in `.ply/java/`.
+Third-party bridge packages require install consent because they can run with the full power of the user's account. An isv also requires named bridge grants. Both the compiler's binding discovery and the runtime check bridge permission. Import errors are
 E0207 with the fix (installed under another name, wrong runtime, not installed). Each foreign module becomes a
 generated Mycel module whose functions return `Result<foreign.Value, Error>` (`foreign`).
-`mycel translate file.py` turns beginner Python into Mycel using Python's own parser; `pycompat` keeps Python's
-printing and arithmetic where the two languages differ.
+Call Python, npm and Java libraries directly from Mycel. For example, install `lodash` with
+`ply install lodash --npm` and import it with `import lodash --npm`.
 
 ## 9. Safety model
 
 Compiled code can only call functions the compiler resolved: there is no way to name host objects, `eval`, or JS
-properties. The host passes **capabilities** (fs paths, net hosts, listen, process commands, env names) per run;
-denied calls return `Err(CapabilityError)` with the reason and flag hint (e.g. `run with --allow-read`, `run with --allow-write`).
+properties. In plain CLI runs and opev, Mycel enables file, network, subprocess, environment, bridge and desktop access by default.
+The browser sandbox blocks these operations. An isv applies OS-enforced limits and named grants. Embedding applications
+supply their own capabilities. Denied calls return `Err(CapabilityError)` with the applicable restriction or grant.
 Limits: steps, wall time, output bytes, collection size, string length, abort signal. `runIsolated` (worker thread)
 adds a hard heap cap and kills runaway native work. Known boundaries: see `STATUS.md`.
 
@@ -181,8 +183,31 @@ adds a hard heap cap and kills runaway native work. Known boundaries: see `STATU
 
 Every module is written in Mycel (`std/*.olx` / `std/*.myc`) with typed interfaces and capability enforcement:
 * `ui` — Beginner-friendly UI kit (`window`, `text`, `button`, `input`, `list`, `image`, `row`, `column`, event handlers). First backend is the playground browser sandbox using a safe structured message protocol to DOM renderer without arbitrary HTML/JS injection.
-* `db` — Key-value store (`db.openKV()`, `set`, `get`, `has`, `remove`, `keys`) and simple typed tables (`db.open()`, `table`, `insert`, `all`, `find`, `findOne`, `update`, `delete`, `count`) over SQLite. Requires `--allow-write` when file-backed.
-* `files` — Python-style file and path operations (`files.path()`, `read`, `write`, `append`, `exists`, `list`, `remove`, `mkdir`, `lines`) and `Path` class (`name`, `extension`, `stem`, `parent`, `join`, `text`). Requires `--allow-read` / `--allow-write`.
+* `db` — Key-value store (`db.openKV()`, `set`, `get`, `has`, `remove`, `keys`) and simple typed tables (`db.open()`, `table`, `insert`, `all`, `find`, `findOne`, `update`, `delete`, `count`) over SQLite. File-backed databases require write access.
+* `files` — Python-style file and path operations (`files.path()`, `read`, `write`, `append`, `exists`, `list`, `remove`, `mkdir`, `lines`) and `Path` class (`name`, `extension`, `stem`, `parent`, `join`, `text`). Operations require file access.
 * `time` — Python-style time operations (`time.now()`, `time.today()`, `time.sleep()`, `time.format()`, `Duration`, `seconds`, `minutes`, `hours`, `days`).
 * `web` — Minimal web apps and routing (`web.App`, `html`, `json`, `redirect`, `files`).
 * `json`, `fs`, `http`, `sqlite`, `task`, `env`, `process`, `math`, `crypto`, `re`, `log`, `test`.
+
+## 11. Environments
+
+`myc env new <name> --isv` and `myc env new <name> --opev` make a project-local folder containing `env.json` (kind, creation time, Mycel version and named grants), `ply_modules/` and `cache/`. `myc env use <name>`, `off`, `list` and `info` manage the selection in `.mycel/env`. `myc run` and `myc file.myc` use the selected environment. A trailing `--isv` or `--opev` creates a temporary environment for one run.
+
+Plain `myc run` and `myc file.myc` commands and opev grant files, network, subprocesses, environment variables, bridges and desktop control by default. `--network=false`, `--files=false`, `--files=read`, `--run=false`, `--env=false`, `--bridges=false` and `--control=false` narrow the selected environment. Legacy `--allow-*` flags are still accepted for compatibility. Extra isv access comes from `env.json`. Put dashed program arguments after `--`. In a narrowed plain run or opev, arbitrary native helpers and foreign bridges are refused when their account access could bypass the switches. A subprocess you explicitly allow in an open run still has account-level access.
+
+An isv reads only the project and its own folder by default and writes inside its own folder on macOS or its `cache/` directory on Linux. Its configuration and package lock are protected from the program. The compiler and runtime run under the OS policy. The worker starts with a minimal environment and only passes named variable values to Mycel. Raw network access is blocked by the OS. A trusted parent makes HTTP and HTTPS requests, checks each redirect and all resolved addresses, and connects directly to a checked address. It blocks loopback, private, link-local, metadata, local-interface and other non-public destinations unless named in `allow.net`. Client requests and HTTP serving both obey `--network=false`.
+
+| `env.json` key in `allow` | Value |
+| --- | --- |
+| `read`, `write` | Lists of additional file or directory paths, relative to the project or absolute |
+| `net` | Exact hostnames, addresses or host-and-port pairs for private HTTP(S) access |
+| `listen` | Exact loopback HTTP listener ports on macOS |
+| `run` | Exact executable paths or names for macOS. Interpreters also need access to their libraries. |
+| `env` | Names of environment variables made available to Mycel |
+| `python`, `npm`, `java` | Install names. Use `jdk` for JDK classes. Python and Java also need named executables. |
+| `native` | Names of consented Mycel packages with native helpers |
+| `control`, `screen`, `clipboard` | Boolean grants for desktop operations. The sandbox and OS permissions still apply to the helper. |
+
+macOS uses Seatbelt through `sandbox-exec`. Linux uses bubblewrap with user, PID and network namespaces, selective file mounts and seccomp filtering of child process creation. Linux requires a compatible bubblewrap on x64 or arm64 with user namespaces enabled. Named executable and listener grants currently require macOS. Windows and other platforms without a backend refuse isv runs. Mycel will report an error if the sandbox fails to start.
+
+`ply install` displays new package capabilities and asks for consent. Non-interactive installs require `--yes` when consent is needed. Mycel packages declare capabilities in `ply.json` and additions need fresh approval. Foreign packages without a Mycel capability manifest are presented as account-level code. The active environment has its own `ply.lock`. Imports of older installs without consent ask you to reinstall.

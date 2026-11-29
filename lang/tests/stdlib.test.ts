@@ -314,7 +314,7 @@ fn main() {
   const caps = { fs: { read: [dir], write: [dir] } };
   assert.equal(await out(src, { capabilities: caps }), `doc.txt\n.txt\ndoc\nfalse\ntrue\ntrue\n13\nline 1\nline 2\n3\nline 3\ntrue\nfalse`);
 
-  // Capability denial check names --allow-read and --allow-write
+  // Embedded runs explain which capability the host must supply.
   const deniedSrc = `
 import files
 fn main() {
@@ -325,7 +325,7 @@ fn main() {
 }
 `;
   const deniedRun = await out(deniedSrc);
-  assert.match(deniedRun, /--allow-read/);
+  assert.match(deniedRun, /capabilities\.fs\.read/);
 
   const deniedWrite = `
 import files
@@ -337,7 +337,7 @@ fn main() {
 }
 `;
   const deniedWriteRun = await out(deniedWrite);
-  assert.match(deniedWriteRun, /--allow-write/);
+  assert.match(deniedWriteRun, /capabilities\.fs\.write/);
 });
 
 test("std.db: key-value store, tables, queries and write grant requirement", async () => {
@@ -382,7 +382,7 @@ fn main() {
 `;
   assert.equal(await out(src), "mycel\nnone\ntrue\n2\nlang,mode\n1\n0\n3\n1\n1\nBob\ntrue\n26\n2");
 
-  // Database on disk without write grant must be denied with --allow-write
+  // A database on disk requires the host to grant file writes.
   const diskDeniedSrc = `
 import db
 fn main() {
@@ -393,5 +393,5 @@ fn main() {
 }
 `;
   const diskDenied = await out(diskDeniedSrc);
-  assert.match(diskDenied, /--allow-write/);
+  assert.match(diskDenied, /capabilities\.fs\.write/);
 });

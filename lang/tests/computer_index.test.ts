@@ -5,11 +5,10 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
-import { spawnCli } from "./helpers";
+import { packageIndexForTest, spawnCli } from "./helpers";
 import { createTarGz, extractTarGz } from "../src/project";
 
 const PLY = path.resolve(__dirname, "..", "..", "bin", "ply");
-const SITE_INDEX = path.resolve(__dirname, "..", "..", "..", "site", "public", "mycel", "packages", "index.json");
 const mk = () => fs.mkdtempSync(path.join(os.tmpdir(), "ply-idx-"));
 
 function ply(cwd: string, args: string[], env: Record<string, string> = {}) {
@@ -22,7 +21,7 @@ test("official package index: ply install computer from file:// index verifies s
   const reg = mk();
   const env = {
     PLY_REGISTRY: reg,
-    PLY_PACKAGE_INDEX: pathToFileURL(SITE_INDEX).href,
+    PLY_PACKAGE_INDEX: pathToFileURL(packageIndexForTest("computer", work)).href,
     MYCEL_COMPUTER_BACKEND: "mock",
   };
   try {
@@ -44,10 +43,10 @@ fn main() {
 }
 `);
 
-    const inst = ply(app, ["install", "computer"], env);
+    const inst = ply(app, ["install", "computer", "--yes"], env);
     assert.equal(inst.code, 0, inst.err + inst.out);
     assert.match(inst.out, /added computer \^0\.1\.0/);
-    assert.match(inst.out, /permissions this package can use/);
+    assert.match(inst.out, /declares capabilities/);
 
     const manifest = JSON.parse(fs.readFileSync(path.join(app, "ply.json"), "utf8"));
     assert.equal(manifest.dependencies.computer, "^0.1.0");
@@ -59,13 +58,13 @@ fn main() {
     assert.match(lock.packages.computer.source, /^(index:file:\/\/|registry)$/);
     assert.equal(fs.existsSync(path.join(reg, "computer", "0.1.0", "ply.json")), true);
 
-    // Without --allow-control: denied cleanly
-    const denied = ply(app, ["run"], env);
+    // The switch gates the computer package even after installation consent.
+    const denied = ply(app, ["run", "--control=false"], env);
     assert.equal(denied.code, 0, denied.err);
-    assert.match(denied.out, /^denied:.*--allow-control/);
+    assert.match(denied.out, /^denied:.*--control=false/);
 
-    // With --allow-control: runs via mock backend and emits safety notice on stderr
-    const allowed = ply(app, ["run", "--allow-control"], env);
+    // The open default runs via the mock backend and emits a safety notice.
+    const allowed = ply(app, ["run"], env);
     assert.equal(allowed.code, 0, allowed.err);
     assert.equal(allowed.out.trim(), "ok:123,456");
     assert.match(allowed.err, /hold Escape for 1s to abort/);
@@ -102,7 +101,7 @@ test("official package index rejects sha256 mismatch and path traversal archives
     fs.writeFileSync(path.join(app, "ply.json"), JSON.stringify({ name: "app", version: "0.1.0" }));
     fs.writeFileSync(path.join(app, "src", "main.myc"), "fn main() {}\n");
 
-    const r = ply(app, ["install", "computer"], {
+    const r = ply(app, ["install", "computer", "--yes"], {
       PLY_REGISTRY: reg,
       PLY_PACKAGE_INDEX: pathToFileURL(badIndexPath).href,
     });

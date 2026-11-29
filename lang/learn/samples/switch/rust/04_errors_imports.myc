@@ -1,7 +1,6 @@
-# Optionals, Result/?, plain imports, and tensor via ply
+# Optionals, Result/? and built-in imports
 import http
 import json
-import tensor
 
 fn half(n: Int) -> Result<Int, String> {
   if n % 2 != 0 { return Err(f"{n} is odd") }
@@ -18,5 +17,5 @@ if let v = maybe { print(f"got {v}") }
 print(quarter(8), quarter(6))
 
 let res = http.text("ok", status: 200)
-let t = tensor.array([1.0, 2.0, 3.0])
-print(res.status, json.encode({"sum": t.sum().item()}))
+let t = [1.0, 2.0, 3.0]
+print(res.status, json.encode({"sum": sum(t)}))

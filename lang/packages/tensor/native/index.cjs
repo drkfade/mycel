@@ -29,9 +29,10 @@ function createNatives(rt, helpers) {
   const opt = (v) => (v === undefined || v === null ? undefined : Number(v));
 
   const table = {
+    "tensor.backend": core.backend,
     "tensor.seed": (n) => { rng.seed(Number(n)); },
     "tensor.random": () => rng.random(),
-    "tensor.zeros": (s) => core.zeros(ints(s)),
+    "tensor.zeros": (s, dtype) => core.zeros(ints(s), dtype),
     "tensor.ones": (s) => core.ones(ints(s)),
     "tensor.full": (s, v) => core.full(ints(s), Number(v)),
     "tensor.randn": (s) => core.randn(rng, ints(s)),
@@ -53,10 +54,11 @@ function createNatives(rt, helpers) {
     "tensor.Tensor.get_shape": (t) => big(t.shape),
     "tensor.Tensor.get_ndim": (t) => BigInt(t.ndim),
     "tensor.Tensor.get_size": (t) => BigInt(t.size),
+    "tensor.Tensor.get_dtype": (t) => t.dtype,
     "tensor.Tensor.get_requiresGrad": (t) => t.requiresGrad,
     "tensor.Tensor.get_grad": (t) => {
       // zeros until backward() has run (or when the tensor is not tracked), so beginners never meet nil
-      return new Tensor(t.gdata ? t.gdata.slice() : new Float64Array(t.size), t.shape.slice());
+      return new Tensor(t.gdata ? t.gdata.slice() : new t.data.constructor(t.size), t.shape.slice());
     },
     "tensor.Tensor.item": (t) => {
       if (t.size !== 1) throw new TensorError(`item() needs a tensor holding exactly one number, but this one is ${core.describeShape(t.shape)}. Use toList() to get all the numbers.`);
@@ -66,6 +68,7 @@ function createNatives(rt, helpers) {
     "tensor.Tensor.toString": (t) => core.format(t),
     "tensor.Tensor.requireGrad": (t) => core.requireGrad(t),
     "tensor.Tensor.detach": (t) => core.detach(t),
+    "tensor.Tensor.astype": core.astype,
     "tensor.Tensor.backward": (t) => core.backward(t),
     "tensor.Tensor.zeroGrad": (t) => core.zeroGrad(t),
     "tensor.Tensor.reshape": (t, s) => core.reshape(t, ints(s)),

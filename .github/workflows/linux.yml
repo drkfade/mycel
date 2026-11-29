@@ -1,0 +1,53 @@
+name: Mycel Linux
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: x64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Linux test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap python3-venv
+          # Ubuntu's runner policy can deny user namespaces. Change it only on the ephemeral runner.
+          if ! bwrap --unshare-all --unshare-user --disable-userns --ro-bind / / -- /bin/true &&
+              [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          bwrap --unshare-all --unshare-user --disable-userns --ro-bind / / -- /bin/true
+      - name: Compiler suite
+        working-directory: lang
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npm test
+      - name: Build and verify the Linux tarball
+        env:
+          MYCEL_ARCH: ${{ matrix.arch }}
+        run: |
+          node lang/release/build-linux.mjs "$MYCEL_ARCH"
+          node lang/release/package-linux.mjs "$MYCEL_ARCH"
+          node lang/release/check-artifact.mjs lang/release/dist/mycel-*-linux-"$MYCEL_ARCH".tar.gz
+      - name: Install and smoke the packaged CLI
+        env:
+          MYCEL_ARCH: ${{ matrix.arch }}
+        run: sh lang/release/smoke-linux.sh lang/release/dist/mycel-*-linux-"$MYCEL_ARCH".tar.gz

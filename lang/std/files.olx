@@ -1,7 +1,7 @@
 import fs
 
-# Python-style file and path operations with capability grants.
-# Reading needs --allow-read; writing needs --allow-write.
+# File and path operations. Plain runs and opev allow reads and writes.
+# Use --files=false to disable file access or --files=read to disable writes.
 #
 # Examples:
 #   import files

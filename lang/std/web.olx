@@ -5,7 +5,7 @@ import fs
 #   app = web.App()
 #   app.get("/", req => web.html("<h1>Hello</h1>"))
 #   app.get("/hello/:name", req => web.text(f"Hi {req.params["name"]}"))
-#   app.run(8000)          # serves until you stop it (needs --allow-listen)
+#   app.run(8000)          # serves until you stop it (plain runs can listen by default)
 
 pub struct Request {
   let method: String, path: String, params: {String: String}, query: {String: String}, form: {String: String}, headers: {String: String}, body: String
@@ -40,7 +40,7 @@ pub class App {
   fn post(path: String, handler: (Request) -> http.Response) { self.routes.push(Route(method: "POST", parts: segments(path), handler: handler)) }
   fn put(path: String, handler: (Request) -> http.Response) { self.routes.push(Route(method: "PUT", parts: segments(path), handler: handler)) }
   fn delete(path: String, handler: (Request) -> http.Response) { self.routes.push(Route(method: "DELETE", parts: segments(path), handler: handler)) }
-  ## Serve the files in `folder` under the URL `prefix` (e.g. files("/static", "public")); needs --allow-read.
+  ## Serve the files in `folder` under the URL `prefix` (e.g. files("/static", "public")); requires file reads at runtime. Plain runs allow them by default.
   fn files(prefix: String, folder: String) { self.folders.push((prefix, folder)) }
 
   fn handle(req: http.Request) -> http.Response {

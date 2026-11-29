@@ -4,23 +4,26 @@
 //   3. Every Part 5 habit snippet fails `lang/bin/mycel check` with the exact recorded compiler diagnostic;
 //   4. Every other-language snippet runs on installed toolchains (python3, node, javac, swiftc, clang++, go, rustc, dotnet);
 //      missing toolchains are explicitly marked as unrun and never claimed as run;
-//   5. Generated HTML under site/public/mycel/for/<lang>/ matches build-switch.mjs and links from for/ and learn/.
+//   5. Every exercise passes in the CLI and browser bundle and wrong submissions get the intended feedback;
+//   6. Generated pages use the tour's workspace and one progress track and badge per language.
 // Run: node lang/learn/check-switch.mjs   (also run from check.mjs)
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { SWITCH_LANGS } from "./switch-course.mjs";
 import {
+  lessonExercises,
   samplesSwitchDir,
   siteForDir,
   renderLessonPage,
   renderExtraGuidePage,
   updateExistingGuideHtml
 } from "./build-switch.mjs";
-import { mycelDir } from "./build-tour.mjs";
+import { learnDir, loadLessons, mycelDir } from "./build-tour.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const mycelBin = path.resolve(here, "../bin/mycel");
@@ -51,7 +54,7 @@ const toolchains = {
 };
 
 function runMycel(langSlug, file, extraArgs = []) {
-  const target = path.join(samplesSwitchDir, langSlug, file);
+  const target = path.resolve(samplesSwitchDir, langSlug, file);
   const args = ["run", target, ...(extraArgs.length ? ["--", ...extraArgs] : [])];
   return execFileSync(mycelBin, args, { cwd: samplesSwitchDir, encoding: "utf8", timeout: 60000 })
     .replace(/\r\n/g, "\n")
@@ -106,6 +109,71 @@ function runOther(ext, filePath) {
   }
 }
 
+const browser = vm.createContext({ AbortController, setTimeout, clearTimeout, TextEncoder, TextDecoder, btoa, atob, URL });
+for (const asset of ["play/mycel.js", "learn/progress.js"]) {
+  vm.runInContext(fs.readFileSync(path.join(mycelDir, asset), "utf8"), browser, { filename: asset });
+}
+const { MYCEL_LEARN: progress, Mycel: compiler } = browser;
+const { verdict } = loadLessons();
+const runSource = (code) => compiler.runSource(code, { seed: 7 });
+
+let exercisesVerified = 0;
+let mistakesVerified = 0;
+async function verifyExercise(lesson, slug) {
+  const label = `${slug}/${lesson.id}`;
+  const expected = lesson.tests[0];
+  assert.ok(lesson.hints[0] && lesson.solution && typeof expected.out === "string", `${label}: missing hint, solution or output`);
+  assert.ok(lesson.commonMistakes.length, `${label}: no common mistakes`);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mycel-switch-exercise-"));
+  const solutionFile = path.join(tmp, "solution.myc");
+  try {
+    fs.writeFileSync(solutionFile, lesson.solution);
+    assert.equal(runMycel(slug, solutionFile), expected.out, `${label}: CLI solution output`);
+  } finally {
+    fs.rmSync(solutionFile, { force: true });
+    fs.rmdirSync(tmp);
+  }
+
+  const result = await runSource(lesson.solution);
+  assert.equal(verdict(expected, result), "", `${label}: browser solution: ${result.diagnosticsText || result.output}`);
+  const starter = await runSource(lesson.code);
+  assert.ok(starter.ok && verdict(expected, starter), `${label}: starter must run without solving the exercise`);
+  for (const mistake of lesson.commonMistakes) {
+    assert.ok(mistake.sampleWrong && mistake.concept && mistake.reason, `${label}: incomplete common mistake`);
+    const wrong = await runSource(mistake.sampleWrong);
+    assert.ok(verdict(expected, wrong), `${label}: wrong answer passed`);
+    const analysis = progress.analyzeWrong({
+      lesson, code: mistake.sampleWrong, runResult: wrong, expectedOut: expected.out,
+    });
+    assert.equal(analysis.matched, mistake, `${label}: wrong answer did not match ${mistake.concept}: ${wrong.diagnosticsText || wrong.output}`);
+    assert.ok(progress.renderExplainHtml(analysis).includes(progress.esc(mistake.reason)), `${label}: explanation omitted the habit`);
+    mistakesVerified++;
+  }
+  exercisesVerified++;
+}
+
+function verifyTrack(lang, exercises) {
+  const id = `switch-${lang.slug}`;
+  const state = progress.defaultState();
+  const adjacent = `switch-${SWITCH_LANGS.find((other) => other !== lang).slug}`;
+  // Passing the project early cannot award the five-part badge.
+  for (const lesson of [...exercises].reverse()) {
+    const result = progress.completeLesson(state, id, lesson, { allItems: exercises });
+    assert.equal(result.newBadges.some((b) => b.id === id), lesson === exercises[0], `${id}: badge awarded at the wrong time`);
+  }
+  assert.ok(state.badges[id] && !state.badges[adjacent], `${id}: wrong badge unlocked`);
+  assert.equal(progress.BADGE_CATALOG.find((b) => b.id === id).title, `${lang.name} → Mycel`);
+  const repeat = progress.completeLesson(state, id, exercises[0], { allItems: exercises });
+  assert.ok(repeat.alreadyDone && repeat.finished && repeat.newBadges.length === 0, `${id}: repeat changed course progress`);
+  const imported = progress.importProgressCode(progress.exportProgressCode(state));
+  assert.ok(imported.ok, `${id}: progress failed to import`);
+  const tally = progress.courseProgress(progress.trackState(imported.state, id), exercises);
+  assert.ok(tally.finished && tally.done === 5 && tally.total === 5, `${id}: wrong completion count ${JSON.stringify(tally)}`);
+  assert.equal(Object.keys(progress.trackState(imported.state, adjacent).done).length, 0);
+  assert.equal(Object.keys(imported.state.tour.done).length, 0);
+  assert.equal(Object.keys(imported.state.ai.done).length, 0);
+}
+
 let failed = 0;
 let mycelVerified = 0;
 let habitsVerified = 0;
@@ -120,10 +188,14 @@ for (const lang of SWITCH_LANGS) {
     continue;
   }
 
+  const exercises = lessonExercises(lang);
+  verifyTrack(lang, exercises);
   const hasTool = !!toolchains[lang.toolchain];
   if (!hasTool) unrunLangs.push(`${lang.name} (${lang.toolchain} not installed)`);
 
-  for (const part of lang.parts) {
+  for (const [i, part] of lang.parts.entries()) {
+    const exercise = exercises[i];
+    await verifyExercise(exercise, lang.slug);
     if (part.num < 5) {
       const mycPath = path.join(samplesSwitchDir, lang.slug, part.mycFile);
       const otherPath = path.join(samplesSwitchDir, lang.slug, part.otherFile);
@@ -134,6 +206,8 @@ for (const lang of SWITCH_LANGS) {
       const mycText = fs.readFileSync(mycPath, "utf8");
       if (/^\s*\/\//m.test(mycText)) fail(`${lang.slug}/${part.mycFile}: has // comment line`);
 
+      const demo = await runSource(exercise.demos[part.mycFile]);
+      assert.equal(verdict({ out: part.mycOut }, demo), "", `${lang.slug}/${part.mycFile}: browser demo: ${demo.diagnosticsText || demo.output}`);
       const actual = runMycel(lang.slug, part.mycFile);
       if (actual === part.mycOut) {
         mycelVerified++;
@@ -155,6 +229,9 @@ for (const lang of SWITCH_LANGS) {
       }
     } else {
       for (const h of part.habits) {
+        const demo = await runSource(exercise.demos[h.file]);
+        const message = h.diag.split("\n")[0].replace(/^error \[\w+\]: /, "");
+        assert.ok(!demo.ok && demo.diagnostics.some((d) => d.message === message), `${lang.slug}/${h.file}: browser habit diagnostic: ${demo.diagnosticsText}`);
         const res = checkMycel(lang.slug, h.file);
         if (res.ok) {
           fail(`${lang.slug}/${h.file}: expected habit error, compiled OK`);
@@ -194,9 +271,17 @@ for (const lang of SWITCH_LANGS) {
 
   // Verify generated lesson page & guide page
   const lessonPath = path.join(siteForDir, lang.slug, "lessons", "index.html");
-  if (!fs.existsSync(lessonPath) || fs.readFileSync(lessonPath, "utf8") !== renderLessonPage(lang)) {
+  const html = fs.existsSync(lessonPath) ? fs.readFileSync(lessonPath, "utf8") : "";
+  if (html !== renderLessonPage(lang)) {
     fail(`for/${lang.slug}/lessons/index.html is out of date: run node lang/learn/build-switch.mjs`);
   } else {
+    for (const asset of ["ide.js", "progress.js", "tour.js", "lessons.js"]) {
+      const url = `/mycel/learn/${asset}?v=`;
+      assert.ok(html.includes(`<script src="${url}`) && fs.existsSync(path.join(learnDir, asset)), `${lang.slug}: page must load ${asset}`);
+    }
+    assert.equal((html.match(/data-node="/g) || []).length, 5, `${lang.slug}: expected five path nodes`);
+    assert.equal((html.match(/data-try="/g) || []).length, exercises.flatMap((l) => Object.keys(l.demos)).length, `${lang.slug}: missing Try it control`);
+    assert.equal((html.match(/data-try-exercise/g) || []).length, 5, `${lang.slug}: missing exercise control`);
     console.log(`  ✔ for/${lang.slug}/lessons/index.html matches build-switch.mjs`);
   }
 
@@ -228,6 +313,7 @@ if (failed) {
 } else {
   console.log(
     `Switching lessons PASSED: ${SWITCH_LANGS.length} languages x 5 parts | ` +
+    `${exercisesVerified} checked exercises | ${mistakesVerified} matching wrong answers | ` +
     `${mycelVerified} Mycel runs | ${habitsVerified} habit diagnostics | ` +
     `${otherRunVerified} other-language runs` +
     (unrunLangs.length ? ` | unrun: ${unrunLangs.join(", ")}` : "")

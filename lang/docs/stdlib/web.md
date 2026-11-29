@@ -86,7 +86,7 @@ fn delete(path: String, handler: (Request) -> http.Response)
 fn files(prefix: String, folder: String)
 ```
 
-Serve the files in `folder` under the URL `prefix` (e.g. files("/static", "public")); needs --allow-read.
+Serve the files in `folder` under the URL `prefix` (e.g. files("/static", "public")); reads from disk in a plain run. Use `--files=false` to block file reads.
 
 #### handle
 

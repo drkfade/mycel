@@ -301,9 +301,6 @@ function createLiveBackend(opts = {}) {
   let panicHit = false;
 
   const ensureClient = () => {
-    if (platform !== "darwin" && platform !== "win32") {
-      throw new Error(`computer package Linux backend is planned (currently supported on macOS and Windows; use MYCEL_COMPUTER_BACKEND=dry-run or mock on ${platform})`);
-    }
     if (!client) client = createHelperClient(platform);
     return client;
   };
@@ -394,7 +391,7 @@ function createLiveBackend(opts = {}) {
         return runHelper(built.op, built.args);
       }
 
-      throw new Error(`computer package Linux backend is planned (currently supported on macOS and Windows; use MYCEL_COMPUTER_BACKEND=dry-run or mock on ${platform})`);
+      throw new Error(`Live computer controls require macOS or Windows. JXA is macOS only. On ${platform}, use MYCEL_COMPUTER_BACKEND=dry-run or mock.`);
     },
     saveImage(img, safePath) {
       fs.mkdirSync(path.dirname(safePath), { recursive: true });

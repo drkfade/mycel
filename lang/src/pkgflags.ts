@@ -18,7 +18,7 @@ export const RUNTIMES: { runtime: Runtime; label: string; flags: string[]; pkg: 
 const BY_FLAG = new Map<string, Runtime>(RUNTIMES.flatMap((r) => r.flags.map((f) => [f, r.runtime] as [string, Runtime])));
 const ALL_FLAGS = RUNTIMES.flatMap((r) => r.flags.map((f) => "--" + f));
 /** Options the package commands accept besides a runtime flag. */
-const OPTIONS = new Set(["json", "offline"]);
+const OPTIONS = new Set(["json", "offline", "yes"]);
 /** Flags people try for Mycel's own packages: there is none, a native package takes no flag. */
 const NATIVE_TRIES = new Set(["mycel", "myc", "ply", "olx", "native"]);
 
@@ -32,6 +32,7 @@ export const INSTALL_HELP = `ply install — add packages to this project (ply.j
 ${RUNTIMES.map((r) => `  ${r.label.padEnd(12)} ${r.flags.map((f) => "--" + f).join(" ").padEnd(28)} ${r.pkg}`).join("\n")}
 
   --npm means JavaScript (npm is shared by JS and TS; use --ts for the typed install).
+  Review package permissions at install time. Use --yes for non-interactive installs.
   Versions: pkg@1.2.3 works for every runtime; the native forms requests==2.32.3 and group:artifact:2.11.0 too.
   No version = the latest, written exactly into ply.json + ply.lock.
   remove, update and why take the same flags:  ply remove --pip requests

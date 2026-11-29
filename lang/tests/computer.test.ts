@@ -152,13 +152,13 @@ fn main() {
   try {
     const r = await runComputer(src, {});
     assert.equal(r.ok, true, r.error?.human);
-    assert.match(r.output, /mouse:.*--allow-control/);
-    assert.match(r.output, /keyboard:.*--allow-control/);
-    assert.match(r.output, /screen:.*--allow-screen/);
-    assert.match(r.output, /clipboard:.*--allow-clipboard/);
-    assert.match(r.output, /apps:.*--allow-control/);
-    assert.match(r.output, /notify:.*--allow-control/);
-    assert.match(r.output, /system:.*--allow-control/);
+    assert.match(r.output, /mouse:.*capabilities\.control/);
+    assert.match(r.output, /keyboard:.*capabilities\.control/);
+    assert.match(r.output, /screen:.*capabilities\.screen/);
+    assert.match(r.output, /clipboard:.*capabilities\.clipboard/);
+    assert.match(r.output, /apps:.*capabilities\.control/);
+    assert.match(r.output, /notify:.*capabilities\.control/);
+    assert.match(r.output, /system:.*capabilities\.control/);
   } finally {
     if (prev === undefined) delete process.env.MYCEL_COMPUTER_BACKEND; else process.env.MYCEL_COMPUTER_BACKEND = prev;
   }
@@ -180,9 +180,9 @@ fn main() {
   try {
     const r = await runComputer(src, { screen: true });
     assert.equal(r.ok, true, r.error?.human);
-    assert.match(r.output, /mouse:.*--allow-control/);
-    assert.match(r.output, /clipboard:.*--allow-clipboard/);
-    assert.match(r.output, /save:.*--allow-write/);
+    assert.match(r.output, /mouse:.*capabilities\.control/);
+    assert.match(r.output, /clipboard:.*capabilities\.clipboard/);
+    assert.match(r.output, /save:.*capabilities\.fs\.write/);
   } finally {
     if (prev === undefined) delete process.env.MYCEL_COMPUTER_BACKEND; else process.env.MYCEL_COMPUTER_BACKEND = prev;
   }

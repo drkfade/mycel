@@ -32,9 +32,21 @@ function writeLock(root: string, foreign: ForeignLock) {
   const lf = path.join(root, "ply.lock");
   let lock: any = { lockVersion: 1, packages: {} };
   try { lock = JSON.parse(fs.readFileSync(lf, "utf8")); } catch { /* new */ }
+  for (const rt of ["python", "npm", "java"] as const) {
+    for (const [name, entry] of Object.entries(foreign[rt] ?? {})) {
+      const prior = lock.foreign?.[rt]?.[name];
+      if (prior?.consent && prior.version === entry.version && prior.integrity === entry.integrity && JSON.stringify(prior.hashes) === JSON.stringify(entry.hashes))
+        entry.consent = true;
+    }
+  }
   for (const k of Object.keys(foreign) as (keyof ForeignLock)[]) if (foreign[k] && !Object.keys(foreign[k]!).length) delete foreign[k];
   if (Object.keys(foreign).length) lock.foreign = foreign; else delete lock.foreign;
   fs.writeFileSync(lf, JSON.stringify(lock, null, 2) + "\n");
+}
+export function consentForeignLock(root: string, runtime: "python" | "npm" | "java"): void {
+  const { lock } = readForeign(root);
+  for (const entry of Object.values(lock[runtime] ?? {})) entry.consent = true;
+  writeLock(root, lock);
 }
 function ignorePly(root: string) {
   const gi = path.join(root, ".gitignore");
@@ -292,12 +304,8 @@ function useLine(rt: FRuntime, name: string, e: ForeignPkg): string {
   const imp = rt === "java"
     ? (mods.length ? [`from ${mods[0]} import <Class> ${fl}`] : [`import <group.Class> ${fl}`])
     : mods.map((mod) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(mod) ? `import ${mod} ${fl}` : `import ${JSON.stringify(mod)} as ${suggestAlias(mod.split("/").pop()!)} ${fl}`));
-  const grant = rt === "java"
-    ? `"capabilities": { "java": true }   (or run with --allow-java)`
-    : `"capabilities": { "packages": { "${rt}": [${JSON.stringify(normKey(rt, name))}] } }   (or run with --allow-pkg=${normKey(rt, name)})`;
-  return `added ${name} ${e.version} (${label(rt)}) — use it with: ${imp.join("  or  ") || "(it provides no importable module)"}\n  to let your code call it, add to ply.json: ${grant}`;
+  return `added ${name} ${e.version} (${label(rt)}) — use it with: ${imp.join("  or  ") || "(it provides no importable module)"}\n  Plain runs and opev enable bridges by default. In an isv, add the install name under "allow" → "${rt}" in env.json.`;
 }
-const normKey = (rt: FRuntime, n: string) => (rt === "python" ? normPy(n) : n);
 
 /** Generate the bindings right away, so a broken package shows up at install, not at the first `mycel run`. */
 function warmBindings(root: string, rt: FRuntime, mods: string[]) {

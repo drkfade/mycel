@@ -1,7 +1,8 @@
 # Embedding Mycel
 
 ```ts
-import { run, runIsolated, check, compile } from "ply-lang/dist/src/host";
+// In a source checkout, after npm run build in lang/.
+import { run } from "./dist/src/host";
 
 const r = await run({
   source: "fn main() { print(\"hi\") }",
@@ -22,8 +23,9 @@ const r = await run({
 * `run` executes in-process. It enforces steps/time/output/collection/string limits and `signal`, but a native call that
   never returns (a catastrophic regex, a blocking `process.run`) or a heap blow-up cannot be interrupted from inside.
   `runIsolated({..., maxMemoryMb})` runs the same program in a worker thread: real heap cap, wall-clock kill, abort.
-  (Host modules and stdin are not available there because functions cannot cross threads.)
-* **Capabilities** are deny-by-default. `fs.read/write`: directory roots (symlinks and `..` resolved before the check);
+  (Function-based host modules and interactive stdin are unavailable in the worker.)
+* **Embedding capabilities** come from the host and default to an empty set. Plain CLI runs and
+  opev supply broader defaults. `fs.read/write`: directory roots (symlinks and `..` resolved before the check);
   `net.hosts`: host names or `true`; `net.listen`: allow a localhost server; `process.run`: command names or `true`
   (spawned without a shell, minimal environment); `env.read`: variable names or `true`. A denied call returns
   `Err(CapabilityError)` whose message names the operation, the target and the reason.

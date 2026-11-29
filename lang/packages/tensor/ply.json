@@ -1,10 +1,18 @@
 {
   "name": "tensor",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Tensors and autograd for Mycel: n-d arrays, fast maths, gradients, optimizers, seeded random numbers",
   "main": "src/lib.myc",
   "native": "native/index.cjs",
   "capabilities": {
     "compute": true
+  },
+  "prebuilds": {
+    "darwin-arm64": {
+      "sha256": "decd74ee0db950655f3f4d2f8908d584da12b0dfeaa35c1edc06cd18ff0dcf7a"
+    },
+    "darwin-x64": {
+      "sha256": "a6ca4ec4b79ce2d5ef47cc4501f49bfcffcb2be31e3dc62a5303427b1613c7e7"
+    }
   }
 }

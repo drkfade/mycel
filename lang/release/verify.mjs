@@ -44,11 +44,11 @@ try {
   }
   console.log('PASS artifact scanner: 4 contamination probes rejected');
   run('no Node on PATH', ['-c', 'command -v node'], { command: '/bin/sh', status: 1, output: '' });
-  run('version', ['--version'], { output: 'mycel 0.2.1\n' });
-  run('welcome', [], { output: /Welcome to Mycel 0\.2\.1/ });
+  run('version', ['--version'], { output: 'mycel 0.2.2-alpha\n' });
+  run('welcome', [], { output: /Welcome to Mycel 0\.2\.2-alpha/ });
   source('hello.myc', 'print("hi")\n');
   run('hello shorthand', ['hello.myc'], { output: 'hi\n' });
-  run('myc alias version', ['--version'], { command: myc, output: 'mycel 0.2.1\n' });
+  run('myc alias version', ['--version'], { command: myc, output: 'mycel 0.2.2-alpha\n' });
   run('myc alias hello', ['hello.myc'], { command: myc, output: 'hi\n' });
   run('new demo', ['new', 'demo'], { output: /created demo/ });
   const demo = path.join(cwd, 'demo');
@@ -93,7 +93,8 @@ try {
   run('fresh JSON and crypto', ['fresh_std.myc'], { output: '{"ok":true}\n' + createHash('sha256').update('release acceptance').digest('hex') + '\n' });
   source('note.txt', 'synthetic note');
   source('files.myc', 'import fs\nprint(fs.readText("note.txt").unwrap())\n');
-  run('fresh fs denied', ['files.myc'], { status: 1, error: /CapabilityError/ });
+  run('fresh fs denied', ['run', 'files.myc', '--files=false'], { status: 1, error: /CapabilityError/ });
+  run('fresh fs enabled by default', ['files.myc'], { output: 'synthetic note\n' });
   run('fresh fs granted', ['run', 'files.myc', '--allow-read=.'], { output: 'synthetic note\n' });
   run('isolated hello', ['run', 'hello.myc', '--isolated'], { output: 'hi\n' });
   source('endless.myc', 'while true {}\n');

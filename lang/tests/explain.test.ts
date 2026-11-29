@@ -13,7 +13,7 @@ const SRC = path.resolve(__dirname, "..", "..", "src");
 function emittedCodes(): Set<string> {
   const codes = new Set<string>();
   for (const f of fs.readdirSync(SRC).filter((x) => x.endsWith(".ts") && x !== "explain.ts" && x !== "assist.ts")) {
-    for (const m of fs.readFileSync(path.join(SRC, f), "utf8").matchAll(/"([EW]\d{4})"/g)) codes.add(m[1]);
+    for (const m of fs.readFileSync(path.join(SRC, f), "utf8").matchAll(/["`]([EW]\d{4})(?:"|:)/g)) codes.add(m[1]);
   }
   return codes;
 }

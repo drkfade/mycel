@@ -1,7 +1,7 @@
 /**
  * Browser entry for the playground (ol1x.xyz/mycel/play). Bundled by web/build.mjs with tiny shims for the Node
  * modules on the compile path (std sources are embedded, so `fs` only serves them). Runs inside a Web Worker: no
- * capabilities are granted, so a program is pure — no files, network, processes or environment (the CLI's default).
+ * capabilities are granted, so a program is pure — no files, network, processes or environment. Plain CLI runs enable those capabilities.
  *
  * input(): a worker cannot block for the user's answer, so the page re-runs the program from the start with every
  * answer given so far; Math.random is seeded per session so a re-run makes the same choices (a guessing game keeps
@@ -59,7 +59,7 @@ export async function runSource(source: string, opts: { inputs?: string[]; seed?
   if (opts.seed !== undefined) Math.random = seeded(opts.seed);
   const files = opts.files ?? {};
   const fallback = makeResolver({ roots: [] });
-  const program = compileProgram({ entry: { name: "main", file: "main.myc", text: source }, resolve: (name) => {
+  const program = compileProgram({ entry: { name: "main", file: "main.myc", text: source }, browserSandbox: true, resolve: (name) => {
     if (/^(?!std(?:\.|$)|prelude$|main$)[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)*$/.test(name) && Object.hasOwn(files, name))
       return { file: name.replace(/\./g, "/") + ".myc", text: files[name], isStd: false };
     return fallback(name);
@@ -78,7 +78,7 @@ export async function runSource(source: string, opts: { inputs?: string[]; seed?
   const chunks: string[] = [];
   const emit = (t: string) => { chunks.push(t); opts.onOutput?.(t); };
   const r: RunResult = await execute(c, {
-    source, file: "main.myc", limits: { maxMillis: opts.maxMillis ?? 5000, maxOutputBytes: 200_000 }, liveValues: opts.live,
+    source, file: "main.myc", browserSandbox: true, limits: { maxMillis: opts.maxMillis ?? 5000, maxOutputBytes: 200_000 }, liveValues: opts.live,
     onOutput: emit,
     onUi: onUiHandler,
     // a Panic (uncatchable by Mycel code) stops the run where it needs the next answer
@@ -96,4 +96,4 @@ export async function runSource(source: string, opts: { inputs?: string[]; seed?
   return { ok: r.ok || needInput, output: chunks.join(""), needInput, ui: activeUi ?? undefined, diagnostics: r.diagnostics, diagnosticsText, explanations: Object.keys(explanations).length ? explanations : undefined, error: err, millis: Date.now() - t0, live: r.live };
 }
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.2.2-alpha";

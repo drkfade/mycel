@@ -69,7 +69,9 @@ test("playground: every starter example runs in the browser bundle with the expe
   const ask = await ctx.Mycel.runSource('let n = input("n? ")\nprint(n)', { inputs: [] });
   assert.equal(ask.needInput, true); assert.equal(ask.output, "n? ");
   const fsr = await ctx.Mycel.runSource('import fs\nprint(fs.readText("/etc/hosts"))', {});
-  assert.match(fsr.output, /CapabilityError: fs\.read of "\/etc\/hosts" denied/);
+  assert.match(fsr.output, /CapabilityError: fs\.read of "\/etc\/hosts" denied: the browser sandbox has no file access/);
+  const bridge = await ctx.Mycel.runSource("import requests --python");
+  assert.match(bridge.diagnosticsText, /the browser sandbox cannot use package bridges/);
   const loop = await ctx.Mycel.runSource("while true { }", { maxMillis: 300 });
   assert.match(loop.error.message, /time limit of 300 ms exceeded|step limit of \d+ exceeded/); // whichever trips first; the page also kills the worker
   const panic = await ctx.Mycel.runSource("let xs = [1]\nprint(xs[5])", {});

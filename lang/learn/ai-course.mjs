@@ -3,18 +3,20 @@
 // fails when an output differs; build-ai.mjs renders this into site/public/mycel/learn/ai/index.html.
 export const track = {
   title: "AI development in Mycel",
-  intro: `Fifteen short lessons that build the ideas behind AI from nothing: a rule-based bot, a spam filter that learns from
+  intro: `Sixteen short lessons that build the ideas behind AI from nothing: a rule-based bot, a spam filter that learns from
 examples, a nearest-neighbour classifier, a single learning neuron, text as numbers, a call to a language model, a small
 chatbot app, and a fair test of whether your AI is any good. Lessons 11 to 15 go further and build a tiny transformer, the
 kind of model behind modern chatbots, on your own laptop with the tensor package: tensors, autograd, a bigram name
-generator, one attention head and a whole tiny GPT. Each lesson has one runnable example and one small exercise with its
-solution. Lessons 1 to 10 need no libraries; lessons 11 to 15 need the tensor package.`,
+generator, one attention head and a whole tiny GPT. In lesson 16 you learn how to scale that model and try a subword
+tokenizer. Each lesson has a runnable example and a small exercise with its solution. Lessons 11 to 15 and the training
+run in lesson 16 use the tensor package.`,
 };
 
 export const units = [
   { id: "ai-unit-0", num: 0, title: "Rules & Patterns", badge: "Pattern Finder", desc: "Functions, structured data, rule bots, word counting, and nearest-neighbour classification." },
   { id: "ai-unit-1", num: 1, title: "Learning & Language", badge: "Model Tester", desc: "Learning neurons, bag-of-words similarity, calling a language model, a chatbot app, and fair evaluation." },
   { id: "ai-unit-2", num: 2, title: "Tensors & Tiny GPT", badge: "Tiny GPT Builder", desc: "Tensors, autograd, bigram generators, causal self-attention, and a complete tiny transformer." },
+  { id: "ai-unit-3", num: 3, title: "Scaling up", badge: "Training Planner", desc: "Subword tokens, larger datasets, training budgets, and a path from CPU to GPU." },
 ];
 
 export const lessons = [
@@ -241,7 +243,6 @@ free money vs free money prize: 0.82` },
   },
   {
     id: "language-model", unit: 1, points: 25, browserRunnable: false, file: "08_ask_a_model", title: "Calling a language model",
-    flags: "--allow-net --allow-listen",
     text: `<p>A <b>language model</b> is a program that predicts text. Most run as online services, and you talk to them over
 the internet. The usual way is an <b>HTTP POST</b>: you send a message in JSON and get a JSON reply back. Many services
 accept the same chat message shape that this lesson uses.</p>
@@ -255,11 +256,11 @@ same answer, so the output says nothing about a real model's skill. The steps ar
 <p>Each step after <code>.get</code> ends with <code>?</code>. That checks for a missing part, because a reply may not
 have the shape you expect.</p>
 <p>To use a real service, set its address and your key in an environment variable. Read the key with
-<code>env.get("MYCEL_AI_KEY")</code>, and never write it into a file you share. Mycel only lets a program use the network
-or open a port when you grant it, so run this file with <code>mycel run --allow-net --allow-listen</code>.</p>`,
+<code>env.get("MYCEL_AI_KEY")</code>, and keep the key out of files you share. Run <code>myc 08_ask_a_model.myc</code>
+on your computer. A plain run can start the local server and send its HTTP request. The browser sandbox cannot do either.</p>`,
     out: `Model says: Spam is unwanted junk email.`,
     task: `Ask a second question, <code>"Is email spam?"</code>, and print its answer too.`,
-    exercise: { file: "08_ask_a_model_solution", flags: "--allow-net --allow-listen", out: `Model says: Spam is unwanted junk email.
+    exercise: { file: "08_ask_a_model_solution", out: `Model says: Spam is unwanted junk email.
 Model says: Spam is unwanted junk email.` },
     hints: [
       `Inside <code>main()</code>, call <code>await ask(url, "Is email spam?")</code> before <code>server.stop()</code>.`,
@@ -348,10 +349,19 @@ thousands of numbers in every step, and a loop over each number is far too slow.
 with a <b>shape</b>, and the shape says how big it is along each direction. The package does the arithmetic on the whole
 block at once, in fast code. Your Mycel code only says what to do.</p>
 <p><b>Set up once.</b> Lessons 11 to 15 use the <code>tensor</code> package. In a terminal, run
-<code>mycel new tensor_lab</code>, then <code>cd tensor_lab</code>, then <code>ply install tensor</code>. Save each example
-in the <code>tensor_lab</code> folder and run it there. If <code>ply install</code> says the package is not found, the
-public package index does not list <code>tensor</code> yet, and you will need the package folder from the course
-maintainers.</p>
+<code>mycel new tensor_lab</code>, then <code>cd tensor_lab</code>, then <code>ply install tensor@0.2.0 --yes</code>. Save each example
+in the <code>tensor_lab</code> folder and run it there with <code>myc file.myc</code>.</p>
+<p><b>Get a real editor.</b> From here the programs get longer, and you will spend more time reading them than typing
+them, so work in a code editor instead of a plain text app. Two good free ones:</p>
+<ul>
+<li><b>VS Code</b>: open the Extensions panel, search <b>Mycel</b> and install the one by <b>drkyy</b>
+(<a href="https://marketplace.visualstudio.com/items?itemName=drkyy.mycel">marketplace page</a>).</li>
+<li><b>IntelliJ IDEA, PyCharm or any JetBrains IDE</b>: Settings, then Plugins, then Marketplace, search
+<b>Mycel Language</b> and install it (<a href="https://plugins.jetbrains.com/plugin/35885-mycel-language">plugin page</a>).</li>
+</ul>
+<p>Either one colours your code, underlines mistakes as you type with the same messages <code>mycel check</code> gives,
+shows a value's type when you hover over it, and jumps to where a name is defined. Open the <code>tensor_lab</code>
+folder in the editor, and run programs from its built-in terminal.</p>
 <pre class="diagram">shape []          one number               5.0
 shape [3]         a list                   [1.0  2.0  3.0]
 shape [2, 3]      a table, 2 rows, 3 cols  1.0  2.0  3.0
@@ -514,7 +524,6 @@ weights: 5.97 5.97 bias -2.73` },
   },
   {
     id: "bigram", unit: 2, points: 35, browserRunnable: false, file: "13_bigram", title: "A bigram name generator: count first, then learn",
-    flags: "--allow-read=.",
     text: `<p>This lesson makes new names. You need <code>names.txt</code>, which the example reads. It is in the course
 samples, next to the other files, so copy it into <code>tensor_lab</code>. It holds 1,000 made-up names, one per line.</p>
 <p>A <b>bigram</b> is a pair of letters that sit next to each other. A dot marks the start and end of a name, so the name
@@ -562,7 +571,7 @@ step 200  loss 2.2283
 ["risuxzeteen", "s", "pin", "mkarnza", "bil", "dawe", "teliaspetho", "wushan"]`,
     task: `Add a line that prints how many names start with <code>b</code>. That is the count for the pair from the dot to
 <code>b</code>. Check your answer with <code>grep -c "^b" names.txt</code> in the terminal.`,
-    exercise: { file: "13_bigram_solution", flags: "--allow-read=.", out: `1000 names, 25 symbols, 7913 pairs of letters
+    exercise: { file: "13_bigram_solution", out: `1000 names, 25 symbols, 7913 pairs of letters
 'a' is followed by 'n' 155 times
 names starting with b: 80
 counting table: average loss 2.2584
@@ -716,7 +725,6 @@ output
   },
   {
     id: "tiny-gpt", unit: 2, points: 50, browserRunnable: false, file: "15_tiny_gpt", title: "Your own tiny GPT, piece by piece",
-    flags: "--allow-read=.",
     text: `<p>A GPT (generative pre-trained transformer) is a program that reads text one letter or word at a time and guesses
 what comes next. The model here is a small one, and it works on letters. It is the same design as the large models, with
 far fewer numbers. Everything you built in lessons 11 to 14 is in it: tensors, autograd, the counting and learning of a
@@ -724,8 +732,7 @@ bigram, and attention.</p>
 <p>The example is a copy of <code>lang/examples/tensor/tiny_gpt</code> from the Mycel repository, with a few changes to
 make it short: the number of training steps is 20 (the full version uses 600), it prints every 10 steps, and it does not
 print the time. Both files read <code>names.txt</code>, so keep that file in <code>tensor_lab</code>. Run the example
-with <code>mycel run --allow-read=. 15_tiny_gpt.myc</code>. The <code>--allow-read=.</code> part lets the program read
-files from the current folder.</p>
+with <code>myc 15_tiny_gpt.myc</code> from that folder. A plain run can read <code>names.txt</code> by default. Keep file access enabled for this lesson.</p>
 <pre class="diagram">letters in        token and position        2 blocks, each:              scores for the        pick the
 (16 at once) --> numbers (32 each) --> layer norm, attention,  --> next letter (25) --> next letter
                                         layer norm, small MLP,     in each position    (softmax, sample)
@@ -856,7 +863,7 @@ widmovlep`,
     fullRun: { file: "15_full_run_output", label: "Full run: 600 steps, the original example, real output" },
     task: `Change <code>layers</code> from 2 to 1 and run it. Read the second line of output: how many numbers does the
 model learn now, and why is the number smaller?`,
-    exercise: { file: "15_tiny_gpt_solution", flags: "--allow-read=.", out: `1000 names, 25 characters, 7103 training characters, 812 held out
+    exercise: { file: "15_tiny_gpt_solution", out: `1000 names, 25 characters, 7103 training characters, 812 held out
 model: 1 blocks, 4 heads, width 32, 14905 numbers to learn
 step    0  train loss 3.209  held-out loss 3.209
 step   10  train loss 2.649  held-out loss 2.658
@@ -871,7 +878,7 @@ theliendiobumesiv
 wendasfe` },
     hints: [
       `Find <code>let layers = 2</code> near the top of <code>15_tiny_gpt.myc</code> and change it to <code>let layers = 1</code>.`,
-      `Re-run with <code>mycel run --allow-read=.</code> and check the parameter count on the second line.`
+      `Re-run with <code>myc 15_tiny_gpt.myc</code> and check the parameter count on the second line.`
     ],
     commonMistakes: [
       {
@@ -891,7 +898,8 @@ lesson 15 file. Then change the one line that reads the file, so it names the ne
 <pre class="static excerpt"><code>    let raw = fs.readText("names.txt").unwrap()</code></pre>
 <p>Run it as before. The example runs 20 steps, which takes a few seconds, and prints the loss at each step. For the full
 run, change <code>let steps = 20</code> to <code>let steps = 600</code>. The page lists the real full-run loss for each set:
-for <code>weather.txt</code> it ends at a training loss of 0.685 and a held-out loss of 0.651.</p>`,
+for <code>weather.txt</code> it ends at a training loss of 0.685 and a held-out loss of 0.651.</p>
+<p>Continue to <a href="#scaling-up">lesson 16, Scaling up</a>.</p>`,
       task: `Download <code>weather.txt</code>, change the file name, and run the 20-step example. Then download
 <code>chat.txt</code> and run it on that. Which one has the lower loss at step 20, and what does its sample look like?`,
       out: `1000 names, 49 characters, 64480 training characters, 7057 held out
@@ -908,5 +916,120 @@ An wiy
 Gud TmthaguGce doia  
 SThia`,
     },
+  },
+  {
+    id: "scaling-up", unit: 3, points: 50, browserRunnable: true, file: "16_scaling_up", title: "Scaling up",
+    text: `<p>In lesson 15 your model learned 27,609 numbers. Each number is a <b>parameter</b>. You can build a
+larger model from the same parts. Plan the data and the time before you turn up the width.</p>
+
+<h3>Count the work</h3>
+<p>Training takes roughly <code>6 × N × D</code> floating-point operations (FLOPs). <code>N</code> is the
+parameter count and <code>D</code> is the number of training tokens the model actually sees. Count every pass
+through the training set. The factor of six approximates the forward and backward passes in the large matrix
+multiplications. Attention, evaluation, and reading data add work.</p>
+<p>About 20 training tokens per parameter is a rough starting point for budgeting a run on varied text. It comes
+from experiments on much larger models. Doubling both the model and its token budget takes roughly four times the
+compute. Repeating a short file spends tokens and can teach the model to recite it. See
+<a href="https://arxiv.org/abs/2203.15556">the compute-optimal training study</a>.</p>
+<p>The CPU columns divide the estimated work by the measured float64 rates for a 1024 × 1024 matmul on the
+Apple M1: 3.72 GFLOP/s in JavaScript and 258.36 GFLOP/s with Accelerate. The GPU column assumes 1.5 TFLOP/s.
+These projections cover matrix work. Time an end-to-end training pilot to estimate elapsed training time.</p>
+<div class="tblwrap"><table>
+<thead><tr><th>Parameters</th><th>Training tokens</th><th>FLOPs</th><th>M1 JavaScript</th><th>M1 Accelerate</th><th>M1 GPU</th></tr></thead>
+<tbody>
+<tr><td>1 million</td><td>20 million</td><td>1.2 × 10<sup>14</sup></td><td>9.0 hours</td><td>7.7 minutes</td><td>80 seconds</td></tr>
+<tr><td>10 million</td><td>200 million</td><td>1.2 × 10<sup>16</sup></td><td>37 days</td><td>12.9 hours</td><td>2.2 hours</td></tr>
+<tr><td>100 million</td><td>2 billion</td><td>1.2 × 10<sup>18</sup></td><td>10.2 years</td><td>54 days</td><td>9.3 days</td></tr>
+</tbody></table></div>
+<p>The <a href="/mycel/learn/ai/data/#scaling-sets">scaling datasets</a> give you a small file for a local trial,
+a book set for a larger pilot, and a download script for about 1.17 billion training tokens of source text. The small
+and medium sets are starter sets for their model sizes. Use your tokenizer to count the actual tokens.</p>
+
+<h3>Make tokens bigger than letters</h3>
+<p>Lesson 15 used one token per character. A subword tokenizer can learn <code>low</code> as one token and
+still use it inside a word it has never seen. A common method is byte pair encoding (BPE). Start with small symbols.
+Count neighboring pairs in the training words, merge the most frequent pair, and count again. Save the merges
+in order. Apply those same merges to validation text and to new input.</p>
+<p>This toy version starts with ASCII characters and keeps each word separate. The first pair to appear wins a
+tie. A real tokenizer also handles whitespace, punctuation and every possible input byte.</p>
+<pre class="static excerpt"><code>    for round in 0..rounds {
+        let (left, right) = best_pair(words)
+        if left == "" {
+            break
+        }
+        words = words.map((parts) =&gt; merge_pair(parts, left, right))
+        encoded = merge_pair(encoded, left, right)
+        print(f"merge {left} + {right}")
+    }</code></pre>
+
+<h3>Run about one million parameters in Mycel</h3>
+<p>Use the tensor project from lesson 11. Save the <a href="/mycel/learn/ai/data/16_train_small.myc" download>training
+example</a> and both <a href="/mycel/learn/ai/data/#small">small text splits</a> in that project. Run the example from there.</p>
+<pre class="static"><code>mycel run 16_train_small.myc</code></pre>
+<p>The example uses width 160, three blocks, five heads and 32 characters of context. Each step sends four
+windows of 32 character tokens through the model. The run makes 64 updates, for 8,192 training tokens.
+The sample checks the same train and held-out windows each time. Only the training windows update the weights.
+The last line times the training updates and excludes evaluation.</p>
+<p>On an Apple M1 with tensor 0.2.0 and float64, this 951,256-parameter run averaged <b>33.5 ms per update</b>
+with Accelerate and <b>232.7 ms per update</b> in JavaScript. The updates took 2.142 s and 14.891 s respectively.
+Both runs reached a training-probe loss of 2.305 (from 4.009) and a held-out loss of 2.230 (from 4.056).
+Use <code>tensor.backend()</code> to check which backend is active. See the
+<a href="/mycel/docs/#pkg-tensor">tensor reference</a> for installation and the JavaScript override.</p>
+
+<h3>Move the training loop to the Mac GPU</h3>
+<ol>
+<li><b>Prepare the splits.</b> Hold back whole books or stories before tokenizing. The medium set includes byte ranges
+for each book, and the large set has one document per line of JSONL. Fit a subword tokenizer on the training split.
+Save the vocabulary and merge rules. Encode both splits with it, and count the training tokens.</li>
+<li><b>Port the small model first.</b> In a GPU framework such as MLX, recreate the token and position embeddings,
+causal attention, two-layer feed-forward network, residual connections, layer norms and prediction head.
+Use next-token cross-entropy and Adam. With fixed weights and input, compare the forward loss and one update
+against your small Mycel run. Compare within a tolerance if the GPU uses lower precision.</li>
+<li><b>Choose a shape.</b> Width is the number of features per token. Depth is the number of blocks. Heads
+split the width into equal pieces, so width must divide by the number of heads with no remainder. Context
+is how many tokens fit in one window. Doubling context can roughly quadruple the attention work per window.
+With an 8,192-token vocabulary and context 256, try width 256, seven blocks and four heads for about 10M parameters.
+Try width 640, eighteen blocks and ten heads for about 100M. Count the actual parameters in your framework.</li>
+<li><b>Start with a batch that fits.</b> Start with a few windows per GPU pass. Accumulate gradients across
+several passes before one update to get a larger effective batch. Windows per pass × context × accumulation
+steps gives the number of tokens per update when every window is full. Run a short pilot and measure
+tokens per second and peak memory before committing to the full run.</li>
+<li><b>Warm up, decay, and check.</b> Start the learning rate near zero, raise it over the first part of the
+run, then lower it gradually, for example with cosine decay. Evaluate on the same held-out windows.
+If training loss falls but held-out loss rises, the model may be memorizing. Keep the checkpoint with the best
+held-out loss. To resume, save weights, optimizer state, the step, tokenizer, random state and data position.</li>
+</ol>
+<p>Here is the shape of a command after you write a training script for your framework. The flags are an
+example interface for that script.</p>
+<pre class="static"><code>&lt;your-framework&gt; train.py --device gpu --train splits/train.jsonl --val splits/val.jsonl \\
+  --width 640 --layers 18 --heads 10 --context 256 --token-budget 2000000000 --out checkpoints</code></pre>
+<p>To predict your run time, divide the token budget by your measured training tokens per second, then allow
+time for validation and checkpoints. The large set is for practice with longer runs and story-shaped text.</p>`,
+    out: `merge l + o
+merge lo + w
+lowland: low | l | a | n | d (5 tokens)
+decoded: lowland`,
+    fullRun: {
+      file: "16_small_run_output",
+      label: "Measured 64-step Accelerate run on the Apple M1",
+      marker: "training 2.142 s total, 33.5 ms per step (evaluation excluded)",
+    },
+    task: `Let the tokenizer learn three merges and encode the new word <code>lowercase</code>. What new token
+appears, and does joining the pieces recover the word?`,
+    exercise: { file: "16_scaling_up_solution", out: `merge l + o
+merge lo + w
+merge low + e
+lowercase: lowe | r | c | a | s | e (6 tokens)
+decoded: lowercase` },
+    hints: [
+      `The variable <code>rounds</code> controls how often the trainer counts pairs and picks a merge.`,
+      `Change <code>held</code> to the word you want to encode. Keep it outside the training list.`,
+    ],
+    commonMistakes: [{
+      match: { codeIncludes: "let rounds = 2" },
+      sampleWrong: "let rounds = 2\nlet held = \"lowercase\"",
+      reason: "Two rounds learn lo and low. A third round is needed to learn lowe.",
+      concept: "Ordered pair merges",
+    }],
   },
 ];

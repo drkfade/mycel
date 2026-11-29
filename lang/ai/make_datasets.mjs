@@ -1,15 +1,17 @@
 // lang/ai/make_datasets.mjs — Builds fine-tuning datasets for Mycel
 // Outputs into site/public/mycel/fine-tune/data/ and updates site/public/mycel/fine-tune/index.html
 
+import { stamp } from "../learn/build-tour.mjs";
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
 const mycelBin = path.resolve(repoRoot, 'lang/bin/mycel');
+const version = JSON.parse(fs.readFileSync(path.join(repoRoot, 'lang/package.json'), 'utf8')).version;
 const dataDir = path.resolve(repoRoot, 'site/public/mycel/fine-tune/data');
 const siteDir = path.resolve(repoRoot, 'site/public/mycel/fine-tune');
 
@@ -36,7 +38,7 @@ for (let i = 0; i < allInstruct.length; i++) {
 
   try {
     const inputStr = t.inputs ? t.inputs.join('\n') + '\n' : '';
-    const out = execFileSync(mycelBin, ['run', '--allow-all', tmpFile], {
+    const out = execFileSync(mycelBin, [tmpFile], {
       input: inputStr,
       encoding: 'utf8',
       cwd: instructTmpDir,
@@ -279,6 +281,18 @@ const EXTRA_FIXES = [
 const fixTmpDir = fs.realpathSync(fs.mkdtempSync('/tmp/mycel_gen_fix_'));
 const fixRows = [];
 
+function probeDiagnostic(file) {
+  const probe = spawnSync(mycelBin, ['check', '--json', path.basename(file)], {
+    cwd: path.dirname(file), encoding: 'utf8',
+  });
+  if (probe.status !== 1 || !probe.stdout) {
+    throw new Error(`Expected compiler errors in ${file}: ${probe.error ?? probe.stderr}`);
+  }
+  const diagnostic = JSON.parse(probe.stdout).find(d => d.severity === 'error');
+  if (!diagnostic) throw new Error(`No compiler error in ${file}: ${probe.stdout}`);
+  return diagnostic;
+}
+
 // Process habits
 for (const h of errorHabits) {
   const fixCode = getHabitFix(h);
@@ -289,20 +303,12 @@ for (const h of errorHabits) {
   fs.writeFileSync(probeFile, h.probe, 'utf8');
   fs.writeFileSync(fixFile, fixCode, 'utf8');
 
-  // 1. Run mycel check --json on broken code
-  let diags = [];
-  try {
-    execFileSync(mycelBin, ['check', '--json', probeFile], { encoding: 'utf8' });
-  } catch (e) {
-    if (e.stdout) {
-      try { diags = JSON.parse(e.stdout); } catch {}
-    }
-  }
+  const primaryDiag = probeDiagnostic(probeFile);
 
   // 2. Run mycel run on fixed code to verify
   let fixedOut = '';
   try {
-    fixedOut = execFileSync(mycelBin, ['run', '--allow-all', fixFile], {
+    fixedOut = execFileSync(mycelBin, [fixFile], {
       encoding: 'utf8',
       cwd: fixTmpDir
     }).trim();
@@ -310,13 +316,6 @@ for (const h of errorHabits) {
     console.error(`❌ Fixed code failed for habit "${h.habit}":`, e.stderr || e.stdout);
     continue;
   }
-
-  const primaryDiag = diags[0] ?? {
-    severity: 'error',
-    code: 'E0101',
-    message: h.mycel,
-    why: 'this word comes from another language'
-  };
 
   const userPrompt = `Fix this Mycel program. It fails compiler checks with:\n${primaryDiag.message}\n\nBroken program:\n\`\`\`mycel\n${h.probe}\n\`\`\``;
 
@@ -342,18 +341,11 @@ for (const ef of EXTRA_FIXES) {
   fs.writeFileSync(probeFile, ef.probe, 'utf8');
   fs.writeFileSync(fixFile, ef.fix, 'utf8');
 
-  let diags = [];
-  try {
-    execFileSync(mycelBin, ['check', '--json', probeFile], { encoding: 'utf8' });
-  } catch (e) {
-    if (e.stdout) {
-      try { diags = JSON.parse(e.stdout); } catch {}
-    }
-  }
+  const primaryDiag = probeDiagnostic(probeFile);
 
   let fixedOut = '';
   try {
-    fixedOut = execFileSync(mycelBin, ['run', '--allow-all', fixFile], {
+    fixedOut = execFileSync(mycelBin, [fixFile], {
       encoding: 'utf8',
       cwd: fixTmpDir
     }).trim();
@@ -361,12 +353,6 @@ for (const ef of EXTRA_FIXES) {
     console.error(`❌ Extra fix failed for "${ef.habit}":`, e.stderr || e.stdout);
     continue;
   }
-
-  const primaryDiag = diags[0] ?? {
-    severity: 'error',
-    code: 'E0300',
-    message: ef.habit
-  };
 
   const userPrompt = `Fix this Mycel program. It fails compiler checks with:\n${primaryDiag.message}\n\nBroken program:\n\`\`\`mycel\n${ef.probe}\n\`\`\``;
 
@@ -408,7 +394,7 @@ for (let i = 0; i < TRANSLATE_PAIRS.length; i++) {
 
   try {
     const pyOut = execFileSync('python3', [pyFile], { encoding: 'utf8' }).trim();
-    const mycOut = execFileSync(mycelBin, ['run', '--allow-all', mycFile], { encoding: 'utf8' }).trim();
+    const mycOut = execFileSync(mycelBin, [mycFile], { encoding: 'utf8' }).trim();
 
     if (pyOut !== mycOut) {
       console.error(`❌ Translate pair ${i + 1} output mismatch!`);
@@ -472,11 +458,11 @@ console.log(`mycel-translate.jsonl: ${transStats.rows} rows, ${transStats.sizeKb
 // -----------------------------------------------------------------------------
 // 5. Dataset Card: data/README.md
 // -----------------------------------------------------------------------------
-const datasetCard = `# Mycel Fine-Tuning Datasets (v0.1)
+const datasetCard = `# Mycel Fine-Tuning Datasets
 
 Downloadable instruction-tuning, error-correction, and translation datasets for fine-tuning local open-weights language models on the Mycel programming language.
 
-Every program in these datasets was executed and verified against the real Mycel compiler and runtime (\`mycel\` v0.1.0 on Node 24). There are no hand-written or fabricated outputs.
+Runnable examples and fixes were executed with \`mycel\` v${version} on Node 24. Broken examples were checked for compiler diagnostics.
 
 ## Files & Checksums
 
@@ -490,7 +476,7 @@ Every program in these datasets was executed and verified against the real Mycel
 
 1. **mycel-instruct.jsonl**:
    - Covers 20+ language domains: primitives, 64-bit Int division (\`/\` vs \`.div()\`), strings, f-strings (\`{x:.2f}\`, \`{x=}\`), boolean logic, while/for loops, ranges, arrays/lists, comprehensions, maps, sets, tuples (\`.0\`, \`.1\`), functions (variadic, named args, defaults, closures), classes & inheritance, structs with \`.with(...)\`, enums with payload and exhaustive \`match\`, interfaces, extensions (\`extend Int\`), optionals (\`T?\`, \`nil\`, \`??\`, \`!=\`), Result error propagation (\`?\`), and standard libraries (\`json\`, \`math\`, \`time\`, \`crypto\`, \`re\`, \`env\`, \`fs\`).
-   - Every program was executed using \`lang/bin/mycel run --allow-all\`. Only programs that exited with code 0 were retained, and their actual standard output is stored in \`meta.output\`. Programs reading interactive input have their inputs recorded in \`meta.inputs\`.
+   - Every program was executed using \`lang/bin/myc file.myc\`. Only programs that exited with code 0 were retained, and their actual standard output is stored in \`meta.output\`. Programs reading interactive input have their inputs recorded in \`meta.inputs\`.
 
 2. **mycel-fix.jsonl**:
    - Covers newcomer habits from Python, JavaScript, TypeScript, Java, Go, Rust, and Swift (from \`lang/src/habits.ts\`), plus common type errors, non-exhaustive matches, immutable let reassignments, and syntax mistakes.
@@ -547,9 +533,9 @@ python -m mlx_lm.lora \\
 
 ## Honest Limits
 
-- **Language Stage**: Mycel is v0.1.0 in active development. Syntax and stdlib APIs reflect the November 2026 specification.
+- **Language Stage**: These examples target the checked Mycel compiler version. Syntax and standard-library APIs may evolve in later releases.
 - **Single-File Scope**: The training rows represent single-file programs and modules. Multi-package dependency graphs (\`ply.json\` inter-package dependencies) are not covered in this dataset.
-- **Foreign Ecosystem Interop**: Interop with native Python/npm packages is planned for Phase B and Phase C and is not included in this training set.
+- **Foreign Ecosystem Interop**: This dataset does not cover the Python, npm or Java package bridges. See the Mycel docs for direct package imports.
 
 ## License & Provenance
 
@@ -583,7 +569,8 @@ const htmlContent = `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fine-tuning &amp; LoRA training data for Mycel — datasets for local models</title>
 <meta name="description" content="Downloadable verified training data to fine-tune local open-weights language models on the Mycel programming language. Includes instruction, error fix-it, and translation datasets.">
-<meta name="theme-color" content="#0a0a0a">
+<meta name="theme-color" content="#1a1a1b" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1a1b" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/png" sizes="32x32" href="/mycel/brand/mycel-32.png">
 <link rel="apple-touch-icon" href="/mycel/brand/mycel-256.png">
 <link rel="canonical" href="https://ol1x.xyz/mycel/fine-tune/">
@@ -598,7 +585,7 @@ const htmlContent = `<!doctype html>
   "@context": "https://schema.org",
   "@type": "Dataset",
   "name": "Mycel Programming Language Fine-Tuning Datasets",
-  "description": "Verified training datasets for instruction-tuning, error correction, and Python-to-Mycel translation, tested against the real Mycel compiler v0.1.0.",
+  "description": "Verified training datasets for instruction-tuning, error correction, and Python-to-Mycel translation, tested against the real Mycel compiler v${version}.",
   "url": "https://ol1x.xyz/mycel/fine-tune/",
   "license": "https://www.apache.org/licenses/LICENSE-2.0",
   "creator": {
@@ -625,27 +612,7 @@ const htmlContent = `<!doctype html>
   ]
 }
 </script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-:root{
- --bg:#0a0a0a;--bg-2:#101010;--bg-3:#171717;
- --surface:rgba(255,255,255,.035);--raised:rgba(255,255,255,.055);--bubble:rgba(255,255,255,.085);
- --hair:rgba(255,255,255,.11);--stroke:rgba(255,255,255,.08);
- --text:rgba(255,255,255,.92);--text-2:rgba(255,255,255,.62);--text-3:rgba(255,255,255,.4);
- --code-bg:#050505;--blue:#0857d1;--indigo:#2b33a8;--violet:#4d2b94;--accent:#4085ff;--ok:#30d158;--warn:#ff9f0a;
- --sans:Inter,system-ui,-apple-system,sans-serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
- --fs-xs:12px;--fs-sm:14px;--fs-md:16px;--fs-lg:20px;--fs-xl:clamp(24px,4vw,36px);--fs-hero:clamp(36px,7vw,60px);
- --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:40px;--s7:72px;
- --r-sm:8px;--r-md:14px;--r-lg:22px;--r-pill:999px;
-}
-@media(prefers-color-scheme:light){:root{
- --bg:#f6f6f4;--bg-2:#fff;--bg-3:#ececea;
- --surface:rgba(0,0,0,.03);--raised:rgba(0,0,0,.05);--bubble:rgba(0,0,0,.08);
- --hair:rgba(0,0,0,.14);--stroke:rgba(0,0,0,.09);
- --text:rgba(0,0,0,.9);--text-2:rgba(0,0,0,.62);--text-3:rgba(0,0,0,.42);
- --code-bg:#fff;--accent:#1d5fe0;--ok:#1a8f3c;--warn:#b86a00}}
 *{box-sizing:border-box;margin:0}
 html{background:var(--bg);color-scheme:dark light}
 body{background:var(--bg);color:var(--text);font:400 var(--fs-md)/1.6 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
@@ -660,7 +627,7 @@ nav b{color:var(--text);font-weight:600}
 .hero{padding:var(--s6) 0 var(--s5)}
 .badge{display:inline-flex;gap:var(--s2);align-items:center;padding:6px 14px;border:1px solid var(--hair);border-radius:var(--r-pill);background:var(--surface);font:500 var(--fs-xs) var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--text-2)}
 .badge i{width:6px;height:6px;border-radius:50%;background:var(--ok)}
-h1{font-size:var(--fs-hero);font-weight:700;letter-spacing:-.04em;line-height:1.1;margin:var(--s5) 0 var(--s3);background:linear-gradient(100deg,var(--accent),#9aa6ff 50%,var(--violet));-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:.06em}
+h1{font-size:var(--fs-hero);font-weight:700;letter-spacing:-.04em;line-height:1.1;margin:var(--s5) 0 var(--s3);padding-bottom:.06em}
 .lead{font-size:var(--fs-lg);color:var(--text-2);max-width:680px}
 section{padding:var(--s5) 0}
 .eyebrow{font:500 var(--fs-xs) var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:var(--s2)}
@@ -697,9 +664,9 @@ footer a{color:var(--text-2)}
 
 <main>
 <section><div class="wrap">
- <div class="eyebrow">Downloads</div>
+
  <h2>Verified dataset files</h2>
- <p>Every single program in these files was compiled and executed using the real Mycel compiler (<code>mycel</code> v0.1.0 on Node 24). Expected outputs and compiler diagnostics are recorded from execution, not fabricated.</p>
+ <p>Runnable examples and fixes were executed with <code>mycel</code> v${version} on Node 24. Broken examples were checked for compiler diagnostics.</p>
 
  <div class="tblwrap"><table>
   <thead>
@@ -735,7 +702,7 @@ footer a{color:var(--text-2)}
 </div></section>
 
 <section><div class="wrap">
- <div class="eyebrow">Sample rows</div>
+
  <h2>Format preview</h2>
 
  <div class="file-card">
@@ -770,7 +737,7 @@ footer a{color:var(--text-2)}
 </div></section>
 
 <section><div class="wrap">
- <div class="eyebrow">Quickstart</div>
+
  <h2>How to fine-tune with MLX / LoRA</h2>
  <p>These files use the standard OpenAI-compatible Chat JSONL format with <code>messages</code> arrays, making them compatible with MLX, HuggingFace TRL, Unsloth, Axolotl, and Ollama.</p>
 
@@ -799,7 +766,7 @@ tail -n ${Math.ceil(instructStats.rows * 0.1)} shuffled.jsonl > valid.jsonl</pre
 </div></section>
 
 <section><div class="wrap">
- <div class="eyebrow">Cloud Models</div>
+
  <h2>Teaching large cloud AI models</h2>
  <p>Looking to teach Claude, ChatGPT, or Gemini about Mycel without training weights? See <a href="/mycel/ai-learn/">/mycel/ai-learn/</a> for self-contained reference documents, habits tables, and system prompts you can attach or paste directly into conversation.</p>
 </div></section>
@@ -810,6 +777,6 @@ tail -n ${Math.ceil(instructStats.rows * 0.1)} shuffled.jsonl > valid.jsonl</pre
 </html>
 `;
 
-fs.writeFileSync(path.join(siteDir, 'index.html'), htmlContent, 'utf8');
+fs.writeFileSync(path.join(siteDir, 'index.html'), stamp(htmlContent), 'utf8');
 console.log(`Wrote fine-tune/index.html`);
 console.log('\n✔ All fine-tuning datasets and pages built successfully.');

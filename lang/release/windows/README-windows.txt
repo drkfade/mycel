@@ -1,4 +1,4 @@
-Mycel 0.2.1 alpha — Windows x64
+Mycel 0.2.2 alpha — Windows x64
 Copyright (c) 2026 drky. Open source: Apache-2.0 OR MIT, at your option; see LICENSE.txt.
 
 STATUS: Windows executable and installers are untested on real Windows until
@@ -30,8 +30,8 @@ Quote paths containing spaces. mycel.exe is the CLI and package manager;
 myc.cmd and ply.cmd are its sibling aliases and forward arguments using normal cmd rules.
 From PowerShell: & "C:\path with spaces\mycel.exe" run .\hello.myc
 
-Filesystem/process/network access needs explicit capabilities, for example:
-  mycel run app.myc --allow-read=data --allow-write=data --allow-run=git
+Plain runs enable files, network and subprocesses. Narrow access with trailing flags:
+  mycel run app.myc --files=read --run=false
 std.process passes argv directly to executables without a shell; cmd built-ins
 (echo, dir) and .cmd/.bat files are not native executables. Use an executable.
 Do not wrap arguments for cmd.exe yourself. The host quotes argv for Windows.

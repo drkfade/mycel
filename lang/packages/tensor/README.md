@@ -2,12 +2,12 @@
 
 Lists and tables of numbers that do maths fast, and a model that learns which way to nudge each number. A beginner-first, numpy-like package with reverse-mode autograd, so you can train a small transformer on your own laptop in plain Mycel.
 
-The heavy maths (matmul, softmax, layer norm, the gradient pass) runs in host code on typed arrays. Your Mycel code only calls it.
+Tensor maths runs on typed arrays in the host. Apple Accelerate speeds up supported kernel calls. Autograd and the optimizers run in JavaScript.
 
 ## Install
 
 ```sh
-ply install tensor
+ply install tensor@0.2.0 --yes
 ```
 
 ```mycel
@@ -17,9 +17,23 @@ from tensor import Tensor
 
 > Note: `import tensor.{Tensor}` still works but is deprecated; use `from tensor import Tensor` to name the type.
 
+### Backend
+
+`tensor.backend()` returns `"accelerate"` or `"js"`. Accelerate requires a
+matching macOS prebuild (Apple silicon or Intel, macOS 11+) and a Ply install
+that recorded verification against the official index. At load time the
+package checks the installed manifest and prebuild SHA-256 before opening the addon.
+Use a Mycel/Ply release with verified-tarball support for automatic acceleration.
+Older releases, path dependencies, custom indexes, Linux, Windows and any addon
+load failure use the JavaScript kernels. OpenBLAS is future work.
+
+```sh
+MYCEL_TENSOR_BACKEND=js mycel run
+```
+
 ## Permissions
 
-Maths needs **no permission**: the package declares `"capabilities": { "compute": true }`, which means "pure computation, no outside access". Only saving and loading weights touches files:
+Maths needs **no extra capability grant** in plain Mycel. The package declares `"capabilities": { "compute": true }`. An isv still needs a named native package grant. Saving and loading weights uses the caller's file permissions.
 
 | Call | CLI flag | `ply.json` `"capabilities"` |
 |---|---|---|
@@ -45,9 +59,22 @@ prints `y = 25.0  dy/dx = 30.0` (by hand: `6 * (3x + 2)` at `x = 1`).
 
 ## The `Tensor`
 
-A tensor is an n-dimensional table of 64-bit floats, stored row by row. `shape` is its size along each axis: `[]` is a single number, `[3]` a list of 3, `[2, 3]` a table of 2 rows and 3 columns.
+A tensor is an n-dimensional table of floats, stored row by row. `shape` is its size along each axis: `[]` is a single number, `[3]` a list of 3, `[2, 3]` a table of 2 rows and 3 columns.
 
 Tensors are **never changed in place by maths**: `a + b` makes a new tensor. Only the optimizer, `load`, and `requireGrad()` change a tensor you already have.
+
+### Precision
+
+The default is float64 (`"f64"`). Use `tensor.zeros([2, 3], "f32")` for
+float32 storage, or `tensor.randn([2, 3]).astype("f32")` to convert other
+constructors. `t.dtype` reports the dtype. A cast tracks gradients when
+its input does. A tensor's gradient uses its dtype.
+
+Two float32 tensors use single-precision GEMM on Accelerate. Two float64
+tensors use double precision. Mixed tensor operands promote to float64.
+A scalar right operand uses the left tensor's dtype. Cross-entropy returns
+a float64 scalar loss. Wider GEMM and float32 reductions can differ by
+floating-point roundoff between backends.
 
 ### Making tensors
 
@@ -166,7 +193,39 @@ panic: Cannot reshape a table of 2 rows and 3 columns (6 numbers) into a table o
 
 ## Speed
 
-`matmul` is a cache-friendly row-by-row loop on `Float64Array`, unrolled by four. On an Apple M1, a 256 x 256 times 256 x 256 matmul takes about 9.4 ms at best (3.6 GFLOPS), measured by `node lang/packages/tensor/bench/matmul.cjs 256`.
+Apple M1, Node 24.13.0. Square matmuls use the median of 30 runs after five
+warmups. The timings include output allocation.
+
+| Dtype | Matrix side | JS ms | Accelerate ms | Speedup | Accelerate GFLOP/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| f64 | 256 | 9.037 | 0.142 | 63.7× | 236.65 |
+| f64 | 512 | 71.521 | 1.260 | 56.8× | 213.02 |
+| f64 | 1024 | 576.880 | 8.312 | 69.4× | 258.36 |
+| f32 | 256 | 9.709 | 0.050 | 195.8× | 676.73 |
+| f32 | 512 | 77.207 | 0.286 | 270.1× | 939.20 |
+| f32 | 1024 | 613.771 | 2.543 | 241.3× | 844.43 |
+
+```sh
+node ply_modules/tensor/bench/matmul.cjs 1024 f32
+MYCEL_TENSOR_BACKEND=js node ply_modules/tensor/bench/matmul.cjs 1024 f32
+```
+
+Accelerate handles large float64 GEMM, float32 GEMM, contiguous elementwise
+addition, subtraction and multiplication, and large whole-tensor float32
+sums. Small float64 GEMMs use a compiled kernel that preserves JavaScript's
+addition order. Both backends keep float64 reductions in JavaScript.
+
+Float64 training on the same M1, timed around the updates.
+
+| Model | Updates | JS | Accelerate | Speedup |
+| --- | ---: | ---: | ---: | ---: |
+| Lesson 15 tiny GPT (27,609 parameters) | 600 | 24.504 s | 12.273 s | 2.00× |
+| Lesson 16 scaling GPT (951,256 parameters) | 100 | 23.246 s | 3.285 s | 7.08× |
+
+The tiny GPT timer includes its six held-out probes. Both backends matched
+at each of the 600 training losses and all six held-out probes at 17 decimal
+places. The scaling GPT timer excludes evaluation. Its held-out loss went
+from 4.056 to 2.145 with both backends.
 
 ## Example: a tiny GPT
 
@@ -178,4 +237,4 @@ mycel run --allow-read=.
 
 ## Tests
 
-- `node --test dist/tests/tensor.test.js` (from `lang/`, after `npm run build`): numeric gradient checks for every op with autograd, hand-maths checks, optimizers, RNG, save/load, error messages, and the Mycel-level tests in `tests/tensor_pkg_test.myc`.
+ - `node --test dist/tests/tensor.test.js` (from `lang/`, after `npm run build`): numeric gradient checks on both backends where supported, float64 parity, the installer and preload integrity checks, and the Mycel-level tests in `tests/tensor_pkg_test.myc`.

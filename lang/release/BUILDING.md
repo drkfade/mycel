@@ -1,8 +1,9 @@
-# Mycel 0.2.1 alpha release build
+# Mycel 0.2.2 alpha release build
 
 Mycel is open source (Apache-2.0 OR MIT, see `lang/LICENSE`); the compiler source
 is published as a repository, not inside the packages. The release deliverable is
-the `.pkg` and the macOS `.tar.gz`.
+the `.pkg` and the macOS `.tar.gz`. See [Linux releases](LINUX.md) for the
+x64 and arm64 tarball build and [Windows releases](WINDOWS.md) for the ZIP.
 
 Prerequisites: macOS on arm64, Node **24.13.0**, npm/npx, Apple Command Line Tools
 (`lipo`, `strip`, `codesign`, `pkgbuild`, `productbuild`, `pkgutil`). Network is
@@ -17,16 +18,15 @@ node lang/release/package.mjs
 node lang/release/verify-package.mjs
 node lang/release/regressions.mjs
 sh lang/release/package-tarball.sh
-shasum -a 256 lang/release/dist/Mycel-0.2.1-alpha.pkg lang/release/dist/mycel-0.2.1-alpha-macos-arm64.tar.gz
+shasum -a 256 lang/release/dist/Mycel-0.2.2-alpha.pkg lang/release/dist/mycel-0.2.2-alpha-macos-arm64.tar.gz
 ```
 
 `build.mjs` copies only compiler/CLI/std/LSP/bridge sources and manifests into
 `work/compiler`, installs the declared pinned development dependencies with
 hooks disabled, and compiles there. It never relies on the checkout's development
 `node_modules` symlink. `source-manifest.json` and `work/source-manifest.json` record the actual inputs.
-The delivered macOS binary retains the inherited 48-file snapshot; concurrent
-Windows portability edits made later are excluded from it. A new build updates
-both manifests and requires full verification before replacing the package.
+A new build updates both manifests. Verify the resulting binary and package
+before publishing.
 `bundle.mjs` follows relative CommonJS requires, explicitly includes the computed
 worker/LSP entries, strips source-map links and embeds all std `.olx`/`.myc` files,
 `tools/*.py`, and `bridges/java/Bridge.java`.

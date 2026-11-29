@@ -23,6 +23,8 @@ import { KEYWORDS } from "./lexer";
 import { RUNTIMES, runtimeLabel, Runtime } from "./pkgflags";
 import { Panic, Runtime as Rt, I64_MIN, I64_MAX, PlyRange, kindOf, display } from "./runtime";
 import { PyBridge } from "./pybridge";
+import { narrowingFlags, permissionHint } from "./permissions";
+import type { RunPolicy } from "./environments";
 import { SyncJavaBridge } from "./bridges";
 
 export type FRuntime = "python" | "npm" | "java";
@@ -40,9 +42,10 @@ export interface ForeignPkg {
   url?: string;
   /** names of the packages it depends on */
   requires?: string[];
+  consent?: true;
 }
 export interface ForeignLock { python?: Record<string, ForeignPkg>; npm?: Record<string, ForeignPkg>; npmLock?: Record<string, unknown>; java?: Record<string, ForeignPkg> }
-export interface ForeignInfo { root: string; lock: ForeignLock; /** where generated bindings are cached */ cacheDir: string }
+export interface ForeignInfo { root: string; lock: ForeignLock; /** where generated bindings are cached */ cacheDir: string; policy?: RunPolicy }
 
 export const TOOLS_DIR = path.resolve(__dirname, "..", "..", "tools");
 /** A helper script as a real file a child process can run. In the packaged release the scripts are embedded
@@ -63,7 +66,19 @@ const venvPython = (root: string) => {
   const p = process.platform === "win32" ? path.join(v, "Scripts", "python.exe") : path.join(v, "bin", "python");
   return fs.existsSync(p) ? p : undefined;
 };
-export const pythonFor = (root: string | undefined) => (root && venvPython(root)) || process.env.PLY_PYTHON || (process.platform === "win32" ? "python" : "python3");
+const grantedExecutable = (policy: RunPolicy | undefined, pattern: RegExp): string | undefined =>
+  Object.values(policy?.executables ?? {}).find((p) => pattern.test(path.basename(p)));
+const pythonExecutable = (p?: RunPolicy) => grantedExecutable(p, /^python(?:3(?:\.\d+)?)?$/);
+const javaExecutable = (p?: RunPolicy) => grantedExecutable(p, /^java$/);
+const javapExecutable = (p?: RunPolicy) => grantedExecutable(p, /^javap$/);
+export function pythonFor(root: string | undefined, policy?: RunPolicy): string {
+  const venv = root ? venvPython(root) : undefined;
+  if (policy?.kind === "isv") {
+    if (venv && Object.values(policy.executables ?? {}).includes(fs.realpathSync(venv))) return venv;
+    return pythonExecutable(policy) ?? "python3";
+  }
+  return venv || process.env.PLY_PYTHON || (process.platform === "win32" ? "python" : "python3");
+}
 export const nodeDir = (root: string) => path.join(root, ".ply", "node");
 export const isJavaJdk = (mod: string) => /^(?:java|javax|jdk|org\.w3c\.dom|org\.xml\.sax)(?:\.|$)/.test(mod);
 
@@ -87,6 +102,24 @@ export function providerOf(info: ForeignInfo, rt: FRuntime, mod: string): string
   for (const [name, p] of Object.entries(info.lock[rt] ?? {})) if (p.provides.includes(top)) return name;
   return undefined;
 }
+export function foreignRunDenial(info: ForeignInfo | undefined, rt: FRuntime, pkg: string): string | undefined {
+  const p = info?.policy;
+  if (!p) return;
+  if (p.disabled.bridges || (p.kind === "isv" && !p.allow[rt]?.includes(pkg)))
+    return permissionHint(p, "bridges", rt, pkg);
+  if (p.kind === "isv") {
+    if (rt === "python" && !pythonExecutable(p)) return permissionHint(p, "run", "run", "python3");
+    if (rt === "java" && !javaExecutable(p)) return permissionHint(p, "run", "run", "java");
+    if (rt === "java" && !javapExecutable(p)) return permissionHint(p, "run", "run", "javap");
+  }
+  const restrictions = narrowingFlags(p);
+  if (p.kind !== "isv" && restrictions.length)
+    return `E0702: this ${p.kind === "plain" ? "plain run" : "opev"} blocks the ${label(rt)} bridge while run permissions are narrowed by ${restrictions.join(", ")}. Foreign packages can access the entire account. Use an isv with named bridge grants in env.json.`;
+  const installed = info.lock[rt]?.[pkg];
+  if (installed && !installed.consent)
+    return `E0704: this ${p.kind} run needs install consent for ${label(rt)} package ${pkg}; run ply install ${pkg} ${flagOf(rt)} (add --yes when non-interactive)`;
+}
+
 const npmTop = (m: string) => (m.startsWith("@") ? m.split("/").slice(0, 2).join("/") : m.split("/")[0]);
 
 // ---------------------------------------------------------------- import resolution ----------
@@ -100,7 +133,7 @@ export const internalName = (rt: FRuntime, mod: string) => `${rt}:${mod}`;
  * `mycelHas(name)` says whether a Mycel module (std, project, package) of that dotted name exists; Mycel wins
  * when no flag is given.
  */
-export function resolveForeignImports(ast: A.Module, info: ForeignInfo | undefined, mycelHas: (name: string) => boolean): Diagnostic[] {
+export function resolveForeignImports(ast: A.Module, info: ForeignInfo | undefined, mycelHas: (name: string) => boolean, browserSandbox = false): Diagnostic[] {
   const diags: Diagnostic[] = [];
   const err = (d: A.Decl, message: string, suggestion: string, why?: string) => diags.push({ severity: "error", code: "E0207", message, span: (d as any).flag?.span ?? d.span, suggestion, why });
   for (const d of ast.decls) {
@@ -151,11 +184,21 @@ export function resolveForeignImports(ast: A.Module, info: ForeignInfo | undefin
       if (isJavaJdk(modPath)) { err(d, `Java imports must end with \`--java\``, shownImport("--java")); continue; }
       continue; // the checker reports "cannot find module" for unknown Mycel modules
     }
+    if (browserSandbox) {
+      err(d, "the browser sandbox cannot use package bridges", "run this file on your computer with myc");
+      continue;
+    }
+    const pkg = (info && providerOf(info, rt, modPath)) ?? (rt === "java" ? "jdk" : rt === "npm" ? npmTop(modPath) : d.path[0]);
+    const blocked = foreignRunDenial(info, rt, pkg);
+    if (blocked) {
+      diags.push({ severity: "error", code: blocked.slice(0, 5), message: blocked.slice(7), span: d.flag?.span ?? d.span });
+      continue;
+    }
     const have = FRUNTIMES.filter((r) => info && providerOf(info, r, modPath));
     if (!have.includes(rt)) {
       const other = have.find((r) => r !== rt);
       const top = d.path[0];
-      const stdlibPython = rt === "python" && !d.quoted && pythonStdlib().has(top);
+      const stdlibPython = rt === "python" && !d.quoted && pythonStdlib(info?.policy).has(top);
       const jdkJava = rt === "java" && !d.quoted && isJavaJdk(modPath);
       if (!stdlibPython && !jdkJava) {
         if (other) err(d, `\`${modPath}\` is installed for ${label(other)}, not ${label(rt)}`, `${shownImport(flagOf(other))}   (or install it: ply install ${top} ${flagOf(rt)})`);
@@ -177,10 +220,10 @@ export const suggestAlias = (s: string) => { const w = s.split(/[^A-Za-z0-9]+/).
 
 let stdlibCache: Set<string> | undefined;
 /** Python's own standard library (`from datetime import datetime --python` needs no install). */
-export function pythonStdlib(): Set<string> {
+export function pythonStdlib(policy?: RunPolicy): Set<string> {
   if (stdlibCache) return stdlibCache;
   const pyCode = 'import sys,json,pkgutil,os;n=getattr(sys,"stdlib_module_names",None) or (set(sys.builtin_module_names)|{m.name for m in pkgutil.iter_modules([os.path.dirname(os.__file__),os.path.join(os.path.dirname(os.__file__),"lib-dynload")])});print(json.dumps(sorted(n)))';
-  const r = spawnSync(pythonFor(undefined), ["-c", pyCode], { encoding: "utf8", timeout: 10000 });
+  const r = spawnSync(pythonFor(undefined, policy), ["-I", "-c", pyCode], { encoding: "utf8", timeout: 10000 });
   try { stdlibCache = new Set(JSON.parse(r.stdout)); } catch { stdlibCache = new Set(); }
   return stdlibCache;
 }
@@ -194,31 +237,31 @@ export function bindingSource(info: ForeignInfo, name: string): string | undefin
   const rt = name.slice(0, i) as FRuntime, mod = name.slice(i + 1);
   if (!FRUNTIMES.includes(rt)) return undefined;
   const pkg = providerOf(info, rt, mod) ?? (rt === "python" ? mod.split(".")[0] : rt === "java" && isJavaJdk(mod) ? "jdk" : undefined);
-  if (!pkg) return undefined;
+  if (!pkg || foreignRunDenial(info, rt, pkg)) return undefined;
   const version = info.lock[rt]?.[pkg]?.version ?? (rt === "java" ? "jdk" : "stdlib");
   const jarDir = rt === "java" ? path.join(info.root, ".ply", "java") : "";
   const jarsKey = rt === "java" && fs.existsSync(jarDir) ? fs.readdirSync(jarDir).filter((x) => x.endsWith(".jar")).sort().join(",") : "";
-  const key = crypto.createHash("sha256").update(`${rt}\0${pkg}\0${version}\0${mod}\0${rt === "python" ? pythonFor(info.root) : jarsKey}\0v3`).digest("hex").slice(0, 16);
+  const key = crypto.createHash("sha256").update(`${rt}\0${pkg}\0${version}\0${mod}\0${rt === "python" ? pythonFor(info.root, info.policy) : jarsKey}\0v3`).digest("hex").slice(0, 16);
   const file = path.join(info.cacheDir, rt, `${encodeURIComponent(mod)}.myc`);
   try { const t = fs.readFileSync(file, "utf8"); if (t.includes(`# ply-binding ${key}`)) return t; } catch { /* generate */ }
-  const intro = introspect(info.root, rt, [mod])[mod];
+  const intro = introspect(info.root, rt, [mod], info.policy)[mod];
   const src = generateBinding(rt, pkg, mod, version, key, intro);
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, src); } catch { /* read-only project: still usable */ }
   return src;
 }
 
-export function introspect(root: string, rt: FRuntime, mods: string[]): Record<string, { members?: Member[]; self?: string; error?: string }> {
+export function introspect(root: string, rt: FRuntime, mods: string[], policy?: RunPolicy): Record<string, { members?: Member[]; self?: string; error?: string }> {
   if (rt === "npm") return npmIntrospect(nodeDir(root), mods);
-  if (rt === "java") return javaIntrospect(root, mods);
-  const r = spawnSync(pythonFor(root), [toolFile("pyintrospect.py"), ...mods], { cwd: root, encoding: "utf8", timeout: 60000, maxBuffer: 64 << 20 });
+  if (rt === "java") return javaIntrospect(root, mods, policy);
+  const r = spawnSync(pythonFor(root, policy), [toolFile("pyintrospect.py"), ...mods], { cwd: root, encoding: "utf8", timeout: 60000, maxBuffer: 64 << 20 });
   try { return JSON.parse(r.stdout); } catch { return Object.fromEntries(mods.map((m) => [m, { error: (r.error?.message ?? r.stderr ?? "").trim().split("\n").pop() || "could not read the package" }])); }
 }
 
-function javaIntrospect(root: string, mods: string[]): Record<string, { members?: Member[]; self?: string; error?: string }> {
+function javaIntrospect(root: string, mods: string[], policy?: RunPolicy): Record<string, { members?: Member[]; self?: string; error?: string }> {
   const jarDir = path.join(root, ".ply", "java");
   const jars = fs.existsSync(jarDir) ? fs.readdirSync(jarDir).filter((x) => x.endsWith(".jar")).sort().map((x) => path.join(jarDir, x)) : [];
   const cpArgs = jars.length ? ["-cp", jars.join(path.delimiter)] : [];
-  const r = spawnSync("javap", ["-public", ...cpArgs, ...mods], { cwd: root, encoding: "utf8", timeout: 15000 });
+  const r = spawnSync(javapExecutable(policy) ?? "javap", ["-public", ...cpArgs, ...mods], { cwd: root, encoding: "utf8", timeout: 15000 });
   const out: Record<string, { members?: Member[]; self?: string; error?: string }> = {};
   const text = r.stdout ?? "";
   if (r.status !== 0 && !text.trim()) {
@@ -509,8 +552,8 @@ export function foreignNatives(rt: Rt, grant: ForeignGrant | undefined, info: Fo
     if (ctx.outputBytes > ctx.limits.maxOutputBytes) throw new Panic(`output limit of ${ctx.limits.maxOutputBytes} bytes exceeded`, "limit", "output");
     ctx.write(text);
   };
-  const py = (): PyBridge => (bridge ??= new PyBridge(pythonFor(info?.root), toolFile("pybridge.py"), info?.root ?? process.cwd()));
-  const javaB = (): SyncJavaBridge => (jBridge ??= new SyncJavaBridge({ projectDir: info?.root ?? process.cwd() }));
+  const py = (): PyBridge => (bridge ??= new PyBridge(pythonFor(info?.root, info?.policy), toolFile("pybridge.py"), info?.root ?? process.cwd()));
+  const javaB = (): SyncJavaBridge => (jBridge ??= new SyncJavaBridge({ projectDir: info?.root ?? process.cwd(), java: javaExecutable(info?.policy) }));
   const formatJavaErr = (err: { type: string; message: string; trace?: string }, nearName?: string) => {
     let m = err.message || "unknown error";
     const memMatch = /;\s*members:\s*\[([^\]]+)\]/.exec(m);
@@ -615,11 +658,11 @@ export function foreignNatives(rt: Rt, grant: ForeignGrant | undefined, info: Fo
   const jsRequire = (m: string) => (req ??= createRequire(path.join(nodeDir(info!.root), "package.json")))(m);
 
   const granted = (r: FRuntime, pkg: string): string | undefined => {
+    const blocked = foreignRunDenial(info, r, pkg);
+    if (blocked) return blocked;
     const g = grant?.[r];
     if (g === true || (Array.isArray(g) && g.includes(pkg))) return undefined;
-    if (r === "java") return `calling Java package ${pkg} denied: this run was not granted Java access — add "capabilities": { "java": true } to ply.json, or run with --allow-java`;
-    const snippet = `"capabilities": { "packages": { "${r}": [${JSON.stringify(pkg)}] } }`;
-    return `calling the ${label(r)} package ${pkg} denied: this run was not granted it — add ${snippet} to ply.json, or run with --allow-pkg=${pkg} (a package runs with the full power of your account)`;
+    return `calling the ${label(r)} package ${pkg} denied: the host did not grant it in capabilities.packages.${r}`;
   };
 
   const nativeIdx = (x: any, k: any): any => {
@@ -673,8 +716,8 @@ export function foreignNatives(rt: Rt, grant: ForeignGrant | undefined, info: Fo
       // std.foreign is importable by any code: the package named must really provide the module (ply.lock), and only
       // Python's own standard library may be called without an install
       const inLock = info?.lock[r]?.[pkg];
-      const allowedNoLock = (r === "python" && mod.split(".")[0] === pkg && pythonStdlib().has(pkg)) || (r === "java" && pkg === "jdk" && isJavaJdk(mod));
-      if (inLock ? (r === "java" ? !providerOf(info!, "java", mod) : !inLock.provides.includes(r === "npm" ? npmTop(mod) : mod.split(".")[0])) : !allowedNoLock)
+      const allowedNoLock = (r === "python" && mod.split(".")[0] === pkg && pythonStdlib(info?.policy).has(pkg)) || (r === "java" && pkg === "jdk" && isJavaJdk(mod));
+      if (inLock ? (r === "java" ? providerOf(info!, "java", mod) !== pkg : !inLock.provides.includes(r === "npm" ? npmTop(mod) : mod.split(".")[0])) : !allowedNoLock)
         throw new Panic(`${label(r)} package ${pkg} does not provide module ${mod} (ply.lock)`);
       const pos: any[] = [], kw = new Map<string, any>();
       let skipped = false;

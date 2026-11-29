@@ -7,6 +7,8 @@ import { parse } from "./parser";
 import { Checker } from "./checker";
 import { ModuleInfo } from "./types";
 import { ForeignInfo, bindingSource, resolveForeignImports } from "./foreign";
+import { withinPath } from "./paths";
+import { PlyError } from "./project";
 
 export interface ResolvedModule { file: string; text: string; isStd: boolean }
 export interface ProgramInput {
@@ -15,6 +17,7 @@ export interface ProgramInput {
   resolve(name: string): ResolvedModule | undefined;
   /** the project's Python/npm packages (ply.lock "foreign"): `import requests` resolves from there */
   foreign?: ForeignInfo;
+  browserSandbox?: boolean;
 }
 export interface Program {
   checker: Checker;
@@ -26,13 +29,18 @@ export interface Program {
 export const STD_DIR = path.resolve(__dirname, "..", "..", "std");
 export const STD_MODULES = new Set([
   "crypto", "csv", "db", "env", "files", "foreign", "fs", "http", "io",
-  "json", "log", "math", "process", "pycompat", "re", "sqlite", "task",
+  "json", "log", "math", "process", "re", "sqlite", "task",
   "test", "time", "ui", "web",
 ]);
 
 /** Resolver for a project: src root, std library, installed packages, host-supplied virtual modules. */
-export function makeResolver(opts: { roots: string[]; packages?: Record<string, string>; virtual?: Record<string, string>; stdDir?: string; foreign?: ForeignInfo }) {
+export function makeResolver(opts: { roots: string[]; packages?: Record<string, string>; virtual?: Record<string, string>; stdDir?: string; foreign?: ForeignInfo; packageDenials?: Record<string, string>; codeRoots?: string[] }) {
   const stdDir = opts.stdDir ?? STD_DIR;
+  const readCode = (file: string) => {
+    if (opts.codeRoots && !opts.codeRoots.some((root) => withinPath(root, fs.realpathSync(file))))
+      throw new PlyError(`E0701: this isv blocks importing source outside its project and environment: ${file}`);
+    return fs.readFileSync(file, "utf8");
+  };
   const resolve = (name: string): ResolvedModule | undefined => {
     if (opts.virtual && name in opts.virtual) return { file: `<${name}>`, text: opts.virtual[name], isStd: true };
     if (opts.virtual && STD_MODULES.has(name) && `std.${name}` in opts.virtual) return { file: `<std.${name}>`, text: opts.virtual[`std.${name}`], isStd: true };
@@ -44,15 +52,17 @@ export function makeResolver(opts: { roots: string[]; packages?: Record<string, 
       if (f) return { file: f, text: fs.readFileSync(f, "utf8"), isStd: true };
       return undefined;
     }
-    if (opts.packages && parts[0] in opts.packages) {
+    if (opts.packages && Object.hasOwn(opts.packages, parts[0])) {
+      const denial = opts.packageDenials?.[parts[0]];
+      if (denial) throw new PlyError(denial);
       const root = opts.packages[parts[0]];
       const rest = parts.slice(1);
       const cand = rest.length ? [path.join(root, "src", ...rest)] : [path.join(root, "src", "lib"), path.join(root, "src", parts[0])];
-      for (const b of cand) { const f = withExt(b, fs.existsSync); if (f) return { file: f, text: fs.readFileSync(f, "utf8"), isStd: false }; }
+      for (const b of cand) { const f = withExt(b, fs.existsSync); if (f) return { file: f, text: readCode(f), isStd: false }; }
     }
     for (const root of opts.roots) {
       const f = withExt(path.join(root, ...parts), fs.existsSync);
-      if (f) return { file: f, text: fs.readFileSync(f, "utf8"), isStd: false };
+      if (f) return { file: f, text: readCode(f), isStd: false };
     }
     return undefined;
   };
@@ -75,7 +85,7 @@ export class Loader {
   private loaded = new Map<string, { ast: A.Module; file: string; isStd: boolean; deps: string[] }>();
   private registered = new Set<string>();
   fatal = false;
-  constructor(private resolve: (name: string) => ResolvedModule | undefined, private foreign?: ForeignInfo) {}
+  constructor(private resolve: (name: string) => ResolvedModule | undefined, private foreign?: ForeignInfo, private browserSandbox = false) {}
 
   private fail(e: unknown) {
     if (e instanceof CompileError) { this.diagnostics.push(...e.diagnostics); this.fatal = true; return; }
@@ -139,7 +149,7 @@ export class Loader {
         }
       }
       // foreign packages: rewrite `import requests --python` to its binding, or report missing/wrong flags
-      const fd = resolveForeignImports(ast, this.foreign, (n) => this.registered.has(n) || !!this.resolve(n));
+      const fd = resolveForeignImports(ast, this.foreign, (n) => this.registered.has(n) || !!this.resolve(n), this.browserSandbox);
       if (fd.length) { this.diagnostics.push(...fd); this.fatal = true; }
       // Expand `from javax.swing import JFrame --java` into per-class module imports
       const javaDecls: A.Decl[] = [];
@@ -225,7 +235,7 @@ export class Loader {
 }
 
 export function compileProgram(input: ProgramInput): Program {
-  const loader = new Loader(input.resolve, input.foreign);
+  const loader = new Loader(input.resolve, input.foreign, input.browserSandbox);
   loader.checker.foreignNames = input.foreign ? Object.values(input.foreign.lock.python ?? {}).concat(Object.values(input.foreign.lock.npm ?? {})).concat(Object.values(input.foreign.lock.java ?? {})).flatMap((p) => p.provides) : [];
   const mods = loader.add(input.entry.name, input.entry);
   const diagnostics = [...loader.diagnostics, ...loader.checker.diags];

@@ -9,17 +9,21 @@ import { isSrc, stripExt } from "./exts";
 import { parsePkgArgs, INSTALL_HELP, FOREIGN_HINT, runtimeLabel, PkgRequest } from "./pkgflags";
 import { HABITS_HELP } from "./habitsdoc";
 import { readForeign } from "./foreign";
-import { translatePython } from "./translate";
-import { foreignWhy, javaInstall, javaRemove, javaRestore, npmInstall, npmRemove, npmRestore, pythonInstall, pythonRemove, pythonRestore } from "./foreignpkg";
+import { foreignWhy, javaInstall, javaRemove, javaRestore, npmInstall, npmRemove, npmRestore, pythonInstall, pythonRemove, pythonRestore, consentForeignLock } from "./foreignpkg";
 import { explain, explainList, explainUnknown, explainHint } from "./explain";
 import { format } from "./fmt";
 import { migrateSource } from "./migrate";
 import { Capabilities } from "./stdlib";
-import { PlyError, Project, addDependency, findProject, initProject, install, listFilesRec, publish, readManifest, removeDependency, verifyLock } from "./project";
+import { PlyError, Project, addDependency, coversCapabilities, findProject, initProject, install, installedPackages, integrity, listFilesRec, publish, readLock, readManifest, removeDependency, verifyLock, writeManifest } from "./project";
 import { startRepl } from "./repl";
 import { documentModule } from "./doc";
 
-export const VERSION = "0.2.1";
+import * as os from "node:os";
+import { activeEnvironment, capabilitiesForRun, Environment, envCache, environmentCommand, initializeEnvironment, makeRunPolicy, noteOnce, requestedKind, RunPolicy, scopeRoot, switches } from "./environments";
+import { checkIsvCreation, ISV_ENTRY, receiveIsv, SandboxRun, startIsv } from "./isv";
+import type { HttpTransport } from "./isv-http";
+
+export const VERSION = "0.2.2-alpha";
 
 const WELCOME = `Welcome to Mycel ${VERSION} — a friendly language for your first program and your hundredth.
 
@@ -36,7 +40,9 @@ const HELP = `mycel ${VERSION} — a friendly, typed language (files: .myc, and 
 
 usage: mycel <command> [options]      (short alias: myc; packages: ply install --py requests — see \`ply help install\`)
 
-  run [file] [-- args]   compile and run a file (or: myc file.myc / mycel file.myc)
+  run [file] [flags] [-- args]   compile and run a file (or: myc file.myc)
+  env new <name> --isv|--opev    create a project environment
+  env use <name>|off|list|info  select, disable, list or inspect environments
   web [file|project]     serve a browser UI on 127.0.0.1 (no browser is opened)
   check [file]           type-check without running (--json for machine-readable output)
   test [filter]          run every  test "name" { ... }  block (project: src/ and tests/)
@@ -49,28 +55,50 @@ usage: mycel <command> [options]      (short alias: myc; packages: ply install -
   explain [code]         a longer explanation of an error code, with an example (no code: list them all)
   doc [files]            Markdown reference of the pub declarations (## comments); --out=<dir> writes files
   emit <file>            print the generated JavaScript
-  translate <file.py>    Python → Mycel (-o file.myc writes it; lines it cannot translate become TODO comments)
   help habits            habits from Python, JS/TS, Java, Go, Rust, Swift and the Mycel spelling
 
 packages (ply = the package manager; same CLI):
-  ply install <pkg>      add a Mycel package   (ply install --py requests for another language: \`ply help install\`)
+  ply install <pkg>      add a package after permission review (--yes for non-interactive use)   (ply install --py requests for another language: \`ply help install\`)
   ply install            install everything in ply.json (writes ply.lock)
   ply remove|update|why  remove / re-resolve / explain a dependency (same flags as install)
   ply publish            publish this package to the local registry
 
-permissions (a program can only touch what is granted; default: nothing):
-  --allow-read=<paths>  --allow-write=<paths>  --allow-net[=<hosts>]  --allow-listen
-  --allow-run[=<cmds>]  --allow-env[=<names>]  --allow-pkg[=<packages>]
-  --allow-java          --allow-control        --allow-screen
-  --allow-clipboard     --allow-all (-A)
-  (a project's ply.json "capabilities" are used when no flags are given)
+Run mycel help run for run flags and permission switches.
+`;
 
-limits:  --max-steps=<n>  --max-seconds=<n>  --max-output=<bytes>  --max-string=<chars>
-         --isolated --max-memory-mb=<n>   run in a worker thread with a hard heap cap
-         --json              errors as JSON (code, span, message, suggestion)
+const RUN_HELP = `Usage: mycel run [file] [flags] [-- args]  (or: myc file.myc)
+
+Plain runs and opev enable every capability. Use them for code you trust.
+
+  --isv                    use a disposable OS sandbox with project reads and public HTTP(S)
+  --opev                   use a disposable open environment
+  --network=false          disable requests and HTTP listeners
+  --files=false            disable file reads and writes in the program
+  --files=read             keep permitted file reads and disable writes
+  --run=false              disable subprocesses
+  --env=false              disable environment variable reads
+  --bridges=false          disable Python, npm and Java bridges
+  --control=false          disable desktop controls, screen and clipboard
+  --max-steps=<n>          limit execution steps
+  --max-seconds=<n>        limit execution time
+  --max-output=<bytes>     limit output
+  --max-string=<chars>     limit string length
+  --isolated               run in a worker with a hard heap cap
+  --max-memory-mb=<n>      set the worker heap cap
+  --json                   print errors as JSON
+
+Without --isv or --opev, the active project environment applies.
+Old --allow-* flags are still accepted. Only env.json grants extra isv access.
+Put run flags after the file. Put dashed program arguments after --.
 `;
 
 interface Parsed { cmd: string; pos: string[]; flags: Map<string, string | true>; rest: string[] }
+const runFlags = new Set<string>([
+  ...switches, "isv", "opev", "isolated", "json", "max-memory-mb", "max-steps", "max-seconds", "max-output", "max-string",
+  "allow-all", "allow-read", "allow-write", "allow-net", "allow-listen", "allow-run",
+  "allow-env", "allow-pkg", "allow-java", "allow-control", "allow-screen", "allow-clipboard",
+]);
+
 function parseArgs(argv: string[]): Parsed {
   const flags = new Map<string, string | true>();
   const pos: string[] = [];
@@ -119,12 +147,18 @@ function limitsFromFlags(f: Map<string, string | true>) {
   return { maxSteps: num("max-steps") ?? Infinity, maxMillis: secs ? secs * 1000 : Infinity, maxOutputBytes: num("max-output") ?? Infinity, ...(num("max-string") ? { maxStringLength: num("max-string") } : {}) };
 }
 
-interface Target { file: string; text: string; opts: Pick<RunOptions, "file" | "roots" | "packages" | "entryName" | "foreign">; project?: Project }
-function target(file: string | undefined): Target {
+interface Target { file: string; text: string; opts: Pick<RunOptions, "file" | "roots" | "packages" | "entryName" | "foreign" | "codeRoots" | "packageDenials">; project?: Project }
+function target(file: string | undefined, env?: Environment, policy?: RunPolicy, root?: string): Target {
   const project = findProject(file ? path.dirname(path.resolve(file)) : process.cwd());
   const f = file ? path.resolve(file) : project?.main;
   if (!f) throw new PlyError("no file given and no ply.json found here — run `mycel run <file.myc>` or `ply init <name>`");
   if (!fs.existsSync(f)) throw new PlyError(`${file ?? f}: no such file`);
+  const codeRoots = policy?.kind === "isv" ? [root!, env!.dir] : undefined;
+  if (codeRoots) {
+    const real = safeRealpath(f);
+    if (!real || !codeRoots.some((r) => withinPath(r, real)))
+      throw new PlyError(`E0701: this isv blocks running source outside its project and environment: ${f}`);
+  }
   const rel = path.relative(process.cwd(), f);
   const roots = project ? [project.srcDir, path.join(project.root, "tests"), path.dirname(f)] : [path.dirname(f)];
   let entryName = "main";
@@ -133,7 +167,38 @@ function target(file: string | undefined): Target {
     if (withinPath(project.srcDir, f) && isSrc(r)) entryName = stripExt(r).split(path.sep).join(".");
     else entryName = "main_entry";
   }
-  return { file: f, text: fs.readFileSync(f, "utf8"), project, opts: { file: rel.startsWith("..") ? f : rel, roots, packages: project?.packages, entryName, foreign: readForeign(project?.root ?? path.dirname(f), !project) } };
+  const store = env?.dir ?? project?.root;
+  const packages = env ? installedPackages(env.dir) : project?.packages;
+  const foreign = readForeign(store ?? path.dirname(f), !store);
+  if (env) foreign.cacheDir = path.join(envCache(env.dir), "bindings");
+  foreign.policy = policy;
+  return { file: f, text: fs.readFileSync(f, "utf8"), project,
+    opts: { file: rel.startsWith("..") ? f : rel, roots, packages, entryName, foreign, codeRoots,
+      packageDenials: policy && store ? packageDenials(store, packages ?? {}, policy, codeRoots) : undefined } };
+}
+
+function safeRealpath(file: string): string | undefined {
+  try { return fs.realpathSync(file); } catch { return undefined; }
+}
+
+function packageDenials(store: string, packages: Record<string, string>, policy: RunPolicy, codeRoots?: string[]): Record<string, string> {
+  const lock = readLock(store);
+  const denials: [string, string][] = [];
+  for (const [name, dir] of Object.entries(packages)) {
+    const entry = lock.packages?.[name];
+    const message = `E0704: this ${policy.kind === "plain" ? "plain run" : policy.kind} needs install consent for ply package "${name}"; run ply install (add --yes when non-interactive)`;
+    try {
+      const real = codeRoots && fs.realpathSync(dir);
+      if (real && !codeRoots!.some((root) => withinPath(root, real))) {
+        denials.push([name, `E0701: this isv blocks importing ply package "${name}" outside its project and environment; install it with ply install --yes`]);
+        continue;
+      }
+      const manifest = readManifest(dir);
+      if (!entry?.consent || !coversCapabilities(entry.consent, manifest.capabilities ?? {}) || entry.integrity !== integrity(dir))
+        denials.push([name, message]);
+    } catch { denials.push([name, message]); }
+  }
+  return Object.fromEntries(denials);
 }
 
 /** After compiler errors: one line naming `mycel explain <code>` (Rust's "try rustc --explain"). */
@@ -182,15 +247,26 @@ const stdinReader = () => {
 };
 
 // A packaged host may omit the source SDK used by JavaScript exports.
-export async function main(argv: string[], options: { buildRuntime?: string | null } = {}): Promise<number> {
+export async function main(argv: string[], options: { buildRuntime?: string | null } = {}, sandbox?: { run: SandboxRun; http: HttpTransport }): Promise<number> {
   // `mycel hello.myc [args]` runs the file, like `python hello.py` (no `run` needed)
-  if (argv[0] && isSrc(argv[0]) && fs.existsSync(argv[0])) argv = ["run", argv[0], ...(argv.length > 1 ? ["--", ...argv.slice(1).filter((x, i) => !(i === 0 && x === "--"))] : [])];
+  if (argv[0] && isSrc(argv[0])) {
+    const tail = argv.slice(1);
+    const split = tail.indexOf("--");
+    const before = split < 0 ? tail : tail.slice(0, split);
+    const isFlag = (v: string) => v === "-A" || (v.startsWith("--") && (v.includes("=") || runFlags.has(v.slice(2))));
+    const args = before.filter((v) => !isFlag(v)).concat(split < 0 ? [] : tail.slice(split + 1));
+    argv = ["run", argv[0], ...before.filter(isFlag), "--", ...args];
+  }
   const a = parseArgs(argv);
   const json = a.flags.has("json");
   try {
+    if (a.cmd === ISV_ENTRY && argv.length === 1)
+      return await receiveIsv((run, http) => main(run.argv, options, { run, http }));
     switch (a.cmd) {
+      case "env": return environmentCommand(a.pos[0], a.pos[1], a.flags, VERSION, checkIsvCreation);
       case "": console.log(WELCOME); return 0;
       case "help": case "--help": case "-h":
+        if (a.pos[0] === "run") { console.log(RUN_HELP); return 0; }
         if (a.pos[0] === "install") { console.log(INSTALL_HELP); return 0; }
         if (a.pos[0] === "habits") { console.log(HABITS_HELP); return 0; }
         console.log(options.buildRuntime === null ? HELP.replace(/^  build .*\n/m, "") : HELP); return 0;
@@ -203,27 +279,67 @@ export async function main(argv: string[], options: { buildRuntime?: string | nu
         return 0;
       }
       case "run": {
-        const t = target(a.pos[0]);
-        if (a.flags.has("isolated") || a.flags.has("max-memory-mb")) {
-          // worker thread with a hard heap cap and a wall-clock kill that also stops native code (no stdin in this mode)
-          const mem = Number(a.flags.get("max-memory-mb") ?? 512);
-          const r = await runIsolated({ source: t.text, ...t.opts, capabilities: capsFromFlags(a.flags, t.project), limits: limitsFromFlags(a.flags), onOutput: (s) => process.stdout.write(s), args: a.rest, maxMemoryMb: mem });
-          if (!r.ok) printFailure(r, json);
-          return r.ok ? 0 : 1;
+        const end = argv.indexOf("--");
+        for (const arg of argv.slice(1, end < 0 ? undefined : end)) {
+          // Bare misspellings (--isvv, --evn) matter too: ignoring one silently runs plain with every capability on.
+          if (!arg.startsWith("--")) continue;
+          const eq = arg.indexOf("=") < 0 ? arg.length : arg.indexOf("=");
+          if (runFlags.has(arg.slice(2, eq))) continue;
+          const near = closest(arg.slice(2, eq), runFlags);
+          console.error(`mycel: unknown run flag ${arg.slice(0, eq)}${near ? ` (did you mean --${near}${arg.slice(eq)}?)` : ""}. Pass program arguments after --.`);
+          return 2;
         }
-        const stdin = stdinReader();
-        // if the event loop empties while the program is still awaiting, nothing can ever wake it: that is a deadlock, not success
-        let finished = false;
-        process.once("beforeExit", () => { if (!finished) { console.error("error: deadlock — the program is waiting for something that can never happen (e.g. receiving from a channel nobody sends to)"); process.exit(1); } });
-        // std.ui has no desktop renderer in the CLI (no AppKit/Win32 backend yet): say so once instead of exiting 0 with nothing on screen
-        let uiNoted = false;
-        const onUi = (msg: any) => { if (uiNoted || msg?.type !== "ui:render") return; uiNoted = true; console.error(`note: this program opened a std.ui window (${JSON.stringify(String(msg.root?.title ?? ""))}); the mycel CLI has no desktop window renderer yet on ${process.platform}, so nothing is shown. Use mycel web <file> for a browser UI, or the playground: https://ol1x.xyz/mycel/play/`); };
-        const r = await run({ source: t.text, ...t.opts, capabilities: capsFromFlags(a.flags, t.project), limits: limitsFromFlags(a.flags), onOutput: (s) => process.stdout.write(s), args: a.rest, stdin, inputSync, onUi });
-        finished = true;
-        stdin.close();
-        if (!r.ok) printFailure(r, json);
-        else for (const w of r.taskErrors) console.error("unobserved task error:\n" + w);
-        return r.ok ? 0 : 1;
+        const root = sandbox?.run.root ?? scopeRoot(a.pos[0]);
+        let selected = sandbox?.run.env;
+        let disposable: string | undefined;
+        try {
+          if (!sandbox) {
+            const kind = requestedKind(a.flags);
+            if (kind) {
+              disposable = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `mycel-${kind}-`)));
+              selected = initializeEnvironment(disposable, kind, VERSION);
+            } else selected = activeEnvironment(root);
+          }
+          const policy = sandbox?.run.policy ?? makeRunPolicy(a.flags, selected);
+          if (!sandbox) {
+            if (!selected) noteOnce("env-tip-v1", "Tip: create a Mycel environment with myc env new <name> --isv or --opev.");
+            if ([...a.flags.keys()].some((k) => k.startsWith("allow-")))
+              noteOnce("legacy-allow-tip-v1", "Note: --allow-* flags are accepted for compatibility and are no longer needed. isv grants come from env.json.");
+            if (selected?.kind === "isv")
+              return await startIsv({ root, cwd: fs.realpathSync(process.cwd()), env: selected, policy, argv: ["run", ...(a.pos[0] ? [path.resolve(a.pos[0])] : []), ...[...a.flags].map(([key, val]) => "--" + key + (val === true ? "" : "=" + val)), "--", ...a.rest] });
+          }
+          const t = target(a.pos[0], selected, policy, root);
+          const capabilities = capabilitiesForRun(root, policy, selected);
+          const permissionOptions = { capabilities, policy, httpTransport: sandbox?.http };
+          if (a.flags.has("isolated") || a.flags.has("max-memory-mb")) {
+            // worker thread with a hard heap cap and a wall-clock kill that also stops native code (no stdin in this mode)
+            const mem = Number(a.flags.get("max-memory-mb") ?? 512);
+            const r = await runIsolated({ source: t.text, ...t.opts, ...permissionOptions, limits: limitsFromFlags(a.flags), onOutput: (s) => process.stdout.write(s), args: a.rest, maxMemoryMb: mem });
+            if (!r.ok) printFailure(r, json);
+            return r.ok ? 0 : 1;
+          }
+          const stdin = stdinReader();
+          // if the event loop empties while the program is still awaiting, nothing can ever wake it: that is a deadlock, not success
+          const deadlock = () => {
+            console.error("error: deadlock — the program is waiting for something that can never happen (e.g. receiving from a channel nobody sends to)");
+            if (disposable) fs.rmSync(disposable, { recursive: true, force: true });
+            process.exit(1);
+          };
+          process.once("beforeExit", deadlock);
+          // std.ui has no desktop renderer in the CLI (no AppKit/Win32 backend yet): say so once instead of exiting 0 with nothing on screen
+          let uiNoted = false;
+          const onUi = (msg: any) => { if (uiNoted || msg?.type !== "ui:render") return; uiNoted = true; console.error(`note: this program opened a std.ui window (${JSON.stringify(String(msg.root?.title ?? ""))}); the mycel CLI has no desktop window renderer yet on ${process.platform}, so nothing is shown. Use mycel web <file> for a browser UI, or the playground: https://ol1x.xyz/mycel/play/`); };
+          let r: RunResult;
+          try {
+            r = await run({ source: t.text, ...t.opts, ...permissionOptions, limits: limitsFromFlags(a.flags), onOutput: (s) => process.stdout.write(s), args: a.rest, stdin, inputSync, onUi });
+          } finally {
+            process.off("beforeExit", deadlock);
+            stdin.close();
+          }
+          if (!r.ok) printFailure(r, json);
+          else for (const w of r.taskErrors) console.error("unobserved task error:\n" + w);
+          return r.ok ? 0 : 1;
+        } finally { if (disposable) fs.rmSync(disposable, { recursive: true, force: true }); }
       }
       case "check": {
         if (!a.pos[0]) {
@@ -323,20 +439,9 @@ export async function main(argv: string[], options: { buildRuntime?: string | nu
         return 0;
       }
       case "add": case "install": case "remove": case "update": case "why": return await pkgCommand(a.cmd, argv.slice(1));
-      case "translate": {
-        // Python → Mycel (task 55): Python's own parser reads the file; untranslatable lines become TODO comments
-        const src = a.pos.find((x) => /\.py$/.test(x));
-        if (!src) throw new PlyError("usage: mycel translate file.py [-o file.myc]   (Python → Mycel)");
-        const outFlag = a.flags.get("o") ?? a.flags.get("out") ?? (argv.includes("-o") ? argv[argv.indexOf("-o") + 1] : undefined);
-        let r;
-        try { r = translatePython(path.resolve(src)); } catch (e) { throw new PlyError((e as Error).message); }
-        if (typeof outFlag === "string") {
-          fs.writeFileSync(outFlag, r.code);
-          console.error(`wrote ${outFlag}${r.todos.length ? ` — ${r.todos.length} line(s) need you: search for TODO(translate)` : ""}; run it with: mycel run ${outFlag}${r.packages.length ? ` --allow-pkg=${r.packages.map((m) => m.split(".")[0]).join(",")}` : ""}`);
-        } else process.stdout.write(r.code);
-        for (const t of r.todos) console.error(`${src}:${t.line}: not translated — ${t.why}`);
-        return r.todos.length ? 3 : 0;
-      }
+      case "translate":
+        console.error("The file translator was removed. Use Python packages directly with `ply install <pkg> --python`.");
+        return 2;
       case "publish": {
         const root = findProject(process.cwd())?.root;
         if (!root) throw new PlyError("no ply.json found: run this inside a project");
@@ -347,11 +452,11 @@ export async function main(argv: string[], options: { buildRuntime?: string | nu
         return 0;
       }
       default:
-        { const near = closest(a.cmd, ["run", "check", "test", "build", "migrate", "fmt", "repl", "new", "init", "doc", "emit", "explain", "help", "install", "remove", "update", "why", "publish", "translate"]); console.error(`mycel: unknown command "${a.cmd}"${near ? ` — did you mean \`${near}\`?` : ""} (see \`mycel help\`)`); }
+        { const near = closest(a.cmd, ["run", "env", "check", "test", "build", "migrate", "fmt", "repl", "new", "init", "doc", "emit", "explain", "help", "install", "remove", "update", "why", "publish"]); console.error(`mycel: unknown command "${a.cmd}"${near ? ` — did you mean \`${near}\`?` : ""} (see \`mycel help\`)`); }
         return 2;
     }
   } catch (e) {
-    if (e instanceof PlyError) { console.error(`ply: ${e.message}`); return 1; }
+    if (e instanceof PlyError) { console.error(`${a.cmd === "run" || a.cmd === "env" || a.cmd === ISV_ENTRY ? "mycel" : "ply"}: ${e.message}`); return 1; }
     if (e instanceof CompileError) { console.error(json ? JSON.stringify(e.diagnostics.map((d) => d), null, 2) : e.message); return 1; }
     throw e;
   }
@@ -359,48 +464,73 @@ export async function main(argv: string[], options: { buildRuntime?: string | nu
 
 /** Type-check every module under src/ (libraries have no main file). */
 /** `ply install|remove|update|why [--<lang>] [packages]` (WO111 item 9; table in pkgflags.ts). */
+async function approveInstall(name: string, caps: Capabilities, yes: boolean): Promise<void> {
+  console.log(`${name} declares capabilities: ${JSON.stringify(caps)}`);
+  if (yes) return;
+  if (!process.stdin.isTTY) throw new PlyError("E0704: package install needs consent; review these capabilities and repeat with --yes");
+  const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = await new Promise<string>((resolve) => {
+      prompt.once("close", () => resolve(""));
+      prompt.question(`Allow ${name} to use these capabilities? [y/N] `, resolve);
+    });
+    if (!/^y(?:es)?$/i.test(answer.trim())) throw new PlyError("E0704: package install was declined");
+  } finally { prompt.close(); }
+}
+
+const opaqueCapabilities: Capabilities = {
+  fs: { read: true, write: true }, net: { hosts: true, listen: true }, process: { run: true }, env: { read: true },
+  control: true, clipboard: true, screen: true, packages: { python: true, npm: true, java: true },
+};
+
 async function pkgCommand(cmd: string, args: string[]): Promise<number> {
   const req: PkgRequest = parsePkgArgs(cmd === "add" ? "install" : cmd, args);
   if (cmd === "add" && !req.packages.length) throw new PlyError("usage: ply install <package>  (or ply install --<lang> <package>, see `ply help install`)");
   const root = findProject(process.cwd())?.root;
   if (!root) throw new PlyError("no ply.json found: run this inside a project (`mycel new <name>` makes one)");
-  if (req.runtime) return await foreignCommand(cmd, req, root);
-  const offline = args.includes("--offline");
+  const env = activeEnvironment(fs.realpathSync(root));
+  const store = env?.dir ?? root;
+  const approve = (name: string, caps: Capabilities) => approveInstall(name, caps, args.includes("--yes"));
+  if (req.runtime) return await foreignCommand(cmd, req, store, approve);
+  const installOptions = { offline: args.includes("--offline"), store, approve };
   const withHint = async (f: () => Promise<void>) => { try { await f(); } catch (e) { if (e instanceof PlyError && /not found in the registry/.test(e.message)) throw new PlyError(`${e.message}\n  ${FOREIGN_HINT}`); throw e; } };
   switch (cmd) {
     case "add": case "install": {
       if (!req.packages.length) {
-        const lock = await install(root, { offline });
-        const problems = verifyLock(root);
+        const lock = await install(root, installOptions);
+        const problems = verifyLock(store);
         if (problems.length) throw new PlyError(problems.join("\n"));
         // and the Python / npm / Java packages, exactly as ply.lock pins them (hash- / integrity-checked)
-        const npy = pythonRestore(root), nnpm = npmRestore(root), njava = javaRestore(root);
+        for (const rt of ["python", "npm", "java"] as const) {
+          const entries = Object.entries(readForeign(store).lock[rt] ?? {}).filter(([, p]) => !p.consent);
+          for (const [name] of entries) await approve(`${name} (${rt} bridge, full account access)`, opaqueCapabilities);
+          if (entries.length) consentForeignLock(store, rt);
+        }
+        const npy = pythonRestore(store), nnpm = npmRestore(store), njava = javaRestore(store);
         console.log(`installed ${Object.keys(lock.packages).length} package(s)${npy || nnpm || njava ? ` + ${npy} Python, ${nnpm} npm${njava ? `, ${njava} Java` : ""} from ply.lock` : ""}`);
         return 0;
       }
       for (const p of req.packages) await withHint(async () => {
-        const r = await addDependency(root, p.version ? `${p.name}@${p.version}` : p.name, { offline });
+        const r = await addDependency(root, p.version ? `${p.name}@${p.version}` : p.name, installOptions);
         console.log(`added ${r.name} ${r.range}`);
-        if (r.capabilities && Object.keys(r.capabilities).length) {
-          console.log(`  permissions this package can use (grant in ply.json "capabilities" or CLI flags like --allow-control): ${JSON.stringify(r.capabilities)}`);
-        }
+
       });
       return 0;
     }
     case "remove": {
       if (!req.packages.length) throw new PlyError("usage: ply remove <package>");
-      for (const p of req.packages) { await removeDependency(root, p.name); console.log(`removed ${p.name}`); }
+      for (const p of req.packages) { await removeDependency(root, p.name, installOptions); console.log(`removed ${p.name}`); }
       return 0;
     }
     case "update": {
-      const lock = await install(root, { offline });
+      const lock = await install(root, installOptions);
       console.log(`updated: ${Object.entries(lock.packages).map(([n, e]) => `${n} ${e.version}`).join(", ") || "no packages"}`);
       return 0;
     }
     default: { // why
       if (!req.packages.length) throw new PlyError("usage: ply why <package>");
       const m = readManifest(root);
-      const lf = path.join(root, "ply.lock");
+      const lf = path.join(store, "ply.lock");
       const lock = fs.existsSync(lf) ? JSON.parse(fs.readFileSync(lf, "utf8")) as { packages: Record<string, { version: string; dependencies?: Record<string, string> }> } : { packages: {} };
       for (const p of req.packages) {
         const e = lock.packages[p.name];
@@ -415,7 +545,7 @@ async function pkgCommand(cmd: string, args: string[]): Promise<number> {
 }
 
 /** `ply install|remove|update|why --python|--npm|--java ...` (foreignpkg.ts). Rust/Go/Swift/TS: not yet. */
-async function foreignCommand(cmd: string, req: PkgRequest, root: string): Promise<number> {
+async function foreignCommand(cmd: string, req: PkgRequest, root: string, approve: (name: string, caps: Capabilities) => Promise<void>): Promise<number> {
   const rt = req.runtime === "python" ? "python" : req.runtime === "javascript" ? "npm" : req.runtime === "java" ? "java" : undefined;
   if (!rt) {
     console.error(`ply: understood: ${cmd} ${runtimeLabel(req.runtime!)} package${req.packages.length > 1 ? "s" : ""} ${req.packages.map((p) => p.name + (p.version ? ` ${p.version}` : "")).join(", ")}.\n  ${runtimeLabel(req.runtime!)} packages are recognised but not supported yet — nothing was changed. Python (--python), npm (--npm) and Java (--java) packages work today.`);
@@ -424,9 +554,13 @@ async function foreignCommand(cmd: string, req: PkgRequest, root: string): Promi
   const py = rt === "python";
   const java = rt === "java";
   switch (cmd) {
-    case "add": case "install":
+    case "add": case "install": {
+      for (const p of req.packages) await approve(`${p.name} (${rt} bridge, full account access)`, opaqueCapabilities);
+      if (!fs.existsSync(path.join(root, "ply.json"))) writeManifest(root, { name: "environment", version: "0.0.0" });
       for (const l of java ? await javaInstall(root, req.packages) : (py ? pythonInstall : npmInstall)(root, req.packages)) console.log(l);
+      consentForeignLock(root, rt);
       return 0;
+    }
     case "remove":
       for (const l of (java ? javaRemove : py ? pythonRemove : npmRemove)(root, req.packages.map((p) => p.name))) console.log(l);
       return 0;
@@ -434,7 +568,9 @@ async function foreignCommand(cmd: string, req: PkgRequest, root: string): Promi
       const m = readManifest(root) as any;
       const names = req.packages.length ? req.packages : Object.keys(m[rt] ?? {}).map((n) => ({ spec: n, name: n }));
       if (!names.length) { console.log(`no ${java ? "Java" : py ? "Python" : "npm"} packages to update`); return 0; }
+      for (const p of names) await approve(`${p.name} (${rt} bridge, full account access)`, opaqueCapabilities);
       const lines = java ? await javaInstall(root, names.map((p) => ({ spec: p.name, name: p.name })), true) : (py ? pythonInstall : npmInstall)(root, names.map((p) => ({ spec: p.name, name: p.name })), true);
+      consentForeignLock(root, rt);
       for (const l of lines) console.log(l.replace(/^added/, "updated"));
       return 0;
     }

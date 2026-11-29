@@ -34,7 +34,7 @@ function run(label, args, { status = 0, output, error, input = '', alias = false
   return r;
 }
 try {
-  run('version', ['--version'], { output: 'mycel 0.2.1\n' });
+  run('version', ['--version'], { output: 'mycel 0.2.2-alpha\n' });
   run('welcome', [], { output: /Welcome to Mycel/ });
   fs.mkdirSync(path.join(work, 'nested'));
   fs.writeFileSync(path.join(work, 'nested/greet.olx'), 'pub fn message() -> String => "hello Ω"\r\n');
@@ -45,15 +45,17 @@ try {
   run('worker timeout', ['run', 'loop.myc', '--isolated', '--max-seconds=0.1'], { status: 1, error: /time limit/ });
   fs.writeFileSync(path.join(work, 'data.txt'), 'owner-free synthetic data');
   fs.writeFileSync(path.join(work, 'read.myc'), 'import fs\r\nprint(fs.readText("data.txt").isOk)\r\n');
-  run('read denied', ['run', 'read.myc'], { output: 'false\n' });
+  run('read denied', ['run', 'read.myc', '--files=false'], { output: 'false\n' });
+  run('read enabled by default', ['run', 'read.myc'], { output: 'true\n' });
   run('read grant', ['run', 'read.myc', '--allow-read=.'], { output: 'true\n' });
   run('all paths grant', ['run', 'read.myc', '-A'], { output: 'true\n' });
   const outside = path.join(home, 'outside'); fs.mkdirSync(outside);
   fs.writeFileSync(path.join(outside, 'secret'), 'synthetic');
   fs.mkdirSync(path.join(work, 'allowed'));
   fs.symlinkSync(outside, path.join(work, 'allowed/link'), process.platform === 'win32' ? 'junction' : 'dir');
-  fs.writeFileSync(path.join(work, 'escape.myc'), 'import fs\nprint(fs.readText("allowed/link/secret").isErr)\n');
-  run('junction escape denied', ['run', 'escape.myc', '--allow-read=allowed'], { output: 'true\n' });
+  fs.writeFileSync(path.join(work, 'link.myc'), 'import fs\nprint(fs.readText("allowed/link/secret").isOk)\n');
+  run('open run reads through junction', ['run', 'link.myc'], { output: 'true\n' });
+  run('disabled files block junction reads', ['run', 'link.myc', '--files=false'], { output: 'false\n' });
   fs.writeFileSync(path.join(work, 'format.myc'), 'let  text="""a\r\nb"""\r\nprint(text)\r\n');
   run('fmt', ['fmt', 'format.myc']);
   run('fmt check', ['fmt', 'format.myc', '--check']);
@@ -72,16 +74,18 @@ try {
   run('project tests', ['test'], { output: /1 passed, 0 failed/ });
   run('package help', ['help', 'install'], { output: /install/ });
   if (!bundled) {
-    run('ply alias version', ['--version'], { alias: 'ply.cmd', output: 'mycel 0.2.1\n' });
+    run('ply alias version', ['--version'], { alias: 'ply.cmd', output: 'mycel 0.2.2-alpha\n' });
     run('ply alias project', ['run'], { alias: 'ply.cmd', output: 'Hello, world!\n' });
-    run('myc alias version', ['--version'], { alias: 'myc.cmd', output: 'mycel 0.2.1\n' });
+    run('myc alias version', ['--version'], { alias: 'myc.cmd', output: 'mycel 0.2.2-alpha\n' });
     run('myc alias project', ['run'], { alias: 'myc.cmd', output: 'Hello, world!\n' });
   }
   const library = path.join(work, 'library'); fs.mkdirSync(path.join(library, 'src'), { recursive: true });
   fs.writeFileSync(path.join(library, 'ply.json'), JSON.stringify({ name: 'supply', version: '1.0.0' }));
   fs.writeFileSync(path.join(library, 'src/lib.myc'), 'pub fn answer() -> Int => 42\n');
   cwd = library; run('publish local package', ['publish']);
-  cwd = path.join(work, 'hello'); run('add package', ['add', 'supply']);
+  cwd = path.join(work, 'hello');
+  run('add package requires consent', ['add', 'supply'], { status: 1, error: /E0704.*repeat with --yes/ });
+  run('add reviewed package', ['add', 'supply', '--yes']);
   fs.writeFileSync(path.join(cwd, 'src/main.myc'), 'import supply\nprint(supply.answer())\n');
   run('run installed package', ['run'], { output: '42\n' });
   run('install locked package', ['install']); run('remove package', ['remove', 'supply']);

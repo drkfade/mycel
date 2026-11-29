@@ -6,7 +6,7 @@
 pub extern class Value: Printable
 ```
 
-A value that came from a Python or npm package.
+A value from a Python, npm or Java package.
 
 #### get runtime
 

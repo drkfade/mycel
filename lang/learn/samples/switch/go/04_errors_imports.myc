@@ -1,7 +1,6 @@
-# Optionals, Result/?, plain imports, and tensor via ply
+# Optionals, Result/? and built-in imports
 import http
 import json
-import tensor
 
 fn parseTimeout(raw: String) -> Result<Int, String> {
   if let ms = raw.toInt() {
@@ -21,5 +20,5 @@ print(opt ?? 500)
 print(doubleTimeout("250"), doubleTimeout("abc"))
 
 let reply = http.text("healthy", status: 200)
-let t = tensor.array([1.0, 2.0, 3.0])
-print(reply.status, json.encode({"sum": t.sum().item()}))
+let t = [1.0, 2.0, 3.0]
+print(reply.status, json.encode({"sum": sum(t)}))

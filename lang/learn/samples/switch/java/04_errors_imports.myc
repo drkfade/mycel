@@ -1,7 +1,6 @@
-# Optionals, Result/?, plain imports, and tensor via ply
+# Optionals, Result/? and built-in imports
 import http
 import json
-import tensor
 
 fn findUser(users: {String: String}, id: String) -> String? {
   return users.get(id)
@@ -21,5 +20,5 @@ print(findUser(users, "u9") ?? "guest")
 print(parseAge("28"), parseAge("x"))
 
 let res = http.text("ok", status: 200)
-let t = tensor.array([10.0, 20.0])
-print(res.status, json.encode({"mean": t.mean().item()}))
+let t = [10.0, 20.0]
+print(res.status, json.encode({"mean": sum(t) / len(t)}))

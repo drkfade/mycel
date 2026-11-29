@@ -15,21 +15,26 @@ That is a whole program.
 
 ## Install
 
-macOS (Apple silicon), no sudo, installs into `~/.mycel/bin`:
+Mycel 0.2.2 alpha for macOS (Apple Silicon) and Linux (x64 and arm64) installs into `~/.mycel/bin` without sudo:
 
 ```sh
 curl -fsSL https://ol1x.xyz/mycel/install.sh | sh
 ```
 
-Windows x64 (PowerShell; the Windows alpha goes live when its ZIP is on the
-download page), installs per user into `%LOCALAPPDATA%\Mycel\bin`:
+Windows x64 installs per user into `%LOCALAPPDATA%\Mycel\bin`. Use PowerShell:
 
 ```powershell
 irm https://ol1x.xyz/mycel/install.ps1 | iex
 ```
 
-Both installers check the download's SHA-256 before installing. The macOS `.pkg`
-and the Windows ZIP are on https://ol1x.xyz/mycel/download/.
+Both installers check the download's SHA-256 before installing. The macOS `.pkg`,
+Windows ZIP and Linux tarballs are on https://ol1x.xyz/mycel/download/.
+Main changes are in the [changelog](lang/CHANGELOG.md).
+Linux builds require kernel 4.18 or later and glibc 2.28 or later. Alpine and
+other musl distributions are unsupported. An `isv` also requires bubblewrap and
+unprivileged user namespaces. Plain runs and `opev` work without bubblewrap.
+Live desktop controls are available on macOS and Windows. See
+[Linux builds and acceptance](lang/release/LINUX.md).
 
 Editor support: VS Code (`drkyy.mycel` on the Marketplace, source in
 `vscode-mycel/`) and JetBrains IDEs ("Mycel Language", source in `intellij-ply/`).
@@ -47,7 +52,7 @@ bin/mycel new demo && cd demo && ../bin/mycel run
 ```
 
 `lang/README.md` covers the language and the CLI; `lang/docs/SPEC.md` is the
-specification; `lang/release/` builds the standalone macOS and Windows packages.
+specification; `lang/release/` builds the standalone macOS, Windows, and Linux packages.
 
 ## Layout
 

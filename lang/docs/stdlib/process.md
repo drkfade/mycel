@@ -18,7 +18,7 @@ get ok: Bool
 pub extern fn run(command: String, args: [String] = [], input: String = "", timeoutMs: Int = 30000) -> Result<Output, Error>
 ```
 
-Run a program without a shell. Needs `capabilities.process.run` listing the executable (or true).
+Run a program without a shell. An isv requires the executable in `allow.run` in `env.json`.
 
 ## pid
 

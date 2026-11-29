@@ -23,16 +23,21 @@ export function projectFor(file, steps) {
   return edited;
 }
 
+export function installTensorFixture(dir) {
+  const manifest = JSON.parse(fs.readFileSync(path.join(samplesAiDir, "ply.json"), "utf8"));
+  manifest.dependencies.tensor = `path:${path.resolve(samplesAiDir, manifest.dependencies.tensor.slice(5))}`;
+  fs.writeFileSync(path.join(dir, "ply.json"), JSON.stringify(manifest));
+  execFileSync(mycelBin, ["install", "--offline", "--yes"], { cwd: dir, stdio: "pipe" });
+}
+
 export function runDataset(file, steps) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mycel-data-"));
   try {
     fs.writeFileSync(path.join(dir, "main.myc"), projectFor(file, steps));
     fs.copyFileSync(path.join(dataDir, file), path.join(dir, file));
-    fs.copyFileSync(path.join(samplesAiDir, "ply.json"), path.join(dir, "ply.json"));
-    fs.mkdirSync(path.join(dir, "ply_modules"));
-    fs.symlinkSync(fs.realpathSync(path.join(samplesAiDir, "ply_modules", "tensor")), path.join(dir, "ply_modules", "tensor"));
+    installTensorFixture(dir);
     const started = Date.now();
-    const out = execFileSync(mycelBin, ["run", "--allow-read=.", "main.myc"], { cwd: dir, encoding: "utf8", timeout: 600000 }).trim();
+    const out = execFileSync(mycelBin, ["main.myc"], { cwd: dir, encoding: "utf8", timeout: 600000 }).trim();
     return { out, seconds: (Date.now() - started) / 1000 };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

@@ -30,19 +30,19 @@ for s in [Shape.Circle(r: 1.0), Shape.Rect(w: 2.0, h: 3.0)] { print(f"{area(s):.
   payloads and exhaustive `match`, generics, classes/structs/interfaces, extensions, generators, `async`/`await`.
 * **Errors that say what to type.** Every error says what, where, why and how to fix it, in text and as JSON
   (`mycel check --json`: `code`, `line`, `col`, `message`, `why`, `suggestion`).
-* **Safe to run untrusted code.** A program with no grants is pure. File system, network, processes and environment
-  variables are *capabilities* the host grants per run (path allow-lists, host allow-lists). Hard limits: steps, wall
-  time, output size, collection/string size, abort signal; `runIsolated` adds a real heap cap and a kill switch.
+* **Choose how a script runs.** A plain CLI run or opev enables files, network, subprocesses, environment-variable
+  reads, package bridges and desktop control. Use an isv on macOS or Linux to sandbox unfamiliar code. The
+  browser playground blocks access to your files, network, processes and environment variables.
 
 ## Install and use
 
-Requires Node 24+. There is no global install; run from the repository:
+Standalone builds bundle Node. To build and run from a source checkout, use Node 24+:
 
 ```sh
 cd lang
 npm install             # TypeScript and Node types are development dependencies only
 npm run build            # tsc → dist/ (bin/mycel builds on first use too)
-bin/mycel --version      # mycel 0.2.1
+bin/mycel --version      # mycel 0.2.2-alpha
 bin/myc hello.myc        # short alias of mycel (runs a file directly)
 ```
 
@@ -58,17 +58,18 @@ bin/mycel new shop && cd shop      # project: ply.json, src/main.myc, tests/
 ../bin/ply add mathx               # packages: add / remove / install / publish (local registry, ply.lock with sha256)
 ```
 
-Permissions are explicit: `mycel run app.myc --allow-read=data --allow-write=data --allow-net=api.example.com
---allow-listen --allow-run=git --allow-env=HOME` (`-A` grants everything). A project's `ply.json` can list
-`"capabilities"` for `mycel run`/`mycel test`. Limits: `--max-steps= --max-seconds= --max-output= --isolated --max-memory-mb=`.
+Plain runs and opev enable account access for trusted scripts. Run unfamiliar files with `myc file.myc --isv`.
+Narrow a run with trailing switches such as `--network=false` or `--files=read`. Put dashed program
+arguments after `--`, as in `myc file.myc --network=false -- --format=json`. Misspelled run flag assignments exit 2.
+See [environments and run flags](docs/ENVIRONMENTS.md).
 
-## Windows alpha
+## Standalone builds
 
-A private Windows x64 standalone build is staged by `release/build-windows.mjs`
-and `release/package-windows.mjs`; it needs no separate Node installation.
-It is **untested on real Windows until private CI runs**. See
-`release/WINDOWS.md` for build, verification and publication requirements.
-Once published, the PowerShell install command is:
+The [0.2.2 alpha downloads](https://ol1x.xyz/mycel/download/) cover macOS 13.5+
+on Apple Silicon, Windows 10/11 x64, and Linux x64 and arm64.
+See [Linux builds](release/LINUX.md) and [Windows builds](release/WINDOWS.md).
+
+Windows PowerShell install:
 
 ```powershell
 irm https://ol1x.xyz/mycel/install.ps1 | iex
@@ -79,6 +80,22 @@ SHA-256 and adds that directory to the user PATH. For a source checkout on
 Windows with Node 24 installed, use `bin\mycel.cmd`, `bin\myc.cmd` and `bin\ply.cmd`
 (or `node bin/mycel`, `node bin/myc` and `node bin/ply`).
 
+## Packages
+
+Install and import Python and npm packages by their module names. Java classes
+use a JDK, and Maven packages install with `ply install group:artifact --java`.
+
+```sh
+ply install requests --python
+ply install lodash --npm
+```
+
+```mycel
+import requests --python
+import lodash --npm
+from java.util import ArrayList --java
+```
+
 ## Documents
 
 * `docs/SPEC.md` — the language specification (syntax, types, semantics, errors, modules).
@@ -86,14 +103,14 @@ Windows with Node 24 installed, use `bin\mycel.cmd`, `bin\myc.cmd` and `bin\ply.
 * `docs/EMBEDDING.md` — the host API (`run`, capabilities, limits, native modules) and a host-app integration pattern.
 * `STATUS.md` — implemented / tested / partial / planned, and the next step.
 * `examples/` — `tour/` (one file per topic), and applications: `calc/` (lexer + parser + evaluator),
-  `todo/` (JSON on disk, args), `api/` (REST server and client), `guestbook/` (web app with `std.web`),
-  `notes/` (database + file export/import with `std.db` and `std.files`).
+  `todo/` (JSON on disk, args), `api/` (REST server and client), `guestbook/` (web app with `web`),
+  `notes/` (database + file export/import with `db` and `files`).
 
 ## Layout
 
 `src/` lexer → parser → checker (types, patterns, exhaustiveness) → codegen → runtime/natives/stdlib → host (`run`,
 `runIsolated`) → cli; `std/` the prelude and standard modules *written in Mycel* with `extern` declarations bound to
-natives; `tests/` (`npm test`, 90+ tests incl. hostile, fuzz and sabotage-checked cases).
+natives; `tests/` (`npm test`, compiler, runtime, integration and sabotage-checked cases).
 
 `ply run`, `ply check` and `ply test` stay as aliases of the `mycel` commands (old scripts and IDE run configs keep
 working); `ply.json` / `ply.lock` / `ply_modules/` keep their names because they belong to the package manager.

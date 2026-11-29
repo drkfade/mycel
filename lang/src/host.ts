@@ -8,10 +8,12 @@ import { createRuntime, newCtx, Panic, RunLimits, Runtime, LiveValue, liveValues
 import { preludeNatives } from "./natives";
 import { stdNatives, Capabilities, StdinReader, checkFsAccess } from "./stdlib";
 import { withinPath } from "./paths";
-import { readManifest } from "./project";
+import { coversCapabilities, readManifest } from "./project";
+import { narrowingFlags, permissionHint } from "./permissions";
+import type { RunPolicy } from "./environments";
+import type { HttpTransport } from "./isv-http";
 import { ModuleInfo } from "./types";
 import { ForeignInfo, foreignNatives } from "./foreign";
-import { pycompatNatives } from "./pycompat";
 
 export { Capabilities } from "./stdlib";
 export interface HostModule { source: string; natives: Record<string, (...a: any[]) => any> }
@@ -23,6 +25,11 @@ export interface RunOptions {
   roots?: string[];
   packages?: Record<string, string>;
   capabilities?: Capabilities;
+  policy?: RunPolicy;
+  browserSandbox?: boolean;
+  httpTransport?: HttpTransport;
+  packageDenials?: Record<string, string>;
+  codeRoots?: string[];
   limits?: RunLimits;
   onOutput?: (text: string) => void;
   /** Visible safety notice callback (e.g. input control panic-key warning); defaults to stderr in CLI runs. */
@@ -103,7 +110,7 @@ export function compile(opts: RunOptions): Compiled {
     virtual[name] = hm.source;
     for (const [k, f] of Object.entries(hm.natives)) hostNative[`${name}.${k}`] = f;
   }
-  const resolve = makeResolver({ roots: opts.roots ?? [], packages: opts.packages, virtual, foreign: opts.foreign });
+  const resolve = makeResolver({ roots: opts.roots ?? [], packages: opts.packages, virtual, foreign: opts.foreign, packageDenials: opts.packageDenials, codeRoots: opts.codeRoots });
   const entry = opts.entryName ?? "main";
   const program = compileProgram({ entry: { name: entry, file, text: opts.source ?? "" }, resolve, foreign: opts.foreign });
   if (!program.ok) return { program, entry, hostNative };
@@ -136,33 +143,13 @@ function collectPackageNatives(modules: ModuleInfo[], packages?: Record<string, 
   return specs;
 }
 
-function hasAnyPackageGrant(declared: Capabilities | undefined, granted: Capabilities | undefined): boolean {
-  // compute alone is pure maths with no outside access; any other declared capability still needs its grant
-  if (declared?.compute && Object.keys(declared).every((k) => k === "compute")) return true;
-  if (!declared || !granted) return false;
-  if (declared.control && granted.control) return true;
-  if (declared.screen && granted.screen) return true;
-  if (declared.clipboard && granted.clipboard) return true;
-  if (declared.fs?.read && granted.fs?.read) return true;
-  if (declared.fs?.write && granted.fs?.write) return true;
-  if (declared.net?.hosts && granted.net?.hosts) return true;
-  if (declared.net?.listen && granted.net?.listen) return true;
-  if (declared.process?.run && granted.process?.run) return true;
-  if (declared.env?.read && granted.env?.read) return true;
-  if (declared.packages && granted.packages) return true;
-  return false;
-}
-
-function denyHintForKey(pkg: string, key: string, declared?: Capabilities): { what: string; why: string } {
-  if (pkg === "computer") {
-    if (key.startsWith("computer.screen.")) return { what: "screen access", why: 'this run was not granted screen access — run with --allow-screen or add "capabilities": { "screen": true } to ply.json' };
-    if (key.startsWith("computer.clipboard.")) return { what: "clipboard access", why: 'this run was not granted clipboard access — run with --allow-clipboard or add "capabilities": { "clipboard": true } to ply.json' };
-    return { what: "computer control", why: 'this run was not granted control access — run with --allow-control or add "capabilities": { "control": true } to ply.json' };
-  }
-  if (!declared || Object.keys(declared).length === 0) {
-    return { what: `native package "${pkg}"`, why: `package "${pkg}" declares a native helper without listing required capabilities in its ply.json` };
-  }
-  return { what: `native package "${pkg}"`, why: `this run was not granted the capabilities declared by "${pkg}" (${JSON.stringify(declared)}) in ply.json` };
+function hasPackageGrant(spec: PackageNativeSpec, granted: Capabilities | undefined): boolean {
+  const caps = spec.pkgCaps;
+  if (!caps || !Object.keys(caps).length) return false;
+  if (spec.pkg === "computer") return !!(granted?.control || granted?.screen || granted?.clipboard);
+  const expected = { ...caps };
+  delete expected.compute;
+  return coversCapabilities(granted, expected);
 }
 
 function packageNativesFor(rt: Runtime, specs: PackageNativeSpec[] | undefined, opts: RunOptions, abortFn: (reason: string) => void): Record<string, (...a: any[]) => any> {
@@ -180,11 +167,42 @@ function packageNativesFor(rt: Runtime, specs: PackageNativeSpec[] | undefined, 
   };
   const out: Record<string, (...a: any[]) => any> = {};
   for (const spec of specs) {
-    if (!hasAnyPackageGrant(spec.pkgCaps, caps)) {
+    const policy = opts.policy;
+    const system = spec.pkg === "computer";
+    const declared = spec.pkgCaps;
+    if (system) {
+      const category = (key: string) => key.startsWith("computer.screen.") ? "screen" : key.startsWith("computer.clipboard.") ? "clipboard" : "control";
       for (const key of spec.keys) {
-        const h = denyHintForKey(spec.pkg, key, spec.pkgCaps);
-        out[key] = () => denied(h.what, h.why);
+        const grant = category(key);
+        if (!caps[grant]) {
+          const why = policy ? permissionHint(policy, "control", grant, true) : `the host must grant capabilities.${grant}`;
+          out[key] = () => denied(grant, why);
+        }
       }
+      if (spec.keys.every((key) => !caps[category(key)])) continue;
+    }
+    if (policy) {
+      const expected = { ...declared };
+      delete expected.compute;
+      const deniedNative = policy.kind === "isv" && !policy.allow.native?.includes(spec.pkg);
+      const restricted = Object.keys(policy.disabled).filter((key) => !(system && key === "control"));
+      const opaqueRestricted = policy.kind !== "isv" && (restricted.length || policy.readOnly);
+      const granted = !opaqueRestricted && (system || (declared && Object.keys(declared).length && coversCapabilities(caps, expected)));
+      if (deniedNative || !granted) {
+        let reason: string;
+        if (deniedNative) reason = `E0701: this isv blocks native package "${spec.pkg}"; add "native": ["${spec.pkg}"] under "allow" in ${policy.config}`;
+        else if (opaqueRestricted) reason = `E0702: this run blocks native package "${spec.pkg}" while permissions are narrowed by ${narrowingFlags(policy).join(", ")}. Use an isv with named grants in env.json.`;
+        else if (policy.kind === "isv") reason = `E0701: native package "${spec.pkg}" needs the capabilities declared in its ply.json. Check "allow" in ${policy.config} and the run flags.`;
+        else reason = `native package "${spec.pkg}" must declare its required capabilities in ply.json`;
+        for (const key of spec.keys) out[key] ??= () => denied(`native package "${spec.pkg}"`, reason);
+        continue;
+      }
+    }
+    if (!policy && !hasPackageGrant(spec, caps)) {
+      const why = declared && Object.keys(declared).length
+        ? `the host must grant the capabilities declared in ply.json (${JSON.stringify(declared)})`
+        : "ply.json must declare the capabilities required by the native helper";
+      for (const key of spec.keys) out[key] ??= () => denied(`native package "${spec.pkg}"`, why);
       continue;
     }
     const realDir = fs.realpathSync(spec.dir);
@@ -207,13 +225,13 @@ function packageNativesFor(rt: Runtime, specs: PackageNativeSpec[] | undefined, 
       onCleanup: (fn: () => void) => cleanups.push(fn),
       abort: abortFn,
       notice,
-      checkFsWrite: (p: string) => checkFsAccess(caps, p, "write"),
-      checkFsRead: (p: string) => checkFsAccess(caps, p, "read"),
+      checkFsWrite: (p: string) => checkFsAccess(caps, p, "write", policy),
+      checkFsRead: (p: string) => checkFsAccess(caps, p, "read", policy),
       signal: ctx.signal,
     };
     const fns = factory(rt, helpers) as Record<string, (...a: any[]) => any>;
     for (const [k, fn] of Object.entries(fns ?? {})) {
-      if (k.startsWith(spec.pkg + ".")) out[k] = fn;
+      if (k.startsWith(spec.pkg + ".")) out[k] ??= fn;
     }
   }
   return out;
@@ -326,7 +344,7 @@ export async function execute(c: Compiled, opts: RunOptions): Promise<RunResult>
   if (opts.liveValues) (ctx as any).live = new Map();
   const triggerAbort = (reason: string) => { abortReason = reason; abortCtrl.abort(reason); };
   const foreignGrant = { ...(opts.capabilities?.packages ?? {}), ...(opts.capabilities?.java ? { java: true as const } : {}) };
-  const rt: Runtime = createRuntime(ctx, (r) => ({ ...preludeNatives(r), ...stdNatives(r, opts.capabilities ?? {}, opts.args ?? [], opts.stdin, opts.inputSync), ...foreignNatives(r, Object.keys(foreignGrant).length ? foreignGrant : undefined, opts.foreign), ...pycompatNatives(r), ...packageNativesFor(r, c.packageNatives, opts, triggerAbort), ...c.hostNative }));
+  const rt: Runtime = createRuntime(ctx, (r) => ({ ...preludeNatives(r), ...stdNatives(r, opts.capabilities ?? {}, opts.args ?? [], opts.stdin, opts.inputSync, opts.policy, opts.httpTransport, opts.browserSandbox), ...foreignNatives(r, Object.keys(foreignGrant).length ? foreignGrant : undefined, opts.foreign), ...packageNativesFor(r, c.packageNatives, opts, triggerAbort), ...c.hostNative }));
   let error: RunError | undefined;
   let value: unknown;
   let tests: TestResult[] | undefined;
@@ -445,18 +463,23 @@ export interface IsolatedOptions extends Omit<RunOptions, "onOutput" | "signal" 
  * Host modules and stdin are not available here (they hold functions, which cannot cross threads).
  */
 export function runIsolated(opts: IsolatedOptions): Promise<RunResult> {
-  const { Worker } = require("worker_threads") as typeof import("worker_threads");
-  const { onOutput, signal, maxMemoryMb, ...data } = opts;
+  const { Worker, MessageChannel } = require("worker_threads") as typeof import("worker_threads");
+  const { onOutput, signal, maxMemoryMb, httpTransport, ...data } = opts;
+  const channel = httpTransport ? new MessageChannel() : undefined;
   const wall = opts.limits?.maxMillis ?? DEFAULT_WALL;
   return new Promise<RunResult>((resolve) => {
     const t0 = Date.now();
     let output = "";
     let settled = false;
     const worker = new Worker(require("path").join(__dirname, "worker.js"), {
-      workerData: data,
+      workerData: { ...data, httpPort: channel?.port2 },
+      transferList: channel ? [channel.port2] : [],
       resourceLimits: { maxOldGenerationSizeMb: maxMemoryMb ?? 512, maxYoungGenerationSizeMb: 32 },
     });
-    const finish = (r: RunResult) => { if (settled) return; settled = true; clearTimeout(timer); signal?.removeEventListener("abort", onAbort); void worker.terminate(); resolve({ ...r, output: r.output || output }); };
+    channel?.port1.on("message", (m) => {
+      void httpTransport!(m.request).then((reply) => channel.port1.postMessage({ id: m.id, reply }));
+    });
+    const finish = (r: RunResult) => { if (settled) return; settled = true; channel?.port1.close(); clearTimeout(timer); signal?.removeEventListener("abort", onAbort); void worker.terminate(); resolve({ ...r, output: r.output || output }); };
     const failed = (kind: RunError["kind"], message: string, limit?: string): RunResult => ({
       ok: false, output, diagnostics: [], warnings: 0, steps: 0, millis: Date.now() - t0, taskErrors: [],
       error: { kind, message, trace: [], human: `${kind}: ${message}`, limit },

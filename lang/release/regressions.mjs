@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const lang = path.dirname(here);
 const compiler = path.join(here, 'work/compiler');
-for (const name of ['tests', 'examples', 'bin', 'web', 'compare', 'translate-corpus', 'packages', 'ai', 'bridges']) {
+for (const name of ['tests', 'examples', 'bin', 'web', 'compare', 'packages', 'ai', 'bridges']) {
   const dest = path.join(compiler, name);
   fs.rmSync(dest, { recursive: true, force: true });
   fs.cpSync(path.join(lang, name), dest, { recursive: true });
@@ -19,9 +19,8 @@ fs.cpSync(path.join(lang, '../site/public/mycel/packages'), path.join(here, 'wor
 fs.rmSync(path.join(here, 'work/lang/bridges'), { recursive: true, force: true });
 fs.cpSync(path.join(lang, 'bridges'), path.join(here, 'work/lang/bridges'), { recursive: true });
 execFileSync('npm', ['run', 'build'], { cwd: compiler, stdio: 'inherit' });
-const tests = fs.readdirSync(path.join(compiler, 'dist/tests')).filter(x => x.endsWith('.test.js')).sort().map(x => path.join(compiler, 'dist/tests', x));
 const home = path.join(here, 'work/regression-home'); fs.mkdirSync(home, { recursive: true });
 // Run every unchanged test, including pre-existing fixture disagreements.
-execFileSync(process.execPath, ['--test', '--test-concurrency=1', ...tests], {
+execFileSync(process.execPath, ['tests/run-built.mjs'], {
   cwd: compiler, env: { ...process.env, HOME: home }, stdio: 'inherit',
 });
