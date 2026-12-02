@@ -11,7 +11,7 @@ fn summarizeSensors(raw: String) -> Result<String, String> {
 
 let args = env.args()
 let raw = if len(args) > 0 { args.join(" ") } else { "s1:4 s2:18 s3:74 s4:29" }
-match summarizeSensors(raw) {
+when summarizeSensors(raw) {
   .Ok(report) => print(report)
   .Err(msg) => print(f"error: {msg}")
 }

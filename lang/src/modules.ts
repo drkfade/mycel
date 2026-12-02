@@ -2,7 +2,7 @@ import { withExt } from "./exts";
 import * as fs from "fs";
 import * as path from "path";
 import * as A from "./ast";
-import { CompileError, Diagnostic, Source, formatDiagnostic } from "./diag";
+import { CompileError, Diagnostic, Source, formatDiagnostic, exactFix, tokenFix } from "./diag";
 import { parse } from "./parser";
 import { Checker } from "./checker";
 import { ModuleInfo } from "./types";
@@ -18,6 +18,8 @@ export interface ProgramInput {
   /** the project's Python/npm packages (ply.lock "foreign"): `import requests` resolves from there */
   foreign?: ForeignInfo;
   browserSandbox?: boolean;
+  legacyWords?: "warn" | "error" | boolean;
+  inclusiveRanges?: boolean;
 }
 export interface Program {
   checker: Checker;
@@ -85,7 +87,7 @@ export class Loader {
   private loaded = new Map<string, { ast: A.Module; file: string; isStd: boolean; deps: string[] }>();
   private registered = new Set<string>();
   fatal = false;
-  constructor(private resolve: (name: string) => ResolvedModule | undefined, private foreign?: ForeignInfo, private browserSandbox = false) {}
+  constructor(private resolve: (name: string) => ResolvedModule | undefined, private foreign?: ForeignInfo, private browserSandbox = false, private legacyWords?: "warn" | "error" | boolean, private inclusiveRanges = false) {}
 
   private fail(e: unknown) {
     if (e instanceof CompileError) { this.diagnostics.push(...e.diagnostics); this.fatal = true; return; }
@@ -124,12 +126,31 @@ export class Loader {
     }
     const isInternal = name.includes(":");
     if (!r.isStd && !isInternal) {
+      if (rawAst.firstRangeSpan && !rawAst.hasRangeMarker && !this.inclusiveRanges) {
+        this.diagnostics.push({
+          severity: "warning",
+          code: "W0223",
+          span: rawAst.firstRangeSpan,
+          message: "`a..b` now includes both ends; if this file used exclusive ranges, run `mycel fmt --fix`",
+          why: "`a..b` includes both `a` and `b` (normal math) instead of stopping before `b`",
+          suggestion: "run `mycel fmt --fix` to update exclusive ranges, or add `# mycel: ranges=inclusive` at the top (or `\"ranges\": \"inclusive\"` in `ply.json`)",
+        });
+      }
+      if (rawAst.warnings?.length) {
+        const forceErr = this.legacyWords === "error" || this.legacyWords === false;
+        for (const w of rawAst.warnings) {
+          const d = forceErr ? { ...w, severity: "error" as const } : w;
+          this.diagnostics.push(d);
+          if (d.severity === "error") this.fatal = true;
+        }
+      }
       for (const d of ast.decls) {
         if (d.k !== "import") continue;
         if (!d.flag && !d.quoted && d.path[0] === "std" && d.path.length === 2 && STD_MODULES.has(d.path[1])) {
           const mod = d.path[1];
           const fix = d.fromForm ? `from ${mod} import ${(d.names ?? []).map((x) => x.name + (x.alias ? ` as ${x.alias}` : "")).join(", ")}` : `import ${mod}${d.alias ? ` as ${d.alias}` : ""}`;
-          this.diagnostics.push({ severity: "warning", code: "W0202", span: d.span, message: `\`std.\` prefix on built-in modules is deprecated`, suggestion: `write \`${fix}\`` });
+          this.diagnostics.push({ severity: "warning", code: "W0202", span: d.span, message: `\`std.\` prefix on built-in modules is deprecated`, suggestion: `write \`${fix}\``,
+            fix: d.pathStart === undefined ? undefined : tokenFix(d.span.src, d.pathStart, "std.", "") });
         }
         if (!d.flag && !d.quoted && d.path[0] !== "std" && STD_MODULES.has(d.path[0])) {
           const sf = (this.resolve as any).shadowOf?.(d.path[0]);
@@ -145,7 +166,10 @@ export class Loader {
         }
         if (d.braceForm && d.names) {
           const fix = `from ${d.path.join(".")} import ${d.names.map((x) => x.name + (x.alias ? ` as ${x.alias}` : "")).join(", ")}`;
-          this.diagnostics.push({ severity: "warning", code: "W0201", span: d.span, message: `\`import ${d.path.join(".")}.{...}\` is deprecated`, suggestion: `write \`${fix}\`` });
+          const span = { ...d.span, end: d.syntaxEnd ?? d.span.end };
+          const source = span.src.text.slice(span.start, span.end);
+          this.diagnostics.push({ severity: "warning", code: "W0201", span: d.span, message: `\`import ${d.path.join(".")}.{...}\` is deprecated`, suggestion: `write \`${fix}\``,
+            fix: d.names.length && !d.pub && !d.flag && !source.includes("#") ? exactFix(span, fix) : undefined });
         }
       }
       // foreign packages: rewrite `import requests --python` to its binding, or report missing/wrong flags
@@ -235,7 +259,7 @@ export class Loader {
 }
 
 export function compileProgram(input: ProgramInput): Program {
-  const loader = new Loader(input.resolve, input.foreign, input.browserSandbox);
+  const loader = new Loader(input.resolve, input.foreign, input.browserSandbox, input.legacyWords, !!input.inclusiveRanges);
   loader.checker.foreignNames = input.foreign ? Object.values(input.foreign.lock.python ?? {}).concat(Object.values(input.foreign.lock.npm ?? {})).concat(Object.values(input.foreign.lock.java ?? {})).flatMap((p) => p.provides) : [];
   const mods = loader.add(input.entry.name, input.entry);
   const diagnostics = [...loader.diagnostics, ...loader.checker.diags];

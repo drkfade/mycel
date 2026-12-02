@@ -1,5 +1,6 @@
 import { Source } from "./diag";
-import { isOldSlashComment } from "./lexer";
+import { isOldSlashComment, lex } from "./lexer";
+import { hasInclusiveRangeMarker, parse } from "./parser";
 
 /**
  * Rewrites old syntax forms (`// comment` and block comments → `# comment`, `"${expr}"` → `f"{expr}"`, `import std.x` → `import x`, `import a.{x, y}` → `from a import x, y`)
@@ -75,7 +76,7 @@ export function migrateSource(text: string, opts: { commentsOnly?: boolean } = {
   })();
   // Pass 2: line-level import normalization (preserve lines inside multiline strings/comments by checking leading syntax)
   if (opts.commentsOnly) return pass1;
-  return pass1.split("\n").map((line) => {
+  const pass2 = pass1.split("\n").map((line) => {
     const trimmed = line.trim();
     if (trimmed.startsWith("#")) return line;
     // `import std.foo.{a, b}` -> `from foo import a, b`
@@ -93,6 +94,116 @@ export function migrateSource(text: string, opts: { commentsOnly?: boolean } = {
     if (m) return `${m[1]}from ${m[2]} import ${m[3]}`;
     return line;
   }).join("\n");
+  // Pass 2b: M4 range migration (`a..b` -> `a..b - 1` / `x.indices`, `a..=b` -> `a..b`) when not yet marked.
+  let pass2b = pass2;
+  if (!hasInclusiveRangeMarker(pass2b)) {
+    try {
+      const src2 = new Source("migrate", pass2b);
+      const ast2 = parse(src2);
+      const toks2 = lex(src2).filter((t) => t.k !== "nl" && t.k !== "eof");
+      const edits: { start: number; end: number; replacement: string }[] = [];
+      let sawRange = false;
+      const seen = new Set<unknown>();
+      const wrapIfNeeded = (e: any, txt: string) => (e.k === "binary" || e.k === "ternary" || e.k === "unary" || e.k === "pipe" ? `(${txt})` : txt);
+      const visit = (n: any, inPat: boolean) => {
+        if (!n || typeof n !== "object" || seen.has(n)) return;
+        seen.add(n);
+        if (Array.isArray(n)) { n.forEach((x) => visit(x, inPat)); return; }
+        if (n.k === "range" && n.span) {
+          sawRange = true;
+          const loEnd = n.lo ? n.lo.span.end : n.span.start;
+          const hiStart = n.hi ? n.hi.span.start : n.span.end;
+          const opTok = toks2.find((t) => t.k === "op" && (t.v === ".." || t.v === "..=") && t.start >= loEnd && t.end <= hiStart);
+          if (opTok) {
+            if (opTok.v === "..=") {
+              edits.push({ start: opTok.start, end: opTok.end, replacement: ".." });
+            } else if (n.hi) {
+              if (!inPat && n.lo && n.lo.k === "int" && n.lo.value === 0n) {
+                if (n.hi.k === "member" && !n.hi.optional && n.hi.name === "length") {
+                  const objTxt = wrapIfNeeded(n.hi.obj, pass2b.slice(n.hi.obj.span.start, n.hi.obj.span.end));
+                  edits.push({ start: n.span.start, end: n.span.end, replacement: `${objTxt}.indices` });
+                  return;
+                }
+                if (n.hi.k === "call" && n.hi.callee.k === "id" && n.hi.callee.name === "len" && n.hi.args.length === 1 && !n.hi.args[0].name) {
+                  const arg = n.hi.args[0].value;
+                  const argTxt = wrapIfNeeded(arg, pass2b.slice(arg.span.start, arg.span.end));
+                  edits.push({ start: n.span.start, end: n.span.end, replacement: `${argTxt}.indices` });
+                  return;
+                }
+              }
+              if (inPat) {
+                if (n.hi.k === "int") {
+                  edits.push({ start: n.hi.span.start, end: n.hi.span.end, replacement: String(BigInt(n.hi.value) - 1n) });
+                } else if (n.hi.k === "unary" && n.hi.op === "-" && n.hi.operand.k === "int") {
+                  edits.push({ start: n.hi.span.start, end: n.hi.span.end, replacement: String(-BigInt(n.hi.operand.value) - 1n) });
+                }
+              } else {
+                const hiTxt = pass2b.slice(n.hi.span.start, n.hi.span.end);
+                const needsParens = (n.hi.k === "binary" && ["|", "^", "&", "<<", ">>", "??", "||", "&&", "|>"].includes(n.hi.op)) || n.hi.k === "ternary" || n.hi.k === "pipe";
+                edits.push({ start: n.hi.span.start, end: n.hi.span.end, replacement: needsParens ? `(${hiTxt}) - 1` : `${hiTxt} - 1` });
+              }
+            }
+          }
+          return;
+        }
+        // Track pattern vs expression context
+        if (n.k === "let") { visit(n.pat, true); visit(n.type, false); visit(n.init, false); return; }
+        if (n.k === "for" && n.iter) { visit(n.pat, true); visit(n.iter, false); visit(n.body, false); return; }
+        if (n.k === "for" && !n.iter) { visit(n.pat, true); visit(n.iter, false); return; }
+        if (n.k === "match") { visit(n.subject, false); (n.arms ?? []).forEach((a: any) => { visit(a.pat, true); visit(a.guard, false); visit(a.body, false); }); return; }
+        if ((n.k === "if" || n.k === "while") && n.cond) { visit(n.cond.pat, true); visit(n.cond.expr, false); visit(n.then, false); visit(n.else, false); visit(n.body, false); return; }
+        if (n.k === "lambda") { (n.params ?? []).forEach((p: any) => { visit(p.pat, true); visit(p.default, false); }); visit(n.body, false); return; }
+        for (const k of Object.keys(n)) if (k !== "span" && k !== "src") visit(n[k], inPat);
+      };
+      visit(ast2.decls, false);
+      if (edits.length) {
+        edits.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+        const nonOverlapping: typeof edits = [];
+        let lastEnd = -1;
+        for (const e of edits) if (e.start >= lastEnd) { nonOverlapping.push(e); lastEnd = e.end; }
+        nonOverlapping.sort((a, b) => b.start - a.start);
+        for (const e of nonOverlapping) pass2b = pass2b.slice(0, e.start) + e.replacement + pass2b.slice(e.end);
+      }
+      if (sawRange) {
+        const nl = pass2b.includes("\r\n") ? "\r\n" : "\n";
+        if (pass2b.startsWith("#!")) {
+          const idx = pass2b.indexOf("\n");
+          pass2b = idx >= 0 ? pass2b.slice(0, idx + 1) + `# mycel: ranges=inclusive${nl}` + pass2b.slice(idx + 1) : pass2b + `${nl}# mycel: ranges=inclusive${nl}`;
+        } else {
+          pass2b = `# mycel: ranges=inclusive${nl}` + pass2b;
+        }
+      }
+    } catch { /* ignore parse errors; pass 3 will handle if possible */ }
+  }
+  // Pass 3: rewrite retired/old keywords and forms to the new Mycel words using exact parser warning spans.
+  let res = pass2b;
+  for (let pass = 0; pass < 6; pass++) {
+    try {
+      const ast = parse(new Source("migrate", res));
+      const raw: { start: number; end: number; replacement: string }[] = [];
+      const seen = new Set<string>();
+      for (const w of ast.warnings ?? []) {
+        if (!w.fix) continue;
+        const key = `${w.fix.span.start}:${w.fix.span.end}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        raw.push({ start: w.fix.span.start, end: w.fix.span.end, replacement: w.fix.replacement });
+      }
+      if (!raw.length) break;
+      // Keep non-overlapping edits (prefer outer span first so nested ternaries rewrite cleanly across passes).
+      raw.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+      const edits: typeof raw = [];
+      let lastEnd = -1;
+      for (const e of raw) {
+        if (e.start >= lastEnd) { edits.push(e); lastEnd = e.end; }
+      }
+      edits.sort((a, b) => b.start - a.start);
+      for (const e of edits) res = res.slice(0, e.start) + e.replacement + res.slice(e.end);
+    } catch {
+      break;
+    }
+  }
+  return res;
 }
 
 function hasTopLevelColon(code: string): boolean {

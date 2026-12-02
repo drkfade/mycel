@@ -9,9 +9,11 @@ print(fruits.length)
 print("banana" in fruits)
 print("grape" not in fruits)
 
-# Adding an item
+# Adding and swapping items
 fruits.push("mango")
+fruits.swap(0, 1)
 print(fruits)
+print((1, 2).swap())
 
 # List comprehension: transform and filter
 numbers = [1, 2, 3, 4, 5]

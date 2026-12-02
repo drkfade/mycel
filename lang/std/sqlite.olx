@@ -1,6 +1,6 @@
 # SQLite via Node's built-in node:sqlite (experimental in Node). Plain runs and opev can open file databases. --files=false and --files=read block file databases. ":memory:" does not touch files.
-pub extern class Db {
-  static fn open(path: String) -> Result<Db, Error>
+public extern class Db {
+  shared fn open(path: String) -> Result<Db, Error>
   ## Run statements that return no rows. Parameters bind to `?` placeholders.
   fn exec(sql: String, params: [Any] = []) -> Result<Void, Error>
   ## Run a query; each row is a map from column name to Int, Float, String or nil.
@@ -8,6 +8,6 @@ pub extern class Db {
   fn close()
 }
 
-pub fn open(path: String = ":memory:") -> Result<Db, Error> {
+public fn open(path: String = ":memory:") -> Result<Db, Error> {
   return Db.open(path)
 }

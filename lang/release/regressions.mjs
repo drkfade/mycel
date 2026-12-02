@@ -18,6 +18,17 @@ fs.cpSync(path.join(lang, '../site/public/mycel/packages'), path.join(here, 'wor
 // bridge_java.test.ts resolves fixtures at <snapshot root>/lang/bridges
 fs.rmSync(path.join(here, 'work/lang/bridges'), { recursive: true, force: true });
 fs.cpSync(path.join(lang, 'bridges'), path.join(here, 'work/lang/bridges'), { recursive: true });
+// native/test.cjs resolves <snapshot root>/lang/{bin,bench,examples,learn}: mirror them (the compiled tree by symlink).
+for (const name of ['bin', 'examples']) {
+  const link = path.join(here, 'work/lang', name);
+  fs.rmSync(link, { recursive: true, force: true });
+  fs.symlinkSync(path.join(compiler, name), link);
+}
+for (const name of ['bench', 'learn']) {
+  const dest = path.join(here, 'work/lang', name);
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.cpSync(path.join(lang, name), dest, { recursive: true });
+}
 execFileSync('npm', ['run', 'build'], { cwd: compiler, stdio: 'inherit' });
 const home = path.join(here, 'work/regression-home'); fs.mkdirSync(home, { recursive: true });
 // Run every unchanged test, including pre-existing fixture disagreements.

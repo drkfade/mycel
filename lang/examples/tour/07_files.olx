@@ -3,7 +3,7 @@ import fs
 
 fn main() {
   let path = "tour_scratch.txt"
-  match fs.writeText(path, "line one\nline two\n") {
+  when fs.writeText(path, "line one\nline two\n") {
       .Err(e) => { print(f"cannot write: {e.message}")
       return }
       .Ok(_) => {}

@@ -1,5 +1,5 @@
 # Classes, interfaces, inheritance, properties, static members.
-interface Shape {
+contract Shape {
   get name: String
   fn area() -> Float
   fn describe() -> String { return f"{self.name} with area {self.area().fixed(2)}" }
@@ -7,22 +7,22 @@ interface Shape {
 
 class Circle: Shape {
   let radius: Float
-  init(radius: Float) { self.radius = radius }
+  new(radius: Float) { self.radius = radius }
   get name: String { return "circle" }
   fn area() -> Float { return 3.14159 * self.radius * self.radius }
 }
 
 class Rect: Shape {
   let w: Float, h: Float
-  static var created = 0
-  init(w: Float, h: Float) { self.w = w; self.h = h; Rect.created += 1 }
+  shared var created = 0
+  new(w: Float, h: Float) { self.w = w; self.h = h; Rect.created += 1 }
   get name: String { return "rect" }
   fn area() -> Float { return self.w * self.h }
 }
 
 class Square: Rect {
-  init(side: Float) { super.init(w: side, h: side) }
-  override get name: String { return "square" }
+  new(side: Float) { parent.init(w: side, h: side) }
+  replace get name: String { return "square" }
 }
 
 fn main() {

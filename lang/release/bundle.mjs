@@ -84,7 +84,7 @@ export function bundle(root = lang) {
   const javaBridge = path.join(root, 'bridges/java/Bridge.java');
   if (fs.existsSync(javaBridge)) std['bridges/java/Bridge.java'] = fs.readFileSync(javaBridge, 'utf8');
   const data = { mods, std };
-  return `// Mycel 0.2.2 alpha. Copyright 2026 drky. All rights reserved.\n` +
+  return `// Mycel 0.3.0 alpha. Copyright 2026 drky. All rights reserved.\n` +
     `const app = (${boot.toString()})(require, ${JSON.stringify(data)});\n` +
     // exitCode, not process.exit(): exiting while a server's handles are still closing aborts Node on Windows
     // ("Assertion failed: !(handle->flags & UV_HANDLE_CLOSING), file src\\win\\async.c", exit 0xC0000409,

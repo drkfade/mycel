@@ -4,7 +4,7 @@ import { parse } from "./parser";
 
 const OPEN = new Set(["{", "(", "["]);
 const CLOSE = new Set(["}", ")", "]"]);
-const SPACED = new Set(["=", "+=", "-=", "*=", "/=", "//", "//=", "%=", "**=", "??=", "==", "!=", "<=", ">=", "&&", "||", "??", "=>", "->", "|>"]);
+const SPACED = new Set(["=", "+=", "-=", "*=", "/=", "//", "//=", "%=", "*%", "**=", "??=", "==", "!=", "<=", ">=", "&&", "||", "??", "=>", "->", "|>"]);
 const CONTINUE_START = new Set([".", "?.", "&&", "||", "??", "|>"]);
 
 /**
@@ -50,15 +50,15 @@ export function format(text: string, name = "<input>"): string {
     let lead = 0;
     for (const t of ts) { if (t.k === "op" && CLOSE.has(t.v)) lead++; else break; }
     const first = ts[0];
-    const cont = first && first.k === "op" && CONTINUE_START.has(first.v) ? 1 : 0;
+    const cont = first && ((first.k === "op" && CONTINUE_START.has(first.v)) || (first.k === "kw" && first.v === "then")) ? 1 : 0;
     const indent = "  ".repeat(Math.max(0, depth - lead) + cont);
     let line = "";
     const multi = ts.some((t) => src.pos(Math.max(t.start, t.end - 1)).line !== ln);
     if (!ts.length) line = raw.trim();
     else if (multi) line = raw.trimStart();
     else {
-      const startOff = src.pos(ts[0].start).col - 1;
-      line = raw.slice(startOff, startOff + (ts[0].end - ts[0].start));
+      const tokText = (t: Token) => (t.k === "kw" && t.v === "nil" ? "nil" : src.text.slice(t.start, t.end));
+      line = tokText(ts[0]);
       for (let i = 1; i < ts.length; i++) {
         const a = ts[i - 1], b = ts[i];
         const gapText = src.text.slice(a.end, b.start);
@@ -72,7 +72,7 @@ export function format(text: string, name = "<input>"): string {
         // `){` and `Int{` read better as `) {`; assignment/comparison/arrow operators get one space on each side
         if (b.k === "op" && b.v === "{" && gap === "" && !tight.has(b.start) && !(a.k === "op" && ["(", "[", ".", "{", "?.", "#"].includes(a.v))) gap = " ";
         if ((a.k === "op" && SPACED.has(a.v)) || (b.k === "op" && SPACED.has(b.v))) gap = " ";
-        line += gap + src.text.slice(b.start, b.end);
+        line += gap + tokText(b);
       }
       const last = ts[ts.length - 1];
       const lastLine = src.pos(Math.max(last.start, last.end - 1)).line;

@@ -14,7 +14,7 @@ fn run(args: [String]) -> Result<Void, Error> {
     return .Ok(())
   }
   let nb = store.openNotebook(dbPath)?
-  match args[0] {
+  when args[0] {
     "add" => {
       if args.length < 3 {
         usage()
@@ -37,7 +37,7 @@ fn run(args: [String]) -> Result<Void, Error> {
         usage()
         return .Err(Error("export requires id and target directory"))
       }
-      let id = Int.parse(args[1]) ?? -1
+      let id = Int.parse(args[1]) else -1
       let path = nb.exportNote(id, args[2])?
       print(f"exported to {path}")
     }
@@ -59,7 +59,7 @@ fn run(args: [String]) -> Result<Void, Error> {
 }
 
 fn main() {
-  match run(env.args()) {
+  when run(env.args()) {
     .Ok(_) => {}
     .Err(e) => print(f"error: {e.message}")
   }

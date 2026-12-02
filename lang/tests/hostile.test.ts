@@ -102,7 +102,7 @@ test("isolated run returns output and results like a normal run", async () => {
 });
 
 test("concurrent runs do not share state or output", async () => {
-  const mk = (n: number) => exec(`import task\nvar counter = ${n}\nasync fn main() { for i in 0..3 { await task.sleep(2)\n counter += 1\n print(counter) } }`);
+  const mk = (n: number) => exec(`import task\nvar counter = ${n}\nasync fn main() { for i in 0..2 { await task.sleep(2)\n counter += 1\n print(counter) } }`);
   const [a, b] = await Promise.all([mk(100), mk(200)]);
   assert.equal(a.output, "101\n102\n103\n");
   assert.equal(b.output, "201\n202\n203\n");

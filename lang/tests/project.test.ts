@@ -31,7 +31,7 @@ test("init → run → test → fmt --check → build works end to end", () => {
   assert.equal(ply(p, ["build"]).code, 0);
   const built = spawnSync("node", [path.join(p, "build", "app.js")], { encoding: "utf8" });
   assert.equal(built.stdout, "Hello, world!\n");
-  assert.equal(ply(p, ["--version"]).out.trim(), "mycel 0.2.2-alpha");
+  assert.equal(ply(p, ["--version"]).out.trim(), "mycel 0.3.0-alpha");
 });
 
 test("multi-file project: nested modules, imports, visibility, cycles", () => {
@@ -218,7 +218,7 @@ test("fmt is idempotent and token-preserving on every shipped .olx file", () => 
 });
 
 test("string indexing in a loop stays linear", async () => {
-  const src = `fn main() { let s = "ab".repeat(200000)\n var n = 0\n for i in 0..s.length { if s[i] == 'a' { n += 1 } }\n print(n) }`;
+  const src = `fn main() { let s = "ab".repeat(200000)\n var n = 0\n for i in s.indices { if s[i] == 'a' { n += 1 } }\n print(n) }`;
   const t0 = Date.now();
   const r = await exec(src);
   assert.equal(r.output, "200000\n");

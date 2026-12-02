@@ -14,7 +14,7 @@ import sqlite
 #   users.insert({"name": "Ada"}).unwrap()
 #   for u in users.all().unwrap() { print(u["name"]) }
 
-pub class KV {
+public class KV {
   let db: sqlite.Db
 
   fn set(key: String, value: String) -> Result<Void, Error> {
@@ -22,7 +22,7 @@ pub class KV {
   }
 
   fn get(key: String, default: String = "") -> String {
-    match self.db.query("SELECT value FROM _kv WHERE key = ?", [key]) {
+    when self.db.query("SELECT value FROM _kv WHERE key = ?", [key]) {
       .Ok(rows) => {
         if rows.isEmpty { return default }
         return str(rows[0]["value"])
@@ -32,7 +32,7 @@ pub class KV {
   }
 
   fn getOpt(key: String) -> String? {
-    match self.db.query("SELECT value FROM _kv WHERE key = ?", [key]) {
+    when self.db.query("SELECT value FROM _kv WHERE key = ?", [key]) {
       .Ok(rows) => {
         if rows.isEmpty { return nil }
         return str(rows[0]["value"])
@@ -42,8 +42,8 @@ pub class KV {
   }
 
   fn has(key: String) -> Bool {
-    match self.db.query("SELECT 1 FROM _kv WHERE key = ?", [key]) {
-      .Ok(rows) => return !rows.isEmpty
+    when self.db.query("SELECT 1 FROM _kv WHERE key = ?", [key]) {
+      .Ok(rows) => return not rows.isEmpty
       .Err(_) => return false
     }
   }
@@ -53,18 +53,18 @@ pub class KV {
   }
 
   fn keys() -> [String] {
-    match self.db.query("SELECT key FROM _kv ORDER BY key") {
+    when self.db.query("SELECT key FROM _kv ORDER BY key") {
       .Ok(rows) => return [str(r["key"]) for r in rows]
       .Err(_) => return []
     }
   }
 
   fn count() -> Int {
-    match self.db.query("SELECT COUNT(*) as c FROM _kv") {
+    when self.db.query("SELECT COUNT(*) as c FROM _kv") {
       .Ok(rows) => {
         if rows.isEmpty { return 0 }
         let c = rows[0]["c"]
-        return Int.parse(str(c)) ?? 0
+        return Int.parse(str(c)) else 0
       }
       .Err(_) => return 0
     }
@@ -79,7 +79,7 @@ pub class KV {
   }
 }
 
-pub class Table {
+public class Table {
   let db: sqlite.Db
   let name: String
 
@@ -119,7 +119,7 @@ pub class Table {
   }
 
   fn findOne(where: {String: Any}) -> Result<{String: Any}?, Error> {
-    match self.find(where) {
+    when self.find(where) {
       .Ok(rows) => {
         if rows.isEmpty { return .Ok(nil) }
         return .Ok(rows[0])
@@ -171,11 +171,11 @@ pub class Table {
     let condList = whereClauses.join(" AND ")
     let whereSql = if whereClauses.isEmpty { "" } else { f" WHERE {condList}" }
     let sql = f"SELECT COUNT(*) as c FROM {self.name}{whereSql}"
-    match self.db.query(sql, params) {
+    when self.db.query(sql, params) {
       .Ok(rows) => {
         if rows.isEmpty { return .Ok(0) }
         let c = rows[0]["c"]
-        let countVal = Int.parse(str(c)) ?? 0
+        let countVal = Int.parse(str(c)) else 0
         return .Ok(countVal)
       }
       .Err(e) => return .Err(e)
@@ -183,18 +183,18 @@ pub class Table {
   }
 }
 
-pub class Database {
+public class Database {
   let db: sqlite.Db
 
   fn table(name: String, schema: {String: String} = {}) -> Result<Table, Error> {
-    if !schema.isEmpty {
+    if not schema.isEmpty {
       var defs: [String] = []
       for col, ty in schema {
         defs.push(f"{col} {ty}")
       }
       let colDefs = defs.join(", ")
       let sql = f"CREATE TABLE IF NOT EXISTS {name} ({colDefs})"
-      match self.db.exec(sql) {
+      when self.db.exec(sql) {
         .Ok(_) => {}
         .Err(e) => return .Err(e)
       }
@@ -215,17 +215,17 @@ pub class Database {
   }
 }
 
-pub fn open(path: String = ":memory:") -> Result<Database, Error> {
-  match sqlite.Db.open(path) {
+public fn open(path: String = ":memory:") -> Result<Database, Error> {
+  when sqlite.Db.open(path) {
     .Ok(d) => return .Ok(Database(db: d))
     .Err(e) => return .Err(e)
   }
 }
 
-pub fn openKV(path: String = ":memory:") -> Result<KV, Error> {
-  match sqlite.Db.open(path) {
+public fn openKV(path: String = ":memory:") -> Result<KV, Error> {
+  when sqlite.Db.open(path) {
     .Ok(d) => {
-      match d.exec("CREATE TABLE IF NOT EXISTS _kv (key TEXT PRIMARY KEY, value TEXT)") {
+      when d.exec("CREATE TABLE IF NOT EXISTS _kv (key TEXT PRIMARY KEY, value TEXT)") {
         .Ok(_) => return .Ok(KV(db: d))
         .Err(e) => return .Err(e)
       }

@@ -15,7 +15,7 @@ async fn ask(url: String, question: String) -> String {
     let body = json.encode({"model": "demo", "messages": [{"role": "user", "content": question}]})
     let reply = (await http.post(url, body, headers)).unwrap()
     let data = reply.json().unwrap()
-    return data.get("choices")?.at(0)?.get("message")?.get("content")?.asString ?? "no answer"
+    return data.get("choices")?.at(0)?.get("message")?.get("content")?.asString else "no answer"
 }
 
 async fn main() {

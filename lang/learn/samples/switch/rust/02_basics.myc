@@ -1,5 +1,5 @@
 # Immutable let, mutable var, and functions
-struct Point {
+record Point {
   let x: Int
   let y: Int
 }

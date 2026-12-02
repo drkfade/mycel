@@ -1,8 +1,8 @@
-import { Span } from "./diag";
+import { Diagnostic, Span } from "./diag";
 
 // ---- type expressions (syntax) ----
 export type TypeExpr = { span: Span } & (
-  | { k: "named"; name: string; path: string[]; args: TypeExpr[] }   // Int, Map<K,V>, mod.Type
+  | { k: "named"; name: string; path: string[]; args: TypeExpr[]; nameSpan?: Span }   // Int, Map<K,V>, mod.Type
   | { k: "optional"; inner: TypeExpr }
   | { k: "array"; elem: TypeExpr }
   | { k: "map"; key: TypeExpr; val: TypeExpr }
@@ -50,11 +50,12 @@ export type Expr = { span: Span; id?: number } & (
   | { k: "map"; entries: { key: Expr; value: Expr }[] }
   | { k: "tuple"; elems: Expr[] }
   | { k: "unary"; op: string; operand: Expr }
-  | { k: "binary"; op: string; left: Expr; right: Expr }
+  | { k: "binary"; op: string; left: Expr; right: Expr; operator?: Span }
+  | Membership
   | { k: "assign"; op: string; target: Expr; value: Expr }
   | { k: "call"; callee: Expr; args: Arg[]; typeArgs?: TypeExpr[] }
   | { k: "index"; obj: Expr; index: Expr; optional?: boolean }
-  | { k: "member"; obj: Expr; name: string; optional?: boolean }
+  | { k: "member"; obj: Expr; name: string; optional?: boolean; nameSpan?: Span }
   | { k: "implicit"; name: string; args?: Arg[] }              // .Circle(1.0)
   | { k: "force"; operand: Expr }                               // x!
   | { k: "propagate"; operand: Expr }                           // x?
@@ -67,17 +68,27 @@ export type Expr = { span: Span; id?: number } & (
   | { k: "await"; operand: Expr }
   | { k: "spawn"; operand: Expr }
   | { k: "yield"; operand?: Expr; delegate?: boolean }
-  | { k: "try"; operand: Expr }                                 // try f()  -> Result<T, Error>
+  | { k: "try"; operand?: Expr; body?: Block }                  // try f() / try { ... } -> Result<T, Error>
   | { k: "pipe"; left: Expr; right: Expr }
   | { k: "super"; }                                             // only as callee/object
   // `[e for p in xs if c]` / `{k: v for p in xs}` (Python): clauses run left to right like nested `for`/`if`
   | { k: "comp"; kind: "list" | "map"; elem: Expr; key?: Expr; clauses: CompClause[] }
 );
+export interface Membership {
+  k: "in"; span: Span; keyword: Span; left: Expr; negated: boolean;
+  options: { expr: Expr; name: string }[];
+  group?: "any" | "all";
+  bracketed?: { span: Span; list: Expr };
+  binding?: { name: string; span: Span; js?: string };
+  native?: string;
+  subset?: boolean;
+  legacyCall?: Extract<Expr, { k: "call" }>;
+}
 export type CompClause = { k: "for"; pat: Pattern; iter: Expr; span: Span; bare?: boolean } | { k: "if"; cond: Expr; span: Span };
 
 export interface MatchArm { pat: Pattern; guard?: Expr; body: Expr | Block; span: Span }
 /** `if let pat = expr` or plain boolean (pat undefined). */
-export interface Cond { expr: Expr; pat?: Pattern }
+export interface Cond { expr: Expr; pat?: Pattern; matches?: Membership[] }
 
 export type Block = { k: "block"; stmts: Stmt[]; span: Span };
 
@@ -86,12 +97,14 @@ export type Stmt = { span: Span } & (
   | { k: "expr"; expr: Expr }
   | { k: "if"; cond: Cond; then: Block; else?: Block | Stmt }
   | { k: "while"; cond: Cond; body: Block; label?: string }
+  | { k: "repeat"; count: Expr; body: Block; label?: string }
   | { k: "for"; pat: Pattern; iter: Expr; body: Block; label?: string; /** `for a, b in xs`: position+value for lists, key+value for maps */ bare?: boolean }
   | { k: "match"; subject: Expr; arms: MatchArm[] }
   | { k: "return"; value?: Expr; implicit?: boolean }
   | { k: "break"; label?: string }
   | { k: "continue"; label?: string }
   | { k: "throw"; value: Expr }
+  | { k: "show"; value: Expr; raw: string }
   | { k: "try"; body: Block; catches: { name?: string; type?: TypeExpr; body: Block; span: Span }[]; finally?: Block }
   | { k: "block"; stmts: Stmt[] }
   | { k: "fn"; decl: FnDecl }
@@ -115,7 +128,7 @@ export type Decl = { span: Span; pub: boolean; doc?: string } & (
   | { k: "enum"; name: string; typeParams: TypeParam[]; variants: { name: string; fields: { name?: string; type: TypeExpr }[]; value?: Expr; span: Span }[]; methods: FnDecl[]; ifaces: TypeExpr[] }
   | { k: "alias"; name: string; typeParams: TypeParam[]; type: TypeExpr }
   | { k: "extend"; target: TypeExpr; typeParams: TypeParam[]; ifaces: TypeExpr[]; methods: FnDecl[] }
-  | { k: "import"; path: string[]; names?: { name: string; alias?: string; span: Span }[]; alias?: string; all?: boolean;
+  | { k: "import"; path: string[]; names?: { name: string; alias?: string; span: Span }[]; alias?: string; all?: boolean; pathStart?: number; syntaxEnd?: number;
       /** `import requests --python`: the runtime flag at the end of foreign imports */
       flag?: { name: string; span: Span; nonTrailing?: boolean };
       /** `import "@google/generative-ai" as genai --npm`: a package name that is not an identifier */
@@ -127,4 +140,4 @@ export type Decl = { span: Span; pub: boolean; doc?: string } & (
   | { k: "test"; name: string; body: Block }
 );
 
-export interface Module { decls: Decl[]; src: import("./diag").Source; /** set when the file has top-level statements (a script): they were wrapped into the implicit `main`. */ script?: Span }
+export interface Module { decls: Decl[]; src: import("./diag").Source; /** set when the file has top-level statements (a script): they were wrapped into the implicit `main`. */ script?: Span; warnings?: Diagnostic[]; hasRangeMarker?: boolean; firstRangeSpan?: Span }

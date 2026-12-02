@@ -10,8 +10,8 @@ const path = require("path");
 const D = path.join(__dirname, "..", "dist", "src");
 const { compileProgram, makeResolver } = require(path.join(D, "modules"));
 const { withinPath } = require(path.join(D, "paths"));
-const { Source, toJson } = require(path.join(D, "diag"));
-const { lex, KEYWORDS } = require(path.join(D, "lexer"));
+const { Source, toJson, matchesFix } = require(path.join(D, "diag"));
+const { lex, KEYWORDS, TAUGHT_KEYWORDS } = require(path.join(D, "lexer"));
 const { show, prune } = require(path.join(D, "types"));
 const { Checker } = require(path.join(D, "checker"));
 const { findProject } = require(path.join(D, "project"));
@@ -298,8 +298,54 @@ function locationOf(t) {
   return { uri: uriFor(t.file), range: lspRange(t.src, t.start, t.end) };
 }
 
+const KEYWORD_DOCS = {
+  when: "`when value { pattern => result }` — pattern matching (exhaustive).",
+  stop: "`stop` / `stop label` — exit the nearest or labeled loop.",
+  skip: "`skip` / `skip label` — jump to the next iteration of the nearest or labeled loop.",
+  fail: "`fail Error(\"...\")` — raise an error.",
+  public: "`public` — export a top-level declaration or member.",
+  choice: "`choice Name { Variant1, Variant2(T) }` — tagged union (enum).",
+  record: "`record Name { let field: Type }` — immutable value type.",
+  new: "`new(...) { ... }` — constructor inside a class or record.",
+  always: "`try { ... } always { ... }` — cleanup block that always runs.",
+  contract: "`contract Name { fn method() -> Type }` — interface.",
+  parent: "`parent.method(...)` / `parent.new(...)` — call the base class implementation.",
+  shared: "`shared` — type-level field or method.",
+  replace: "`replace fn ...` — override a base class method.",
+  else: "`if c { ... } else { ... }`, `try { ... } else e { ... }` (catch-all on error), or `a else b` (nil-coalescing).",
+  and: "`a and b` — logical AND (short-circuiting).",
+  or: "`a or b` — logical OR (short-circuiting).",
+  not: "`not cond` — logical negation.",
+  then: "`a then f` / `a then g(b)` — pipe operator (`g(a, b)`).",
+  give: "`give value` / `give* iter` — yield from a `gen fn` generator.",
+  show: "`show expr` — debug print that names itself (`expr = value`).",
+};
+
 function hover(a, pos) {
-  const r = resolve(a, offsetAt(a.src, pos)); if (!r) return null;
+  const off = offsetAt(a.src, pos);
+  for (const [span, doc] of a.program?.checker.membershipInfo ?? []) {
+    if (span.src.name === a.file && off >= span.start && off < span.end) {
+      return { contents: { kind: "markdown", value: "`in` — " + doc }, range: lspRange(a.src, span.start, span.end) };
+    }
+  }
+  const r = resolve(a, off);
+  if (!r) {
+    const at = tokenAt(a, off);
+    if (at && (at.t.k === "kw" || at.t.k === "id") && KEYWORD_DOCS[at.t.v]) {
+      return { contents: { kind: "markdown", value: KEYWORD_DOCS[at.t.v] }, range: lspRange(a.src, at.t.start, at.t.end) };
+    }
+    try {
+      for (const t of lex(a.src)) {
+        if (off >= t.start && off <= t.end) {
+          const raw = a.src.text.slice(t.start, t.end);
+          if (KEYWORD_DOCS[raw]) {
+            return { contents: { kind: "markdown", value: KEYWORD_DOCS[raw] }, range: lspRange(a.src, t.start, t.end) };
+          }
+        }
+      }
+    } catch {}
+    return null;
+  }
   const parts = ["```mycel\n" + r.sig + "\n```"];
   if (r.doc) parts.push(r.doc);
   if (r.more > 0) parts.push(`_and ${r.more} more with this name_`);
@@ -426,7 +472,7 @@ function completion(a, pos) {
     for (const [k, v] of pre.fns) add(k, 3, fnSig(v[0]).slice(3), docAbove(v[0].decl?.span));
     for (const [k, v] of pre.types) add(k, 7, v.kind, docAbove(v.ast?.span));
   }
-  for (const k of KEYWORDS) add(k, 14, "keyword");
+  for (const k of TAUGHT_KEYWORDS) add(k, 14, "keyword");
   return items;
 }
 
@@ -453,104 +499,24 @@ function symbols(a) {
 }
 
 function codeActions(a, range, context) {
-  const actions = [];
   const uri = uriFor(a.file);
-  const diags = context.diagnostics || [];
-  for (const diag of diags) {
-    const data = diag.data || {};
-    const sug = data.suggestion || "";
-    const msg = diag.message || "";
-    // 1) elif -> else if
-    if (/`elif` is Python/.test(msg)) {
-      actions.push({
-        title: "Replace `elif` with `else if`",
-        kind: "quickfix",
-        diagnostics: [diag],
-        isPreferred: true,
-        edit: { changes: { [uri]: [{ range: diag.range, newText: "else if" }] } }
-      });
-      continue;
-    }
-    // 2) {:} -> {}
-    if (/`\{:\}` is not Mycel syntax/.test(msg) || /write `\{\}`/.test(sug)) {
-      const st = Math.max(0, offsetAt(a.src, diag.range.start) - 1);
-      const en = Math.min(a.src.text.length, offsetAt(a.src, diag.range.end) + 1);
-      const sub = a.src.text.slice(st, en);
-      const m = sub.indexOf("{:}");
-      const targetRange = m >= 0 ? lspRange(a.src, st + m, st + m + 3) : diag.range;
-      actions.push({
-        title: "Replace `{:}` with `{}`",
-        kind: "quickfix",
-        diagnostics: [diag],
-        isPreferred: true,
-        edit: { changes: { [uri]: [{ range: targetRange, newText: "{}" }] } }
-      });
-      continue;
-    }
-    // 3) #[...] -> Set([...])
-    if (/`#\[\.\.\.\]` is not Mycel syntax/.test(msg)) {
-      const off = offsetAt(a.src, diag.range.start);
-      const sub = a.src.text.slice(off, off + 2);
-      const targetRange = sub === "#[" ? lspRange(a.src, off, off + 2) : diag.range;
-      actions.push({
-        title: "Replace `#[` with `Set([`",
-        kind: "quickfix",
-        diagnostics: [diag],
-        isPreferred: true,
-        edit: { changes: { [uri]: [{ range: targetRange, newText: "Set([" }] } }
-      });
-      continue;
-    }
-    // 4) General habit: `OLD` is ... — Mycel writes `NEW`
-    const habit = /`([^`]+)` is [A-Za-z/]+ — Mycel writes `([^`]+)`/.exec(msg);
-    if (habit) {
-      actions.push({
-        title: `Replace \`${habit[1]}\` with \`${habit[2]}\``,
-        kind: "quickfix",
-        diagnostics: [diag],
-        isPreferred: true,
-        edit: { changes: { [uri]: [{ range: diag.range, newText: habit[2] }] } }
-      });
-      continue;
-    }
-    // 5) Did you mean `xyz`? or change it to `xyz`
-    const dym = /did you mean `([^`]+)`\?/.exec(msg) || /change it to `([^`]+)`/.exec(sug);
-    if (dym) {
-      actions.push({
-        title: `Change to \`${dym[1]}\``,
-        kind: "quickfix",
-        diagnostics: [diag],
-        isPreferred: true,
-        edit: { changes: { [uri]: [{ range: diag.range, newText: dym[1] }] } }
-      });
-      continue;
-    }
-    // 6) write `xyz`
-    const wr = /^write `([^`]+)`/i.exec(sug);
-    if (wr) {
-      actions.push({
-        title: `Write \`${wr[1]}\``,
-        kind: "quickfix",
-        diagnostics: [diag],
-        isPreferred: true,
-        edit: { changes: { [uri]: [{ range: diag.range, newText: wr[1] }] } }
-      });
-      continue;
-    }
-    // 7) remove / unused
-    const unused = /variable `([^`]+)` is never used.*rename it `([^`]+)`/.exec(msg);
-    if (unused) {
-      actions.push({
-        title: `Rename \`${unused[1]}\` to \`${unused[2]}\``,
-        kind: "quickfix",
-        diagnostics: [diag],
-        isPreferred: true,
-        edit: { changes: { [uri]: [{ range: diag.range, newText: unused[2] }] } }
-      });
-      continue;
-    }
-  }
-  return actions;
+  const current = a.diagnostics.filter((d) => d.fix?.span.src.name === a.file).map(toJson);
+  return (context.diagnostics || []).flatMap((diag) => {
+    const fix = diag.data?.json?.fix;
+    if (!fix || fix.file !== a.file || !matchesFix(a.text, fix)) return [];
+    if (!current.some((d) => d.code === diag.code && JSON.stringify(d.fix) === JSON.stringify(fix))) return [];
+    const target = lspRange(a.src, fix.range.start, fix.range.end);
+    const title = fix.replacement === "" ? "Remove " + JSON.stringify(fix.original)
+      : fix.original === "" ? "Insert " + JSON.stringify(fix.replacement)
+      : "Replace with " + JSON.stringify(fix.replacement);
+    return [{
+      title,
+      kind: "quickfix",
+      diagnostics: [diag],
+      isPreferred: true,
+      edit: { changes: { [uri]: [{ range: target, newText: fix.replacement }] } },
+    }];
+  });
 }
 
 function prepareRename(a, pos) {

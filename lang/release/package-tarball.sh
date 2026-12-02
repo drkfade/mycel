@@ -3,7 +3,7 @@
 # Layout: mycel-<version>/{bin/{mycel,myc,ply},LICENSE.txt,NODE-LICENSE.txt}. Run after package.mjs / verify-package.mjs.
 set -eu
 cd "$(dirname "$0")"
-VERSION="0.2.2-alpha"
+VERSION="0.3.0-alpha"
 ARCHIVE="mycel-$VERSION-macos-arm64.tar.gz"
 if [ "${1:-}" = "--list" ]; then
   printf '%s\n' "$ARCHIVE"

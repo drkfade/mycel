@@ -1,4 +1,5 @@
-for i in 1..16 {
+# mycel: ranges=inclusive
+for i in 1..16 - 1 {
   if i % 15 == 0 { print("FizzBuzz") }
   else if i % 3 == 0 { print("Fizz") }
   else if i % 5 == 0 { print("Buzz") }

@@ -1,4 +1,4 @@
-Mycel 0.2.2 alpha — Windows x64
+Mycel 0.3.0 alpha — Windows x64
 Copyright (c) 2026 drky. Open source: Apache-2.0 OR MIT, at your option; see LICENSE.txt.
 
 STATUS: Windows executable and installers are untested on real Windows until

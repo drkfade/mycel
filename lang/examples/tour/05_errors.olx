@@ -5,7 +5,7 @@ class Invalid: Error {}
 fn parseAge(text: String) -> Result<Int, Error> {
   let n = Int.parse(text)
   if n == nil { return Err(Invalid(f"'{text}' is not a number")) }
-  if n! < 0 || n! > 150 { return Err(Invalid(f"{n!} is out of range")) }
+  if n! < 0 or n! > 150 { return Err(Invalid(f"{n!} is out of range")) }
   return Ok(n!)
 }
 
@@ -16,7 +16,7 @@ fn totalAge(a: String, b: String) -> Result<Int, Error> {
 }
 
 fn lookup(id: Int) {
-  if id != 1 { throw NotFound(f"user {id}") }
+  if id != 1 { fail NotFound(f"user {id}") }
 }
 
 fn main() {
@@ -29,7 +29,7 @@ fn main() {
       print(f"found {id}")
     } catch e: NotFound {
       print(f"missing: {e.message}")
-    } finally {
+    } always {
       print(f"checked {id}")
     }
   }

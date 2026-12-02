@@ -1,5 +1,5 @@
 # let, var, structs, and functions
-struct Pace {
+record Pace {
   let km: Float
   let mins: Int
 }

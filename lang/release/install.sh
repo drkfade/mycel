@@ -5,7 +5,7 @@
 # Uninstall: rm -rf ~/.mycel  (and remove the "Mycel" lines from your shell profile)
 set -eu
 
-VERSION="0.2.2-alpha"
+VERSION="0.3.0-alpha"
 BASE="${MYCEL_BASE_URL:-https://ol1x.xyz/mycel/download}"
 DEST="${MYCEL_HOME:-$HOME/.mycel}"
 
@@ -17,16 +17,16 @@ ARCH="$(uname -m)"
 case "$OS/$ARCH" in
   Darwin/arm64)
     TARGET=macos-arm64
-    SHA256="d3e9c9e9bdf90994880f69bead8291145290d7df09b334e85427a38f5e9f5be5"
+    SHA256="44d67d83c108a106780eec0f9e40d68098c10b0706f211708e08c28ed01a5381"
     ;;
   Darwin/*) fail "this release needs an Apple Silicon Mac (M1 or later)." ;;
   Linux/x86_64)
     TARGET=linux-x64
-    SHA256="6ed38f33d13882d94f6e73ad5350d7d85f9432598a5029974d01dce4ddaea6dc"
+    SHA256="9803b0328183c5e31a25dee9a4013398c10503bc2bc3fc2f539152c98aa97b3a"
     ;;
   Linux/aarch64|Linux/arm64)
     TARGET=linux-arm64
-    SHA256="30ce92dd0ed07f2ebff645191d06bd4167853b3e862ba45e28177351e13c53df"
+    SHA256="2ecf0a46eb28a4cdf63b2e1f56856ad9f4aed3a67ba1f27d2739f679d191e2a2"
     ;;
   Linux/*) fail "Linux $ARCH is unsupported. Use a 64-bit x86 or ARM system." ;;
   *) fail "unsupported platform $OS/$ARCH. For Windows, use /mycel/install.ps1." ;;

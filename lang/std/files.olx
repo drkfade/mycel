@@ -10,7 +10,7 @@ import fs
 #   let p = files.path("data").join("items.txt")
 #   if p.exists() { print(p.text().unwrap()) }
 
-pub struct Path {
+public record Path {
   let raw: String
 
   get name: String {
@@ -53,15 +53,15 @@ pub struct Path {
   }
 
   fn exists() -> Bool {
-    return match fs.exists(self.raw) { .Ok(b) => b, .Err(_) => false }
+    return when fs.exists(self.raw) { .Ok(b) => b, .Err(_) => false }
   }
 
   fn isDir() -> Bool {
-    return match fs.isDir(self.raw) { .Ok(b) => b, .Err(_) => false }
+    return when fs.isDir(self.raw) { .Ok(b) => b, .Err(_) => false }
   }
 
   fn isFile() -> Bool {
-    return self.exists() && !self.isDir()
+    return self.exists() and not self.isDir()
   }
 
   fn size() -> Result<Int, Error> {
@@ -69,7 +69,7 @@ pub struct Path {
   }
 
   fn list() -> Result<[Path], Error> {
-    match fs.list(self.raw) {
+    when fs.list(self.raw) {
       .Ok(names) => return .Ok([self.join(n) for n in names])
       .Err(e) => return .Err(e)
     }
@@ -95,52 +95,52 @@ pub struct Path {
   operator /(other: Path) -> Path => self.join(other.raw)
 }
 
-pub fn path(p: String) -> Path {
+public fn path(p: String) -> Path {
   return Path(raw: p)
 }
 
-pub fn read(path: String) -> Result<String, Error> {
+public fn read(path: String) -> Result<String, Error> {
   return fs.readText(path)
 }
 
-pub fn write(path: String, content: String) -> Result<Void, Error> {
+public fn write(path: String, content: String) -> Result<Void, Error> {
   return fs.writeText(path, content)
 }
 
-pub fn append(path: String, content: String) -> Result<Void, Error> {
+public fn append(path: String, content: String) -> Result<Void, Error> {
   return fs.appendText(path, content)
 }
 
-pub fn exists(path: String) -> Bool {
-  return match fs.exists(path) { .Ok(b) => b, .Err(_) => false }
+public fn exists(path: String) -> Bool {
+  return when fs.exists(path) { .Ok(b) => b, .Err(_) => false }
 }
 
-pub fn list(path: String = ".") -> Result<[String], Error> {
+public fn list(path: String = ".") -> Result<[String], Error> {
   return fs.list(path)
 }
 
-pub fn remove(path: String) -> Result<Void, Error> {
+public fn remove(path: String) -> Result<Void, Error> {
   return fs.remove(path)
 }
 
-pub fn mkdir(path: String) -> Result<Void, Error> {
+public fn mkdir(path: String) -> Result<Void, Error> {
   return fs.mkdirs(path)
 }
 
-pub fn isDir(path: String) -> Bool {
-  return match fs.isDir(path) { .Ok(b) => b, .Err(_) => false }
+public fn isDir(path: String) -> Bool {
+  return when fs.isDir(path) { .Ok(b) => b, .Err(_) => false }
 }
 
-pub fn isFile(path: String) -> Bool {
-  return exists(path) && !isDir(path)
+public fn isFile(path: String) -> Bool {
+  return exists(path) and not isDir(path)
 }
 
-pub fn size(path: String) -> Result<Int, Error> {
+public fn size(path: String) -> Result<Int, Error> {
   return fs.size(path)
 }
 
-pub fn lines(path: String) -> Result<[String], Error> {
-  match fs.readText(path) {
+public fn lines(path: String) -> Result<[String], Error> {
+  when fs.readText(path) {
     .Ok(t) => return .Ok(t.lines())
     .Err(e) => return .Err(e)
   }

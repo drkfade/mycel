@@ -2,24 +2,24 @@ import db
 import files
 import models.Note
 
-pub class Notebook {
+public class Notebook {
   let database: db.Database
   let table: db.Table
 
   fn add(title: String, content: String) -> Result<Int, Error> {
-    let nextId = (match self.table.count() { .Ok(c) => c, .Err(_) => 0 }) + 1
-    match self.table.insert({"id": nextId, "title": title, "content": content}) {
+    let nextId = (when self.table.count() { .Ok(c) => c, .Err(_) => 0 }) + 1
+    when self.table.insert({"id": nextId, "title": title, "content": content}) {
       .Ok(_) => return .Ok(nextId)
       .Err(e) => return .Err(e)
     }
   }
 
   fn get(id: Int) -> Result<Note?, Error> {
-    match self.table.findOne({"id": id}) {
+    when self.table.findOne({"id": id}) {
       .Ok(rowOpt) => {
         if rowOpt == nil { return .Ok(nil) }
         let r = rowOpt
-        let noteId = Int.parse(str(r["id"])) ?? id
+        let noteId = Int.parse(str(r["id"])) else id
         return .Ok(Note(id: noteId, title: str(r["title"]), content: str(r["content"])))
       }
       .Err(e) => return .Err(e)
@@ -27,11 +27,11 @@ pub class Notebook {
   }
 
   fn all() -> Result<[Note], Error> {
-    match self.table.all() {
+    when self.table.all() {
       .Ok(rows) => {
         var list: [Note] = []
         for r in rows {
-          let id = Int.parse(str(r["id"])) ?? 0
+          let id = Int.parse(str(r["id"])) else 0
           list.push(Note(id: id, title: str(r["title"]), content: str(r["content"])))
         }
         return .Ok(list)
@@ -45,7 +45,7 @@ pub class Notebook {
     if noteOpt == nil { return .Err(Error(f"no note with id {id}")) }
     let note = noteOpt
     let outDir = files.path(dirPath)
-    if !outDir.exists() {
+    if not outDir.exists() {
       outDir.mkdir()?
     }
     let target = outDir.join(f"{note.title}.md")
@@ -55,7 +55,7 @@ pub class Notebook {
 
   fn importNote(filePath: String) -> Result<Int, Error> {
     let p = files.path(filePath)
-    if !p.exists() { return .Err(Error(f"file not found: {filePath}")) }
+    if not p.exists() { return .Err(Error(f"file not found: {filePath}")) }
     let text = p.text()?
     let title = p.stem
     return self.add(title, text)
@@ -66,10 +66,10 @@ pub class Notebook {
   }
 }
 
-pub fn openNotebook(dbPath: String = ":memory:") -> Result<Notebook, Error> {
+public fn openNotebook(dbPath: String = ":memory:") -> Result<Notebook, Error> {
   if dbPath != ":memory:" {
     let parent = files.path(dbPath).parent
-    if !parent.exists() {
+    if not parent.exists() {
       parent.mkdir()?
     }
   }

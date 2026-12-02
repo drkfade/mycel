@@ -34,7 +34,7 @@ function run(label, args, { status = 0, output, error, input = '', alias = false
   return r;
 }
 try {
-  run('version', ['--version'], { output: 'mycel 0.2.2-alpha\n' });
+  run('version', ['--version'], { output: 'mycel 0.3.0-alpha\n' });
   run('welcome', [], { output: /Welcome to Mycel/ });
   fs.mkdirSync(path.join(work, 'nested'));
   fs.writeFileSync(path.join(work, 'nested/greet.olx'), 'pub fn message() -> String => "hello Ω"\r\n');
@@ -74,9 +74,9 @@ try {
   run('project tests', ['test'], { output: /1 passed, 0 failed/ });
   run('package help', ['help', 'install'], { output: /install/ });
   if (!bundled) {
-    run('ply alias version', ['--version'], { alias: 'ply.cmd', output: 'mycel 0.2.2-alpha\n' });
+    run('ply alias version', ['--version'], { alias: 'ply.cmd', output: 'mycel 0.3.0-alpha\n' });
     run('ply alias project', ['run'], { alias: 'ply.cmd', output: 'Hello, world!\n' });
-    run('myc alias version', ['--version'], { alias: 'myc.cmd', output: 'mycel 0.2.2-alpha\n' });
+    run('myc alias version', ['--version'], { alias: 'myc.cmd', output: 'mycel 0.3.0-alpha\n' });
     run('myc alias project', ['run'], { alias: 'myc.cmd', output: 'Hello, world!\n' });
   }
   const library = path.join(work, 'library'); fs.mkdirSync(path.join(library, 'src'), { recursive: true });

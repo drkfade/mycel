@@ -16,7 +16,7 @@ fn doubleTimeout(raw: String) -> Result<Int, String> {
 }
 
 let opt: Int? = nil
-print(opt ?? 500)
+print(opt else 500)
 print(doubleTimeout("250"), doubleTimeout("abc"))
 
 let reply = http.text("healthy", status: 200)

@@ -73,7 +73,10 @@ test("clean file: no diagnostics; hover, definition, symbols, completion", async
   assert.deepEqual(sym.result[0].children.map((s) => s.name), ["x", "y"]);
   const comp = await c.request("textDocument/completion", { textDocument: { uri }, position: at("print", 0, 0) });
   const labels = comp.result.items.map((i) => i.label);
-  for (const want of ["add", "Point", "total", "p", "fn", "match"]) assert.ok(labels.includes(want), want + " missing from " + labels.slice(0, 30));
+  for (const want of ["add", "Point", "total", "p", "fn", "when", "record", "choice", "stop", "skip", "fail", "public", "new", "always", "contract", "parent", "shared", "replace", "and", "or", "not", "then", "give"]) assert.ok(labels.includes(want), want + " missing from " + labels.slice(0, 30));
+  for (const retired of ["match", "break", "continue", "throw", "pub", "enum", "struct", "init", "finally", "interface", "super", "static", "override", "yield"]) assert.ok(!labels.includes(retired), "retired keyword " + retired + " leaked into completions");
+  const hRecord = await c.request("textDocument/hover", { textDocument: { uri }, position: at("record Point", 0, 1) });
+  assert.match(hRecord.result?.contents?.value ?? "", /record Name/);
   } finally { c.close(); }
 });
 
@@ -142,6 +145,36 @@ test("hover docs from ## comments", async () => {
   } finally { c.close(); }
 });
 
+test("P27 prelude features appear in typed member completion and hover", async () => {
+  const c = client(); try {
+    const src = 'fn main() {\n  let votes = ["red", "blue"]\n  let tally = votes.counts()\n  let n = askInt("Age: ")\n  print(n, tally)\n}\n';
+    await open(c, src);
+    await c.diagnostics(uri);
+    c.notify("textDocument/didChange", {
+      textDocument: { uri, version: 2 },
+      contentChanges: [{ text: src.replace("  let tally = votes.counts()", "  votes.\n  let tally = votes.counts()") }]
+    });
+    await c.diagnostics(uri, (d) => d.length > 0);
+    const comp = await c.request("textDocument/completion", {
+      textDocument: { uri }, position: { line: 2, character: 8 }
+    });
+    const labels = comp.result.items.map((i) => i.label);
+    for (const name of ["counts", "groups", "average"]) assert.ok(labels.includes(name), name + " missing from Array completion");
+    c.notify("textDocument/didChange", {
+      textDocument: { uri, version: 3 }, contentChanges: [{ text: src }]
+    });
+    await c.diagnostics(uri);
+    const lines = src.split("\n");
+    const askPos = { line: 3, character: lines[3].indexOf("askInt") + 2 };
+    const askHover = await c.request("textDocument/hover", { textDocument: { uri }, position: askPos });
+    assert.match(askHover.result.contents.value, /askInt/);
+    assert.match(askHover.result.contents.value, /inclusive bounds/);
+    const methodHover = await c.request("textDocument/hover", { textDocument: { uri }, position: { line: 2, character: "  let tally = votes.counts()".indexOf("counts") + 2 } });
+    assert.match(methodHover.result.contents.value, /counts/);
+    assert.match(methodHover.result.contents.value, /first-seen order/);
+  } finally { c.close(); }
+});
+
 test("quick-fixes for compiler suggestions: elif and {:}", async () => {
   const c = client(); try {
     const srcElif = "fn main() {\n  let x = 1\n  if x > 0 {\n    print(1)\n  }\n  elif x < 0 {\n    print(2)\n  }\n}\n";
@@ -172,6 +205,24 @@ test("quick-fixes for compiler suggestions: elif and {:}", async () => {
     assert.ok(ca2.result && ca2.result.length > 0, "expected code actions for {:}");
     assert.match(ca2.result[0].title, /\{\}/);
     assert.equal(ca2.result[0].edit.changes[uri][0].newText, "{}");
+  } finally { c.close(); }
+});
+
+test("P24: in hover uses the type checker, and the square-bracket fix uses the compiler edit", async () => {
+  const c = client(); try {
+    const src = 'let carts = [[1, 2]]\nprint([1, 2] in carts)\nprint([[1, 2]] in carts)\nprint("a" in ("b" or "a"))\n';
+    await open(c, src);
+    const lines = src.split("\n");
+    for (const [line, text] of [[1, /Membership/], [2, /Subset/], [3, /Substring.*at least one option/]]) {
+      const h = await c.request("textDocument/hover", { textDocument: { uri }, position: { line, character: lines[line].indexOf(" in ") + 1 } });
+      assert.match(h.result.contents.value, text);
+    }
+    const bad = 'let a = ["🍎"]\nlet b = ["pear"]\nprint("🍎" in [a or b])';
+    c.notify("textDocument/didChange", { textDocument: { uri, version: 2 }, contentChanges: [{ text: bad }] });
+    const [d] = await c.diagnostics(uri, (ds) => ds.some((x) => x.data?.json?.fix?.original === "[a or b]"));
+    const a = await c.request("textDocument/codeAction", { textDocument: { uri }, range: d.range, context: { diagnostics: [d] } });
+    assert.equal(a.result[0].edit.changes[uri][0].newText, d.data.json.fix.replacement);
+    assert.equal(a.result[0].edit.changes[uri][0].range.start.character, bad.split("\n")[2].indexOf("["));
   } finally { c.close(); }
 });
 
@@ -278,5 +329,73 @@ test("BQ-mycel-4: member completion on primitive String returns only String meth
     for (const no of ["push", "pop", "insert", "keys", "values", "toRadix", "clamp"]) {
       assert.ok(!labels.includes(no), no + " leaked into String member completion");
     }
+  } finally { c.close(); }
+});
+
+test("M2: hover on and/or/not/else/then/give returns keyword docs", async () => {
+  const c = client(); try {
+    const src = [
+      'fn inc(x: Int) -> Int => x + 1',
+      'gen fn g() -> Gen<Int> { give 1 }',
+      'fn main() {',
+      '  let a = true and not false or false',
+      '  let b: String? = nil',
+      '  let c = b else "guest"',
+      '  let d = 1 then inc',
+      '  print(a, c, d)',
+      '}',
+      '',
+    ].join("\n");
+    await open(c, src);
+    await c.diagnostics(uri);
+    const checks = [
+      { line: 1, ch: 26, match: /give value/ },
+      { line: 3, ch: 16, match: /logical AND/ },
+      { line: 3, ch: 20, match: /logical negation/ },
+      { line: 3, ch: 30, match: /logical OR/ },
+      { line: 5, ch: 13, match: /nil-coalescing/ },
+      { line: 6, ch: 13, match: /pipe operator/ },
+    ];
+    for (const { line, ch, match } of checks) {
+      const h = await c.request("textDocument/hover", { textDocument: { uri }, position: { line, character: ch } });
+      assert.ok(h.result, `expected hover at ${line}:${ch}`);
+      assert.match(h.result.contents.value, match);
+    }
+  } finally { c.close(); }
+});
+
+test("M3: hover on show returns docs and list completion includes swap", async () => {
+  const c = client(); try {
+    const src = [
+      'fn main() {',
+      '  let xs = [1, 2]',
+      '  show xs',
+      '}',
+      '',
+    ].join("\n");
+    await open(c, src);
+    await c.diagnostics(uri);
+    const h = await c.request("textDocument/hover", { textDocument: { uri }, position: { line: 2, character: 3 } });
+    assert.ok(h.result, "expected hover on show");
+    assert.match(h.result.contents.value, /show expr/);
+    c.notify("textDocument/didChange", {
+      textDocument: { uri, version: 2 },
+      contentChanges: [{ text: src.replace("  show xs", "  xs.\n  show xs") }],
+    });
+    await c.diagnostics(uri, (d) => d.length > 0);
+    const comp = await c.request("textDocument/completion", { textDocument: { uri }, position: { line: 2, character: 5 } });
+    const labels = (comp.result?.items ?? comp.result ?? []).map((i) => i.label);
+    assert.ok(labels.includes("swap"), "expected swap in list completion");
+  } finally { c.close(); }
+});
+
+test("R2: hover on list.swap() shows the no-argument flip", async () => {
+  const c = client(); try {
+    const src = ['fn main() {', '  var xs = [1, 2]', '  xs.swap()', '  print(xs)', '}', ''].join("\n");
+    await open(c, src);
+    await c.diagnostics(uri);
+    const h = await c.request("textDocument/hover", { textDocument: { uri }, position: { line: 2, character: 6 } });
+    assert.ok(h.result, "expected hover on swap");
+    assert.match(h.result.contents.value, /swap\(\)/);
   } finally { c.close(); }
 });

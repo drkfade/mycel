@@ -12,7 +12,7 @@ fn stats(text: String) -> Result<String, String> {
 
 let args = env.args()
 let text = if len(args) > 0 { args.join(" ") } else { "batch 12, 45, 3, 19, 8" }
-match stats(text) {
+when stats(text) {
   .Ok(report) => print(report)
   .Err(msg) => print(f"error: {msg}")
 }

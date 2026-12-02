@@ -14,9 +14,9 @@ async fn main() {
 
   # (which channel, its value); the value is nil when that channel was closed
   let (which, msg) = await task.select([fast, slow])
-  print(which, msg ?? "closed")
+  print(which, msg else "closed")
 
   # with a timeout: nil when nothing arrives in time
-  if let (_, m) = await task.select([slow], timeout: 10) { print(m ?? "closed") } else { print("slow is still working") }
-  print(await slow.recv() ?? "closed")
+  if let (_, m) = await task.select([slow], timeout: 10) { print(m else "closed") } else { print("slow is still working") }
+  print(await slow.recv() else "closed")
 }

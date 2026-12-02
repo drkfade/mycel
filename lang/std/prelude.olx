@@ -15,13 +15,30 @@ extern fn typeName(value: Any) -> String
 ## Round to a number of decimal places: round(14.850000000000001, 2) is 14.85; round(1234.5, -2) is 1200.0. `x.round()` gives a whole Int instead.
 extern fn round(value: Float, digits: Int = 0) -> Float
 
-interface Printable { fn toString() -> String }
-interface Equatable {}
-interface Hashable {}
-interface Comparable {}
-interface Numeric {}
-interface Iterator<T> { fn next() -> T? }
-interface Iterable<T> { fn iter() -> Iterator<T> }
+## Ask again until the answer is a whole number inside the optional inclusive bounds. End of input keeps input()'s normal error.
+fn askInt(prompt: String, min: Int? = nil, max: Int? = nil) -> Int {
+  if min != nil and max != nil and min! > max! { panic("askInt: min is greater than max") }
+  while true {
+    let text = input(prompt)
+    if let value = Int.parse(text) {
+      if min != nil and value < min! { print("Enter a whole number at least", min!); skip }
+      if max != nil and value > max! { print("Enter a whole number at most", max!); skip }
+      return value
+    }
+    print("Enter a whole number.")
+  }
+}
+
+## Choose the singular word only for exactly one; zero, negatives and all other counts use the plural word.
+fn plural(n: Int, one: String, many: String) -> String => if n == 1 { one } else { many }
+
+contract Printable { fn toString() -> String }
+contract Equatable {}
+contract Hashable {}
+contract Comparable {}
+contract Numeric {}
+contract Iterator<T> { fn next() -> T? }
+contract Iterable<T> { fn iter() -> Iterator<T> }
 
 extern class Int: Comparable, Equatable, Hashable, Numeric, Printable {
   get abs: Int
@@ -38,9 +55,9 @@ extern class Int: Comparable, Equatable, Hashable, Numeric, Printable {
   fn toRadix(radix: Int) -> String
   ## Whole-number division, the same as `//` (prefer `7 // 2`): 7.div(2) == 3.
   fn div(other: Int) -> Int
-  static fn parse(text: String) -> Int?
-  static get maxValue: Int
-  static get minValue: Int
+  shared fn parse(text: String) -> Int?
+  shared get maxValue: Int
+  shared get minValue: Int
 }
 extern class Float: Comparable, Equatable, Hashable, Numeric, Printable {
   get abs: Float
@@ -58,9 +75,9 @@ extern class Float: Comparable, Equatable, Hashable, Numeric, Printable {
   fn max(other: Float) -> Float
   fn clamp(lo: Float, hi: Float) -> Float
   fn fixed(digits: Int) -> String
-  static fn parse(text: String) -> Float?
-  static get infinity: Float
-  static get nan: Float
+  shared fn parse(text: String) -> Float?
+  shared get infinity: Float
+  shared get nan: Float
 }
 extern class Bool: Equatable, Hashable, Printable { fn toString() -> String }
 extern class Char: Comparable, Equatable, Hashable, Printable {
@@ -73,11 +90,12 @@ extern class Char: Comparable, Equatable, Hashable, Printable {
   fn upper() -> Char
   fn lower() -> Char
   fn toString() -> String
-  static fn fromCode(code: Int) -> Char
+  shared fn fromCode(code: Int) -> Char
 }
 extern class String: Comparable, Equatable, Hashable, Printable, Iterable<Char> {
   get length: Int
   get isEmpty: Bool
+  get indices: Range
   fn upper() -> String
   fn lower() -> String
   fn trim() -> String
@@ -103,10 +121,17 @@ extern class String: Comparable, Equatable, Hashable, Printable, Iterable<Char> 
   fn iter() -> Iterator<Char>
   fn bytes() -> [Int]
 }
+## The option that matched an `in (... or ...) as name` condition.
+record InMatch<T> {
+  let name: String, value: T
+  fn toString() -> String => self.name
+}
+
 extern class Array<T>: Iterable<T> {
-  init()
+  new()
   get length: Int
   get isEmpty: Bool
+  get indices: Range
   get first: T?
   get last: T?
   ## The element at index, or nil when out of range (indexing with [i] panics instead).
@@ -115,6 +140,9 @@ extern class Array<T>: Iterable<T> {
   fn pop() -> T?
   fn insert(item: T, at: Int)
   fn removeAt(index: Int) -> T
+  ## Swap items i and j in place; with no arguments, flip the whole list (same as reversing it).
+  fn swap()
+  fn swap(i: Int, j: Int)
   fn clear()
   fn append(items: [T])
   fn map<U>(f: (T) -> U) -> [U]
@@ -127,6 +155,10 @@ extern class Array<T>: Iterable<T> {
   fn find(f: (T) -> Bool) -> T?
   fn findIndex(f: (T) -> Bool) -> Int?
   fn count(f: (T) -> Bool) -> Int
+  ## Count occurrences by key in first-seen order. Items use the same primitive key types as maps.
+  fn counts() -> Map<T, Int>
+  ## Split into consecutive groups; the last group may be shorter. Size must be at least one.
+  fn groups(n: Int) -> [[T]]
   fn contains(item: T) -> Bool
   fn indexOf(item: T) -> Int?
   fn sorted() -> [T]
@@ -140,11 +172,13 @@ extern class Array<T>: Iterable<T> {
   fn enumerate() -> [(Int, T)]
   fn zip<U>(other: [U]) -> [(T, U)]
   fn unique() -> [T]
+  ## Arithmetic mean as Float, or nil when the list is empty. T must be Int or Float.
+  fn average() -> Float?
   fn copy() -> [T]
   fn iter() -> Iterator<T>
 }
 extern class Map<K, V>: Iterable<(K, V)> {
-  init()
+  new()
   get length: Int
   get isEmpty: Bool
   get keys: [K]
@@ -163,8 +197,8 @@ extern class Map<K, V>: Iterable<(K, V)> {
   fn iter() -> Iterator<(K, V)>
 }
 extern class Set<T>: Iterable<T> {
-  init()
-  init(items: [T])
+  new()
+  new(items: [T])
   get length: Int
   get isEmpty: Bool
   fn add(item: T)
@@ -191,6 +225,7 @@ extern class Range: Iterable<Int> {
   get last: Int?
   fn contains(n: Int) -> Bool
   fn toArray() -> [Int]
+  fn reversed() -> [Int]
   fn iter() -> Iterator<Int>
   fn map<U>(f: (Int) -> U) -> [U]
   fn filter(f: (Int) -> Bool) -> [Int]
@@ -211,7 +246,7 @@ extern class Task<T> {}
 
 class Error: Printable {
   let message: String
-  init(message: String) { self.message = message }
+  new(message: String) { self.message = message }
   fn toString() -> String => f"{typeName(self)}: {self.message}"
 }
 class IoError: Error {}
@@ -225,7 +260,7 @@ class ForeignError: Error {}
 
 ## What `text.extract(kind1, kind2)` gives back when more than one kind is asked for, in the order they appear:
 ## "12 + 3*4".extract(Number, Operator) is [Piece.Number(12.0), Piece.Operator("+"), Piece.Number(3.0), Piece.Operator("*"), Piece.Number(4.0)].
-enum Piece {
+choice Piece {
   Int(Int)
   Float(Float)
   Number(Float)
@@ -234,24 +269,26 @@ enum Piece {
   Bool(Bool)
 }
 
-enum Result<T, E> {
+choice Result<T, E> {
   Ok(T)
   Err(E)
 
-  get isOk: Bool => match self { .Ok(_) => true, .Err(_) => false }
-  get isErr: Bool => match self { .Ok(_) => false, .Err(_) => true }
+  get isOk: Bool => when self { .Ok(_) => true, .Err(_) => false }
+  get isErr: Bool => when self { .Ok(_) => false, .Err(_) => true }
   fn unwrap() -> T {
-    match self {
+    when self {
         .Ok(v) => return v
         .Err(e) => panic(f"called unwrap() on an Err: {e}")
     }
   }
-  fn unwrapOr(fallback: T) -> T => match self { .Ok(v) => v, .Err(_) => fallback }
-  fn ok() -> T? => match self { .Ok(v) => v, .Err(_) => nil }
-  fn err() -> E? => match self { .Ok(_) => nil, .Err(e) => e }
-  fn map<U>(f: (T) -> U) -> Result<U, E> => match self { .Ok(v) => Ok(f(v)), .Err(e) => Err(e) }
-  fn mapErr<F>(f: (E) -> F) -> Result<T, F> => match self { .Ok(v) => Ok(v), .Err(e) => Err(f(e)) }
-  fn andThen<U>(f: (T) -> Result<U, E>) -> Result<U, E> => match self { .Ok(v) => f(v), .Err(e) => Err(e) }
+  fn unwrapOr(fallback: T) -> T => when self { .Ok(v) => v, .Err(_) => fallback }
+  fn ok() -> T? => when self { .Ok(v) => v, .Err(_) => nil }
+  fn err() -> E? => when self { .Ok(_) => nil, .Err(e) => e }
+  get value: T? => when self { .Ok(v) => v, .Err(_) => nil }
+  get error: E? => when self { .Ok(_) => nil, .Err(e) => e }
+  fn map<U>(f: (T) -> U) -> Result<U, E> => when self { .Ok(v) => Ok(f(v)), .Err(e) => Err(e) }
+  fn mapErr<F>(f: (E) -> F) -> Result<T, F> => when self { .Ok(v) => Ok(v), .Err(e) => Err(f(e)) }
+  fn andThen<U>(f: (T) -> Result<U, E>) -> Result<U, E> => when self { .Ok(v) => f(v), .Err(e) => Err(e) }
 }
 
 # ----- Python-style helpers for lists: sum(xs), max(xs), min(xs), and max(a, b) / min(a, b) -----

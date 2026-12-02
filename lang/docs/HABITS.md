@@ -91,7 +91,7 @@ Mycel spelling.
 | `void f()` | `void` is Java — Mycel writes `fn f() { ... }` (no return type needed) |
 | `null` | `null` is JavaScript/Java — Mycel writes `nil` |
 | `i++` | `x++` — Mycel writes `x += 1` |
-| `for (int i = 0; ...; i++)` | Mycel writes `for i in 0..3 { ... }` |
+| `for (int i = 0; ...; i++)` | Mycel writes `for i in 0..2 { ... }` (`0..2` includes 2) |
 | `extends / implements` | `extends` is Java — Mycel writes `class B: A { ... }` |
 | `class Foo { }` | works: the same shape |
 | `if (x) { } else { }` | works: the same (parentheses are optional) |
@@ -107,7 +107,7 @@ Mycel spelling.
 | `nil` | works: the same |
 | `// comments` | comments start with `#` in Mycel (`//` is whole-number division) |
 | `struct Foo { }` | works: the same shape |
-| `for i := range / for ... range` | works: `for i in 0..3 { }` (and `for x in items`) |
+| `for i := range / for ... range` | works: `for i in 0..2 { }` (and `for x in items`) |
 | `x := 5` | `:=` is Go — Mycel writes `let x = 5` |
 | `func f() {}` | `func` is Go/Swift — Mycel writes `fn f() { ... }` |
 | `fmt.Println(x)` | `fmt.Println` is Go — Mycel writes `print(x)` |
@@ -130,7 +130,7 @@ Mycel spelling.
 | `match x { A => .. }` | works: the same |
 | `enum and struct` | works: the same |
 | `Result and ?` | works: the same |
-| `for i in 0..n` | works: the same |
+| `for i in 0..n` | works, but `0..n` includes `n` (Rust stops before it): write `0..n - 1`, or `list.indices` for positions |
 | `if let Some(x) = y` | works: `if let x = y { }` |
 | `let mut x = 5` | `let mut` is Rust — Mycel writes `var x = 5` |
 | `println!("{}", x)` | `println!` is Rust — Mycel writes `print(x)` |
@@ -150,7 +150,7 @@ Mycel spelling.
 | `"\(x)" interpolation` | `\(x)` is Swift — Mycel writes f"v {x}" |
 | `guard let x = y else { return }` | `guard` is Swift — Mycel writes `if x == nil { return }` or `if let v = x { ... }` |
 | `switch x { case .a: }` | `switch` — Mycel writes `match x { .a => ... }` |
-| `for i in 0..<n` | `..<` is Swift — Mycel's `0..3` already excludes the end (`0..=3` includes it) |
+| `for i in 0..<n` | `..<` is Swift — Mycel's `a..b` includes both ends (write `0..n - 1`, or `list.indices` for list positions) |
 | `extension Foo { }` | `extension` is Swift — Mycel writes `extend Int { ... }` |
 | `let / var` | works: the same |
 | `if let x = y { }` | works: the same |

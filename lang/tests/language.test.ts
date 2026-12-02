@@ -182,7 +182,7 @@ fn risky(n: Int) { if n == 1 { throw NotFound("one") }\n if n == 2 { throw Bad("
 fn main() {
   print(sum("1", "2"))
   print(sum("1", "x"))
-  for n in 0..3 {
+  for n in 0..2 {
     try { risky(n)\n print(f"ok {n}") }
     catch e: NotFound { print(f"nf {e.message}") }
     catch e { print(f"other {e.message}") }
@@ -210,7 +210,7 @@ fn main() {
   var a = [3, 1, 2]
   a.push(0)
   print(a.sorted())
-  print(a[1..3])
+  print(a[1..2])
   var m: {String: Int} = {}
   m["x"] = 1
   m["y"] = 2
@@ -223,7 +223,7 @@ fn main() {
   let (p, q) = (1, 2)
   [p, q] = [q, p]
   print(f"{p}{q}")
-  print("abcdef"[1..4])
+  print("abcdef"[1..3])
 }`;
   const o = await out(src.replace("[p, q] = [q, p]", "(p, q) = (q, p)").replace("let (p, q)", "var (p, q)"));
   assert.equal(o, "[0, 1, 2, 3]\n[1, 2]\n1\ntrue\nx=1;y=2;\n3\n21\nbcd");

@@ -1,5 +1,5 @@
 # A struct is an immutable value form
-struct Point { let x: Int, y: Int }
+record Point { let x: Int, y: Int }
 
 p1 = Point(x: 10, y: 20)
 p2 = p1.with(y: 50)
@@ -11,7 +11,7 @@ class Hero {
   let name: String
   var health: Int = 100
 
-  init(name: String) {
+  new(name: String) {
     self.name = name
   }
 

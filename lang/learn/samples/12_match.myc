@@ -1,8 +1,9 @@
+# mycel: ranges=inclusive
 fn describeHttp(code: Int) -> String {
-  return match code {
+  return when code {
     200 => "OK: Success"
     404 => "Not Found"
-    500..=599 => "Server Error"
+    500..599 => "Server Error"
     _ => f"Other status: {code}"
   }
 }

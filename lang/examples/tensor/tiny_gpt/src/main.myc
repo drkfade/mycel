@@ -1,3 +1,4 @@
+# mycel: ranges=inclusive
 import fs
 import time
 import tensor
@@ -12,7 +13,7 @@ let batch = 32
 let steps = 600
 let learning_rate = 0.01
 
-struct Block {
+record Block {
   let ln1_g: Tensor, ln1_b: Tensor
   let wq: Tensor, wk: Tensor, wv: Tensor, wo: Tensor
   let bq: Tensor, bk: Tensor, bv: Tensor, bo: Tensor
@@ -20,7 +21,7 @@ struct Block {
   let w1: Tensor, b1: Tensor, w2: Tensor, b2: Tensor
 }
 
-struct Model {
+record Model {
   let tok: Tensor, pos: Tensor
   let blocks: [Block]
   let lnf_g: Tensor, lnf_b: Tensor
@@ -51,7 +52,7 @@ fn new_block() -> Block {
 
 fn new_model(vocab: Int) -> Model {
   var blocks: [Block] = []
-  for i in 0..layers {
+  for i in 0..layers - 1 {
     blocks.push(new_block())
   }
   return Model(
@@ -107,7 +108,7 @@ fn loss_on(m: Model, text: [Int], starts: [Int]) -> Tensor {
   var inputs: [Int] = []
   var targets: [Int] = []
   for s in starts {
-    for j in 0..context {
+    for j in 0..context - 1 {
       inputs.push(text[s + j])
       targets.push(text[s + j + 1])
     }
@@ -118,7 +119,7 @@ fn loss_on(m: Model, text: [Int], starts: [Int]) -> Tensor {
 
 fn random_starts(count: Int, limit: Int) -> [Int] {
   var starts: [Int] = []
-  for i in 0..count {
+  for i in 0..count - 1 {
     starts.push((tensor.random() * limit.toFloat()).toInt())
   }
   return starts
@@ -131,7 +132,7 @@ fn id_of(alphabet: [String], c: Char) -> Int {
 fn generate(m: Model, alphabet: [String], first: Int, newline: Int) -> String {
   var ids = [newline, first]
   var out = f"{alphabet[first]}"
-  for i in 0..20 {
+  for i in 0..20 - 1 {
     let window = ids.slice(max(0, ids.length - context), ids.length)
     let logits = forward(m, window, 1, window.length)
     let last = logits.reshape([window.length, alphabet.length]).rows(window.length - 1, window.length)
@@ -178,7 +179,7 @@ fn main() {
   let opt = tensor.adam(params, learning_rate)
 
   let started = time.monotonicMs()
-  for step in 0..=steps {
+  for step in 0..steps {
     opt.zeroGrad()
     let loss = loss_on(model, train_text, random_starts(batch, train_text.length - context - 1))
     if step % 100 == 0 {
@@ -191,7 +192,7 @@ fn main() {
   let seconds = (time.monotonicMs() - started) / 1000.0
   print(f"trained {steps} steps in {seconds:.1f} seconds")
 
-  for i in 0..8 {
+  for i in 0..8 - 1 {
     print(generate(model, alphabet, 1 + i * 3, newline))
   }
 }

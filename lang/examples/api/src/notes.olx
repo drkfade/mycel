@@ -1,16 +1,16 @@
 import http
 import json
 
-pub struct Note { let id: Int, title: String }
+public record Note { let id: Int, title: String }
 
 ## In-memory notes with a REST interface:  GET /notes  POST /notes  GET|DELETE /notes/<id>
-pub class NotesApi {
+public class NotesApi {
   var notes: [Note] = []
   var nextId = 1
 
   fn handle(req: http.Request) -> http.Response {
-    let parts = req.path.split("/").filter((p) => !p.isEmpty)
-    if parts.isEmpty || parts[0] != "notes" { return error(404, "no such route") }
+    let parts = req.path.split("/").filter((p) => not p.isEmpty)
+    if parts.isEmpty or parts[0] != "notes" { return error(404, "no such route") }
     if parts.length == 1 {
       if req.method == "GET" { return http.jsonResponse(json.Json.Arr(self.notes.map((n) => noteJson(n)))) }
       if req.method == "POST" { return self.create(req) }
@@ -29,11 +29,11 @@ pub class NotesApi {
   }
 
   fn create(req: http.Request) -> http.Response {
-    match req.json() {
+    when req.json() {
         .Err(e) => return error(400, f"body is not JSON: {e.message}")
         .Ok(body) => {
         let title = body.get("title")?.asString
-        if title == nil || title.trim().isEmpty { return error(422, "\"title\" is required") }
+        if title == nil or title.trim().isEmpty { return error(422, "\"title\" is required") }
         let note = Note(id: self.nextId, title: title)
         self.nextId += 1
         self.notes.push(note)

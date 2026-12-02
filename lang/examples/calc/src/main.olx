@@ -6,7 +6,7 @@ fn main() {
   var inputs = env.args()
   if inputs.isEmpty { inputs = ["1 + 2 * 3", "2 ^ 3 ^ 2", "-(4 - 6) * sqrt(16)", "max(3, pi) / 0", "2 +", "10 % 4 + foo"] }
   for text in inputs {
-    match eval.calc(text, vars) {
+    when eval.calc(text, vars) {
         .Ok(v) => print(f"{text} = {v}")
         .Err(e) => print(f"{text} -> error: {e.message}")
     }

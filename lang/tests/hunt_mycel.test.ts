@@ -50,7 +50,7 @@ test("BQ-mycel-6: for x in range(10) gives habit diagnostic for range", () => {
   const r = check({ source: 'for x in range(10) { print(x) }' });
   assert.equal(r.ok, false);
   const diag = r.diagnostics[0];
-  assert.match(diag.message ?? "", /`range\(n\)` is Python — Mycel writes `0\.\.n`/);
+  assert.match(diag.message ?? "", /`range\(n\)` is Python — Mycel writes `0\.\.n - 1`/);
 });
 
 test("BQ-mycel-7: same-line elif identifies elif as Python habit for else if", () => {
@@ -340,7 +340,7 @@ print(s[..-6])
 `;
   const res = await run({ source: src });
   assert.equal(res.ok, true, res.error?.human || res.error?.message);
-  assert.equal(res.output, "[30, 40]\n[10, 20, 30]\n[20, 30]\nworld\nhello\n");
+  assert.equal(res.output, "[30, 40]\n[10, 20, 30, 40]\n[20, 30, 40]\nworld\nhello \n");
 });
 
 test("BQ-mycel-26: Array.at, removeAt, and insert support negative indexing from the end", async () => {

@@ -1,5 +1,5 @@
 # Structs, immutable let, mutable var, and functions
-struct Vec2 {
+record Vec2 {
   let x: Float
   let y: Float
 

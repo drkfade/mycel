@@ -380,19 +380,19 @@ left table times a column of the right table: the dot product from lesson 7, don
 <p>The example multiplies the same two tables twice. The function <code>matmul_by_loops</code> uses three nested loops,
 the way you would write it by hand. <code>a.matmul(b)</code> does the same job in the package. The answers match.</p>
 <pre class="static excerpt"><code>fn matmul_by_loops(a: [[Float]], b: [[Float]]) -&gt; [[Float]] {
-    var rows: [[Float]] = []
-    for i in 0..a.length {
-        var row: [Float] = []
-        for j in 0..b[0].length {
-            var total = 0.0
-            for k in 0..b.length {
-                total += a[i][k] * b[k][j]
-            }
-            row.push(total)
-        }
-        rows.push(row)
+  var rows: [[Float]] = []
+  for i in a.indices {
+    var row: [Float] = []
+    for j in b[0].indices {
+      var total = 0.0
+      for k in b.indices {
+        total += a[i][k] * b[k][j]
+      }
+      row.push(total)
     }
-    return rows
+    rows.push(row)
+  }
+  return rows
 }</code></pre>`,
     out: `a list: shape [3], 3 numbers
 tensor([[0.0, 1.0, 2.0],
@@ -468,17 +468,17 @@ answer is right. Each round of training does five things: clear the old gradient
 call <code>backward()</code>, and let the <b>optimizer</b> move the weights. Here the optimizer is Adam. It uses the
 gradients to choose each move, and the <code>0.1</code> is the learning rate: the largest move it may make.</p>
 <p>These are the lines that do the learning:</p>
-<pre class="static excerpt"><code>    for step in 0..=300 {
-        opt.zeroGrad()
-        let guess = (inputs.matmul(weights) + bias).sigmoid()
-        let error = guess - targets
-        let loss = (error * error).mean()
-        if step % 100 == 0 {
-            print(f"step {step:>3}  loss {loss.item():.4f}")
-        }
-        loss.backward()
-        opt.step()
-    }</code></pre>`,
+<pre class="static excerpt"><code>  for step in 0..300 {
+    opt.zeroGrad()
+    let guess = (inputs.matmul(weights) + bias).sigmoid()
+    let error = guess - targets
+    let loss = (error * error).mean()
+    if step % 100 == 0 {
+      print(f"step {step:>3}  loss {loss.item():.4f}")
+    }
+    loss.backward()
+    opt.step()
+  }</code></pre>`,
     out: `x = 1.0, 3x + 2 = 5.0, y = 25.0
 dy/dx = 30.0
 step   0  loss 0.2500
@@ -536,20 +536,20 @@ current letter in your examples. Stop when you pick the dot again. That is the w
 column is the letter after it. Dividing each row by its total gives the chance of each next letter. Counts have become a
 model, with no learning at all.</p>
 <p>The counting loop reads each name with a dot at both ends and adds one to the right cell for every pair:</p>
-<pre class="static excerpt"><code>    for name in names {
-        var word = ["."]
-        for c in name.chars() {
-            word.push(f"{c}")
-        }
-        word.push(".")
-        for i in 0..(word.length - 1) {
-            let a = alphabet.indexOf(word[i])!
-            let b = alphabet.indexOf(word[i + 1])!
-            counts[a][b] += 1
-            xs.push(a)
-            ys.push(b)
-        }
-    }</code></pre>
+<pre class="static excerpt"><code>  for name in names {
+    var word = ["."]
+    for c in name.chars() {
+      word.push(f"{c}")
+    }
+    word.push(".")
+    for i in 0..(word.length - 1 - 1) {
+      let a = alphabet.indexOf(word[i])!
+      let b = alphabet.indexOf(word[i + 1])!
+      counts[a][b] += 1
+      xs.push(a)
+      ys.push(b)
+    }
+  }</code></pre>
 <p>A pair that never appears would get a chance of zero, and no name could ever use it. So the example adds 1 to every
 count first. This is called <b>add-one smoothing</b>.</p>
 <p><b>Step two: learn.</b> The same table can be learned with gradients. It becomes a grid of weights, and the loss is
@@ -627,14 +627,14 @@ the values of the words it looked at, with the biggest blend from the words with
 word can see it. That is what lets a model write one word at a time.</p>
 <p>The heart of the attention step is these lines:</p>
 <pre class="static excerpt"><code>fn attend(x: Tensor, wq: Tensor, wk: Tensor, wv: Tensor) -> Tensor {
-    let q = x.matmul(wq)
-    let k = x.matmul(wk)
-    let v = x.matmul(wv)
-    let scale = 1.0 / (3.0).sqrt()
-    let scores = q.matmul(k.transpose()) * scale
-    let masked = scores + tensor.causalMask(4)
-    let weights = masked.softmax()
-    return weights.matmul(v)
+  let q = x.matmul(wq)
+  let k = x.matmul(wk)
+  let v = x.matmul(wv)
+  let scale = 1.0 / (3.0).sqrt()
+  let scores = q.matmul(k.transpose()) * scale
+  let masked = scores + tensor.causalMask(4)
+  let weights = masked.softmax()
+  return weights.matmul(v)
 }</code></pre>`,
     out: `queries (what each word looks for)
     2.00    0.00    1.00
@@ -749,12 +749,12 @@ let steps = 20
 let learning_rate = 0.01</code></pre>
 <p><b>A block.</b> Each block holds the weights for one round of attention and one small network. Its names say what
 they are: <code>wq</code>, <code>wk</code> and <code>wv</code> make the queries, keys and values from lesson 14.</p>
-<pre class="static excerpt"><code>struct Block {
-    let ln1_g: Tensor, ln1_b: Tensor
-    let wq: Tensor, wk: Tensor, wv: Tensor, wo: Tensor
-    let bq: Tensor, bk: Tensor, bv: Tensor, bo: Tensor
-    let ln2_g: Tensor, ln2_b: Tensor
-    let w1: Tensor, b1: Tensor, w2: Tensor, b2: Tensor
+<pre class="static excerpt"><code>record Block {
+  let ln1_g: Tensor, ln1_b: Tensor
+  let wq: Tensor, wk: Tensor, wv: Tensor, wo: Tensor
+  let bq: Tensor, bk: Tensor, bv: Tensor, bo: Tensor
+  let ln2_g: Tensor, ln2_b: Tensor
+  let w1: Tensor, b1: Tensor, w2: Tensor, b2: Tensor
 }</code></pre>
 <p>The weights start as small random numbers (<code>randnStd</code> with a spread of 0.02), so the model starts knowing
 nothing. Layer-norm scales start at 1 and shifts at 0. Training will move them.</p>
@@ -763,82 +763,82 @@ values for all letters at once. <code>reshape</code> and <code>permute</code> sp
 8 numbers, so each head does its own attention, the way lesson 14 did it. The causal mask from lesson 14 is added to
 the scores. The heads are then joined back together.</p>
 <pre class="static excerpt"><code>fn attention(b: Block, x: Tensor, mask: Tensor) -> Tensor {
-    let n = x.shape[0]
-    let t = x.shape[1]
-    let d = embed.div(heads)
-    let q = (x.matmul(b.wq) + b.bq).reshape([n, t, heads, d]).permute([0, 2, 1, 3])
-    let k = (x.matmul(b.wk) + b.bk).reshape([n, t, heads, d]).permute([0, 2, 1, 3])
-    let v = (x.matmul(b.wv) + b.bv).reshape([n, t, heads, d]).permute([0, 2, 1, 3])
-    let scores = q.matmul(k.permute([0, 1, 3, 2])) * (1.0 / d.toFloat().sqrt()) + mask
-    let mixed = scores.softmax().matmul(v)
-    let joined = mixed.permute([0, 2, 1, 3]).reshape([n, t, embed])
-    return joined.matmul(b.wo) + b.bo
+  let n = x.shape[0]
+  let t = x.shape[1]
+  let d = embed.div(heads)
+  let q = (x.matmul(b.wq) + b.bq).reshape([n, t, heads, d]).permute([0, 2, 1, 3])
+  let k = (x.matmul(b.wk) + b.bk).reshape([n, t, heads, d]).permute([0, 2, 1, 3])
+  let v = (x.matmul(b.wv) + b.bv).reshape([n, t, heads, d]).permute([0, 2, 1, 3])
+  let scores = q.matmul(k.permute([0, 1, 3, 2])) * (1.0 / d.toFloat().sqrt()) + mask
+  let mixed = scores.softmax().matmul(v)
+  let joined = mixed.permute([0, 2, 1, 3]).reshape([n, t, embed])
+  return joined.matmul(b.wo) + b.bo
 }</code></pre>
 <p><b>One block.</b> The input goes through attention and the result is added back to the input. Then it goes through
 a small network (widen, GELU, narrow) and that result is added back too. Adding the input back means each block only has
 to learn a change, which keeps deep stacks trainable.</p>
 <pre class="static excerpt"><code>fn block_forward(b: Block, x: Tensor, mask: Tensor) -> Tensor {
-    let a = x + attention(b, x.layerNorm(b.ln1_g, b.ln1_b), mask)
-    let h = (a.layerNorm(b.ln2_g, b.ln2_b).matmul(b.w1) + b.b1).gelu()
-    return a + h.matmul(b.w2) + b.b2
+  let a = x + attention(b, x.layerNorm(b.ln1_g, b.ln1_b), mask)
+  let h = (a.layerNorm(b.ln2_g, b.ln2_b).matmul(b.w1) + b.b1).gelu()
+  return a + h.matmul(b.w2) + b.b2
 }</code></pre>
 <p><b>The whole model.</b> Each letter becomes its token vector, and its position in the window gets a position vector,
 which is added on. The blocks run in turn. A last layer norm and a matrix called the head turn each position into 25
 scores, one per character, and the highest score is the model's favourite next letter.</p>
 <pre class="static excerpt"><code>fn forward(m: Model, ids: [Int], n: Int, t: Int) -> Tensor {
-    let positions = tensor.arange(t).toList().map((p) => p.toInt())
-    let mask = tensor.causalMask(t)
-    var x = (m.tok.indexSelect(ids).reshape([n, t, embed]) + m.pos.indexSelect(positions))
-    for b in m.blocks {
-        x = block_forward(b, x, mask)
-    }
-    return x.layerNorm(m.lnf_g, m.lnf_b).matmul(m.head_w) + m.head_b
+  let positions = tensor.arange(t).toList().map((p) => p.toInt())
+  let mask = tensor.causalMask(t)
+  var x = (m.tok.indexSelect(ids).reshape([n, t, embed]) + m.pos.indexSelect(positions))
+  for b in m.blocks {
+    x = block_forward(b, x, mask)
+  }
+  return x.layerNorm(m.lnf_g, m.lnf_b).matmul(m.head_w) + m.head_b
 }</code></pre>
 <p><b>The loss.</b> Training takes random windows of 16 letters from the training names. The target at each position is
 the letter after it, so one window gives 16 training examples. <code>crossEntropy</code> measures how much probability
 the model gave to the right letters, as in lesson 13.</p>
 <pre class="static excerpt"><code>fn loss_on(m: Model, text: [Int], starts: [Int]) -> Tensor {
-    var inputs: [Int] = []
-    var targets: [Int] = []
-    for s in starts {
-        for j in 0..context {
-            inputs.push(text[s + j])
-            targets.push(text[s + j + 1])
-        }
+  var inputs: [Int] = []
+  var targets: [Int] = []
+  for s in starts {
+    for j in 0..context - 1 {
+      inputs.push(text[s + j])
+      targets.push(text[s + j + 1])
     }
-    let logits = forward(m, inputs, starts.length, context)
-    return logits.crossEntropy(targets)
+  }
+  let logits = forward(m, inputs, starts.length, context)
+  return logits.crossEntropy(targets)
 }</code></pre>
 <p><b>Training.</b> The loop is the same five steps as lesson 12. The held-out loss is measured on names the model never
 trains on, which is the fair check from lesson 10.</p>
-<pre class="static excerpt"><code>    for step in 0..=steps {
-        opt.zeroGrad()
-        let loss = loss_on(model, train_text, random_starts(batch, train_text.length - context - 1))
-        if step % 10 == 0 {
-            let held = loss_on(model, check_text, random_starts(batch, check_text.length - context - 1))
-            print(f"step {step:>4}  train loss {loss.item():.3f}  held-out loss {held.item():.3f}")
-        }
-        loss.backward()
-        opt.step()
-    }</code></pre>
+<pre class="static excerpt"><code>  for step in 0..steps {
+    opt.zeroGrad()
+    let loss = loss_on(model, train_text, random_starts(batch, train_text.length - context - 1))
+    if step % 10 == 0 {
+      let held = loss_on(model, check_text, random_starts(batch, check_text.length - context - 1))
+      print(f"step {step:>4}  train loss {loss.item():.3f}  held-out loss {held.item():.3f}")
+    }
+    loss.backward()
+    opt.step()
+  }</code></pre>
 <p><b>Generating.</b> Start from one letter, feed the last 16 letters back into the model, sample the next letter from its
 probabilities, and stop at the end marker. Sampling means a letter with 30% chance is picked about 3 times in 10, so the
 output is new each time but follows the patterns it learned.</p>
 <pre class="static excerpt"><code>fn generate(m: Model, alphabet: [String], first: Int, newline: Int) -> String {
-    var ids = [newline, first]
-    var out = f"{alphabet[first]}"
-    for i in 0..20 {
-        let window = ids.slice(max(0, ids.length - context), ids.length)
-        let logits = forward(m, window, 1, window.length)
-        let last = logits.reshape([window.length, alphabet.length]).rows(window.length - 1, window.length)
-        let next = tensor.sample(last.softmax().reshape([alphabet.length]))
-        if next == newline {
-            return out
-        }
-        ids.push(next)
-        out += f"{alphabet[next]}"
+  var ids = [newline, first]
+  var out = f"{alphabet[first]}"
+  for i in 0..20 - 1 {
+    let window = ids.slice(max(0, ids.length - context), ids.length)
+    let logits = forward(m, window, 1, window.length)
+    let last = logits.reshape([window.length, alphabet.length]).rows(window.length - 1, window.length)
+    let next = tensor.sample(last.softmax().reshape([alphabet.length]))
+    if next == newline {
+      return out
     }
-    return out
+    ids.push(next)
+    out += f"{alphabet[next]}"
+  }
+  return out
 }</code></pre>
 <p>The example above is the short run, 20 steps. It takes a couple of seconds, so you can see the loss fall and check the
 output. The names are still poor. The full run uses 600 steps. Change <code>steps</code> to 600 and run it again, or use
@@ -895,7 +895,7 @@ five free sets: made-up names, Mycel programs, chat lines, weather sentences and
 with one item per line, and each is under 300 KB.</p>
 <p>Download <a href="/mycel/learn/ai/data/weather.txt" download>weather.txt</a> and save it in the same folder as your
 lesson 15 file. Then change the one line that reads the file, so it names the new file:</p>
-<pre class="static excerpt"><code>    let raw = fs.readText("names.txt").unwrap()</code></pre>
+<pre class="static excerpt"><code>  let raw = fs.readText("names.txt").unwrap()</code></pre>
 <p>Run it as before. The example runs 20 steps, which takes a few seconds, and prints the loss at each step. For the full
 run, change <code>let steps = 20</code> to <code>let steps = 600</code>. The page lists the real full-run loss for each set:
 for <code>weather.txt</code> it ends at a training loss of 0.685 and a held-out loss of 0.651.</p>
@@ -952,15 +952,15 @@ Count neighboring pairs in the training words, merge the most frequent pair, and
 in order. Apply those same merges to validation text and to new input.</p>
 <p>This toy version starts with ASCII characters and keeps each word separate. The first pair to appear wins a
 tie. A real tokenizer also handles whitespace, punctuation and every possible input byte.</p>
-<pre class="static excerpt"><code>    for round in 0..rounds {
-        let (left, right) = best_pair(words)
-        if left == "" {
-            break
-        }
-        words = words.map((parts) =&gt; merge_pair(parts, left, right))
-        encoded = merge_pair(encoded, left, right)
-        print(f"merge {left} + {right}")
-    }</code></pre>
+<pre class="static excerpt"><code>  for round in 0..rounds - 1 {
+    let (left, right) = best_pair(words)
+    if left == "" {
+      stop
+    }
+    words = words.map((parts) =&gt; merge_pair(parts, left, right))
+    encoded = merge_pair(encoded, left, right)
+    print(f"merge {left} + {right}")
+  }</code></pre>
 
 <h3>Run about one million parameters in Mycel</h3>
 <p>Use the tensor project from lesson 11. Save the <a href="/mycel/learn/ai/data/16_train_small.myc" download>training

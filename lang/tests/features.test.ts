@@ -12,7 +12,7 @@ fn main() {
   if true { let x = x + 10\n print(x) }
   print(x + y)
   var fs: [() -> Int] = []
-  for i in 0..3 { fs.push(() => i * 10) }
+  for i in 0..2 { fs.push(() => i * 10) }
   print(fs.map((f) => f()))
 }`;
   assert.equal(await out(src), "11\n3\n[0, 10, 20]");
@@ -364,15 +364,15 @@ fn main() {
 test("WO111 20d: ranges act like lists: (1..5).map(...), .filter, .sum(), len(1..5)", async () => {
   const src = `
 fn main() {
-  let mapped = (1..5).map((x) => x * 10)
+  let mapped = (1..4).map((x) => x * 10)
   print(mapped)
-  let filtered = (1..5).filter((x) => x % 2 == 0)
+  let filtered = (1..4).filter((x) => x % 2 == 0)
   print(filtered)
+  print((1..4).sum())
+  print(len(1..4))
   print((1..5).sum())
   print(len(1..5))
-  print((1..=5).sum())
-  print(len(1..=5))
-  print(sum(1..5))
+  print(sum(1..4))
 }
 `;
   assert.equal(await out(src), "[10, 20, 30, 40]\n[2, 4]\n10\n4\n15\n5\n10");
@@ -397,7 +397,7 @@ print(f"{"x" if true else "y"}")
   const bad: [string, RegExp, RegExp][] = [
     ["let s = #[1, 2]", /`#\[\.\.\.\]` is not Mycel syntax/, /Set\(\[1, 2\]\)/],
     ["let m = {:}", /`\{:\}` is not Mycel syntax/, /write `\{\}`/],
-    ["let x = if true then 1 else 2", /`then` is not Mycel syntax/, /if cond \{ a \} else \{ b \}/],
+    ["let x = if true then 1 else 2", /`if \.\.\. then \.\.\.` is not Mycel syntax/, /if cond \{ a \} else \{ b \}/],
     ["let y = if true { 1 }", /needs an `else`/, /else/],
     ["let z = 1 if true", /needs an `else`/, /else/],
     ["let w = if true { let a = 1\na } else { 2 }", /one expression in each branch/, /function/],

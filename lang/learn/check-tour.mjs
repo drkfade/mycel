@@ -6,11 +6,14 @@
 //   4. every runnable code sample on /mycel/ and /mycel/docs/ compiles and runs cleanly in the playground bundle;
 //   5. every internal link and #anchor resolves; every page's tags balance, ids are unique, and nav links /mycel/docs/.
 // Run: node lang/learn/check-tour.mjs [--online]   (also run at the end of check.mjs)
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import vm from "node:vm";
-import { loadLessons, render, splice, pagePath, mycelDir, htmlPages, stamp, learnDir } from "./build-tour.mjs";
+import { loadLessons, render, splice, pagePath, appPagePath, renderAppPage, mycelDir, htmlPages, stamp, learnDir } from "./build-tour.mjs";
+import glossary from "../../site/public/mycel/glossary.js";
+import { projects } from "./app-course.mjs";
 import { renderDocs, spliceDocs, docsPagePath } from "./build-docs.mjs";
 
 const require = createRequire(import.meta.url);
@@ -164,7 +167,7 @@ ok(`verified ${mistakeChecks} commonMistakes sampleWrong explanations across all
 
 // 3. pages in sync with generators, path renders all lessons, assets stamped, zero external requests
 const page = fs.readFileSync(pagePath, "utf8");
-if (splice(page, render(lessons, levels)) !== page) fail("learn/index.html is out of date with lessons.js: run node lang/learn/build-tour.mjs");
+if (stamp(splice(page, render(lessons, levels))) !== page) fail("learn/index.html is out of date with lessons.js: run node lang/learn/build-tour.mjs");
 else ok("learn/index.html static levels + lessons match lessons.js");
 // Owner 28 Nov: the exercise editor starts empty (starter = ghost placeholder + Example box), never prefilled.
 {
@@ -191,14 +194,48 @@ ok("Mycel pages and course assets make zero external requests");
 
 const docsPage = fs.readFileSync(docsPagePath, "utf8");
 const builtDocs = renderDocs();
-if (spliceDocs(docsPage, builtDocs.html) !== docsPage) fail("docs/index.html is out of date with lang/docs/: run node lang/learn/build-docs.mjs");
+if (stamp(spliceDocs(docsPage, builtDocs.html)) !== docsPage) fail("docs/index.html is out of date with lang/docs/: run node lang/learn/build-docs.mjs");
 else ok(`docs/index.html matches lang/docs/ (${builtDocs.sectionCount} sections)`);
 
 const pages = htmlPages();
 for (const p of pages) {
   const h = fs.readFileSync(p, "utf8");
+  glossary.validate(h);
   if (stamp(h) !== h) fail(`${path.relative(mycelDir, p)}: stale ?v= stamp (run build-tour.mjs)`);
   if (!h.includes('href="/mycel/docs/"')) fail(`${path.relative(mycelDir, p)}: missing /mycel/docs/ link in nav`);
+}
+{
+  assert.throws(() => glossary.markup('<p><span data-glossary="made-up-key">something</span></p>'), /Unknown Mycel glossary key made-up-key/);
+  const marked = glossary.markup("<p>A variable holds a value. A variable has a name.</p><pre>let variable = 4</pre>");
+  assert.match(marked, /aria-describedby="mycel-glossary-variable">variable<\/button>/);
+  assert.equal(glossary.markup(marked), marked);
+  assert.match(marked, /<pre>let variable = 4<\/pre>/);
+  assert.match(glossary.diagnostics("error: the type of this variable is unknown\n  1 | variable"), /data-glossary="type"/);
+  ok("glossary checks term keys, accessible descriptions, unchanged code samples, and diagnostics");
+}
+
+const projectsPage = fs.readFileSync(appPagePath, "utf8");
+if (projectsPage !== renderAppPage()) fail("learn/apps/index.html is out of date: run node lang/learn/build-tour.mjs");
+if (!page.includes('href="/mycel/learn/apps/"')) fail("learn page is missing the build-an-app course link");
+for (const lesson of projects.lessons) {
+  const r = await run(lesson.code, lesson.inputs || []);
+  if (!r.ok || r.needInput || (lesson.out !== undefined && r.output.trimEnd() !== lesson.out)) {
+    fail(`build an app ${lesson.id}: starter failed: ${r.diagnosticsText || r.error?.human || r.output}`);
+  } else if (!await grade(lesson, lesson.code)) fail(`build an app ${lesson.id}: starter passes the exercise`);
+  else {
+    const problem = await grade(lesson, lesson.solution);
+    if (problem) fail(`build an app ${lesson.id}: solution failed: ${problem}`);
+    else ok(`build an app ${lesson.id}: starter runs; exercise rejects starter and passes solution (${lesson.tests.length} checks)`);
+  }
+}
+{
+  const st = ML.loadState();
+  const before = JSON.stringify(st.badges);
+  for (const lesson of projects.lessons) ML.completeLesson(st, "projects", lesson, { allItems: projects.lessons });
+  const restored = ML.importProgressCode(ML.exportProgressCode(st));
+  if (!restored.ok || !ML.courseProgress(ML.trackState(restored.state, "projects"), projects.lessons).finished
+      || JSON.stringify(st.badges) !== before) fail("project completion should persist without awarding badges");
+  else ok("project course completion persists without badges");
 }
 const playPage = fs.readFileSync(path.join(mycelDir, "play/index.html"), "utf8");
 const playV = (playPage.match(/worker\.js\?v=([0-9a-z]+)/) || [])[1];

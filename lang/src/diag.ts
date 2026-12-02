@@ -20,6 +20,13 @@ export class Source {
 
 export interface Span { src: Source; start: number; end: number }
 
+export interface ExactFix { span: Span; replacement: string }
+export const exactFix = (span: Span, replacement: string): ExactFix => ({ span, replacement });
+/** The caller supplies the start of the token, even when the diagnostic underlines a wider expression. */
+export function tokenFix(src: Source, start: number, original: string, replacement: string): ExactFix | undefined {
+  return src.text.startsWith(original, start) ? exactFix({ src, start, end: start + original.length }, replacement) : undefined;
+}
+
 export interface Diagnostic {
   severity: "error" | "warning";
   code: string;
@@ -27,6 +34,7 @@ export interface Diagnostic {
   span?: Span;
   why?: string;
   suggestion?: string;
+  fix?: ExactFix;
   notes?: string[];
 }
 
@@ -34,6 +42,13 @@ export interface DiagnosticJson {
   severity: "error" | "warning"; code: string; message: string;
   file?: string; line?: number; col?: number; endLine?: number; endCol?: number;
   why?: string; suggestion?: string; notes?: string[];
+  fix?: { file: string; range: { start: number; end: number }; replacement: string; original: string };
+}
+
+export function matchesFix(text: string, fix: NonNullable<DiagnosticJson["fix"]>): boolean {
+  const { start, end } = fix.range;
+  return Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && end >= start && end <= text.length
+    && text.slice(start, end) === fix.original && fix.original !== fix.replacement;
 }
 
 export function toJson(d: Diagnostic): DiagnosticJson {
@@ -44,6 +59,10 @@ export function toJson(d: Diagnostic): DiagnosticJson {
   }
   if (d.why) o.why = d.why;
   if (d.suggestion) o.suggestion = d.suggestion;
+  if (d.fix) {
+    const { span: { src, start, end }, replacement } = d.fix;
+    o.fix = { file: src.name, range: { start, end }, replacement, original: src.text.slice(start, end) };
+  }
   if (d.notes?.length) o.notes = d.notes;
   return o;
 }

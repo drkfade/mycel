@@ -11,3 +11,6 @@ print(6 * 7)
 print(7 / 2)
 print(7.div(2))
 print(7 % 2)
+print(20%)
+print(10 *% 200)
+show 6 * 7

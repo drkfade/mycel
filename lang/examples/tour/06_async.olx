@@ -1,3 +1,4 @@
+# mycel: ranges=inclusive
 # async/await, spawn, gather with task, channels.
 import task
 
@@ -21,7 +22,7 @@ async fn main() {
 }
 
 async fn produce(c: task.Channel<Int>) {
-  for i in 1..=4 {
+  for i in 1..4 {
     c.send(i * i)
     await task.sleep(1)
   }

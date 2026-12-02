@@ -36,11 +36,11 @@ let part: Float = 2
 let ratio = whole / part
 let wholeDiv = 7.div(2)
 let maybe: Int? = "42".toInt()
-print(ratio, wholeDiv, maybe ?? 0)`
+print(ratio, wholeDiv, maybe else 0)`
   },
   "3": {
     title: "declarations.myc",
-    code: `struct Point {
+    code: `record Point {
   let x: Int, y: Int
 }
 
@@ -58,22 +58,29 @@ let lengths = {w: len(w) for w in ["mycel", "go", "rust"]}
 fn addOne(x: Int) => x + 1
 print(doubledEvens)
 print(lengths)
-print(41 |> addOne)`
+print(41 then addOne)
+let cart1 = ["Apple", "Mango"]
+let cart2 = ["Kiwi", "Banana"]
+print(["Apple", "Kiwi"] in (cart1 or cart2))
+if "Apple" in (cart1 or cart2) as found {
+  print(f"Apple is in {found}")
+  print(found.value)
+}`
   },
   "5": {
     title: "control.myc",
-    code: `enum Status { Ok(Int), Fail(String) }
+    code: `choice Status { Ok(Int), Fail(String) }
 
 fn describe(s: Status) -> String {
-  return match s {
+  return when s {
     .Ok(code) => f"ok ({code})"
     .Fail(msg) => f"err: {msg}"
   }
 }
 
-outer: for r in 0..3 {
-  for c in 0..3 {
-    if r == 1 && c == 1 { break outer }
+outer: for r in 0..2 {
+  for c in 0..2 {
+    if r == 1 && c == 1 { stop outer }
   }
 }
 print(describe(.Ok(200)), describe(.Fail("missing")))`
@@ -105,7 +112,7 @@ async fn main() {
   spawn worker("fast", a, 5)
   spawn worker("slow", b, 30)
   let (which, msg) = await task.select([a, b])
-  print(which, msg ?? "closed")
+  print(which, msg else "closed")
 }`
   },
   "8": {
@@ -119,7 +126,7 @@ print(m.sqrt(25.0), gcd(18, 24))`
     title: "capabilities.myc",
     code: `import fs
 
-match fs.readText("secret.txt") {
+when fs.readText("secret.txt") {
   .Ok(text) => print(text)
   .Err(err) => print("sandbox blocked:", err.message.contains("denied"))
 }`
@@ -147,7 +154,7 @@ print(tags.toArray().sorted())`
     code: `import json
 
 let order: json.Json = {"id": 42, "items": ["tea", "cake"], "paid": true}
-print(order["items"][0].asString ?? "none")
+print(order["items"][0].asString else "none")
 print(order.stringify())`
   },
   math: {
@@ -209,7 +216,7 @@ print(res.status, res.body)`
     code: `import fs
 
 print(fs.join("src", "main.myc"), fs.extension("main.myc"))
-match fs.readText("notes.txt") {
+when fs.readText("notes.txt") {
   .Ok(text) => print(text)
   .Err(err) => print("denied or missing")
 }`
@@ -225,7 +232,7 @@ print(p.name, p.stem, p.extension)`
     title: "db_demo.myc",
     code: `import db
 
-match db.openKV() {
+when db.openKV() {
   .Ok(kv) => print(kv.count())
   .Err(_) => print("db requires CLI permissions")
 }`

@@ -1,5 +1,5 @@
 # Turns text into tokens. Every failure is a Result, never a crash.
-pub enum Token {
+public choice Token {
   Num(Float)
   Ident(String)
   Op(String)
@@ -8,7 +8,7 @@ pub enum Token {
   Comma
 }
 
-pub fn tokenize(text: String) -> Result<[Token], Error> {
+public fn tokenize(text: String) -> Result<[Token], Error> {
   let chars = text.chars()
   var out: [Token] = []
   var i = 0
@@ -16,18 +16,18 @@ pub fn tokenize(text: String) -> Result<[Token], Error> {
     let c = chars[i]
     if c.isWhitespace {
       i += 1
-    } else if c.isDigit || c == '.' {
+    } else if c.isDigit or c == '.' {
       var j = i
-      while j < chars.length && (chars[j].isDigit || chars[j] == '.') { j += 1 }
+      while j < chars.length and (chars[j].isDigit or chars[j] == '.') { j += 1 }
       let raw = chars.slice(i, j).join("")
-      match Float.parse(raw) {
+      when Float.parse(raw) {
         nil => return Err(Error(f"bad number '{raw}' at column {i + 1}"))
         n => out.push(Token.Num(n!))
       }
       i = j
     } else if c.isLetter {
       var j = i
-      while j < chars.length && (chars[j].isLetter || chars[j].isDigit) { j += 1 }
+      while j < chars.length and (chars[j].isLetter or chars[j].isDigit) { j += 1 }
       out.push(Token.Ident(chars.slice(i, j).join("")))
       i = j
     } else if c == '(' {

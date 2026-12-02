@@ -7,22 +7,22 @@ import fs
 #   app.get("/hello/:name", req => web.text(f"Hi {req.params["name"]}"))
 #   app.run(8000)          # serves until you stop it (plain runs can listen by default)
 
-pub struct Request {
+public record Request {
   let method: String, path: String, params: {String: String}, query: {String: String}, form: {String: String}, headers: {String: String}, body: String
   fn json() -> Result<js.Json, Error> { return js.parse(self.body) }
 }
 
-pub fn text(body: String, status: Int = 200) -> http.Response { return http.text(body, status: status) }
-pub fn html(body: String, status: Int = 200) -> http.Response { return http.Response(status: status, body: body, headers: {"content-type": "text/html; charset=utf-8"}) }
-pub fn json(value: Any, status: Int = 200) -> http.Response { return http.Response(status: status, body: js.encode(value), headers: {"content-type": "application/json"}) }
-pub fn redirect(to: String) -> http.Response { return http.Response(status: 303, body: "", headers: {"location": to}) }
+public fn text(body: String, status: Int = 200) -> http.Response { return http.text(body, status: status) }
+public fn html(body: String, status: Int = 200) -> http.Response { return http.Response(status: status, body: body, headers: {"content-type": "text/html; charset=utf-8"}) }
+public fn json(value: Any, status: Int = 200) -> http.Response { return http.Response(status: status, body: js.encode(value), headers: {"content-type": "application/json"}) }
+public fn redirect(to: String) -> http.Response { return http.Response(status: 303, body: "", headers: {"location": to}) }
 ## Make text safe to put inside HTML (like Python's html.escape): & < > " ' become entities.
-pub fn escape(text: String) -> String { return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;") }
-pub fn notFound(message: String = "not found") -> http.Response { return http.text(message, status: 404) }
+public fn escape(text: String) -> String { return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;") }
+public fn notFound(message: String = "not found") -> http.Response { return http.text(message, status: 404) }
 
-struct Route { let method: String, parts: [String], handler: (Request) -> http.Response }
+record Route { let method: String, parts: [String], handler: (Request) -> http.Response }
 
-fn segments(path: String) -> [String] { return path.split("/").filter(p => !p.isEmpty) }
+fn segments(path: String) -> [String] { return path.split("/").filter(p => not p.isEmpty) }
 
 fn contentType(path: String) -> String {
   let types = {"html": "text/html; charset=utf-8", "css": "text/css", "js": "text/javascript", "json": "application/json", "txt": "text/plain; charset=utf-8", "svg": "image/svg+xml", "md": "text/markdown; charset=utf-8"}
@@ -32,7 +32,7 @@ fn contentType(path: String) -> String {
 extern fn decodeForm(body: String) -> {String: String}
 extern fn runForever(port: Int, handler: (http.Request) -> http.Response)
 
-pub class App {
+public class App {
   var routes: [Route] = []
   var folders: [(String, String)] = []
 
@@ -48,27 +48,27 @@ pub class App {
     let form = if req.headers.get("content-type", "").startsWith("application/x-www-form-urlencoded") { decodeForm(req.body) } else { {} }
     var wrongMethod = false
     for r in self.routes {
-      if r.parts.length != got.length { continue }
+      if r.parts.length != got.length { skip }
       var params: {String: String} = {}
       var matched = true
       for i, part in r.parts {
         if part.startsWith(":") { params[part.substring(1, part.length)] = got[i] }
-        else if part != got[i] { matched = false; break }
+        else if part != got[i] { matched = false; stop }
       }
-      if !matched { continue }
-      if r.method != req.method { wrongMethod = true; continue }
+      if not matched { skip }
+      if r.method != req.method { wrongMethod = true; skip }
       return r.handler(Request(method: req.method, path: req.path, params: params, query: req.query, form: form, headers: req.headers, body: req.body))
     }
     if req.method == "GET" {
       for (prefix, folder) in self.folders {
         let pre = segments(prefix)
-        if got.length <= pre.length || got.slice(0, pre.length) != pre { continue }
+        if got.length <= pre.length or got.slice(0, pre.length) != pre { skip }
         let rest = got.slice(pre.length, got.length)
         if ".." in rest { return text("bad path", status: 400) }
         let file = folder + "/" + rest.join("/")
-        match fs.readText(file) {
+        when fs.readText(file) {
           .Ok(body) => return http.Response(status: 200, body: body, headers: {"content-type": contentType(file)})
-          .Err(_) => continue
+          .Err(_) => skip
         }
       }
     }

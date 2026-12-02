@@ -31,12 +31,13 @@ export const HABITS: Habit[] = [
   A("Python", "a & b, a | b, a - b on sets", "print((Set([1, 2]) & Set([2, 3])).sorted())", "the same; sets are written `Set([1, 2])`"),
   E("Python", "def f(x):", "def f(x) { }", "`def` is Python — Mycel writes `fn f(x) { ... }`"),
   E("Python", "elif", "if true { }\nelif false { }", "`elif` is Python — Mycel writes `else if`"),
-  E("Python", "None", "let x = None", "`None` is Python — Mycel writes `nil`"),
+  A("Python", "None", "let x: Int? = None\nprint(x)", "accepted (alias for `nil`)"),
   E("Python", "True / False", "let x = True", "`True`/`False` are Python — Mycel writes `true` / `false`"),
   E("Python", "if x:", "if true:\n  print(1)", "a `:` block is Python — Mycel blocks use `{ ... }`"),
   E("Python", "lambda x: x + 1", "let f = lambda x: x + 1", "`lambda` is Python — Mycel writes `x => x + 1`"),
-  E("Python", "raise", 'raise Error("x")', "`raise` is Python — Mycel writes `throw`"),
+  A("Python", "raise", 'try { raise Error("x") } catch e { print(e.message) }', "accepted (alias for `throw`)"),
   E("Python", "except", "try { print(1) }\nexcept e { }", "`except` is Python — Mycel writes `catch e { ... }`"),
+  E("Python", "try / else:", "try {\n  let x = 1\n} catch e: Error {\n  print(e)\n} else:\n  print(\"ok\")", "in Mycel `else` in `try` runs on error, unlike Python's `else:`"),
   A("JavaScript", "&&  ||  !", W + "print(a && !b || b)", "the same"),
   A("JavaScript", "x => x + 1", "print([1].map(x => x + 1))", "the same"),
   A("JavaScript", "x?.y and x ?? y", "let x: Int? = nil\nprint(x ?? 1)", "the same"),
@@ -77,9 +78,9 @@ export const HABITS: Habit[] = [
   E("Java", "String / double / boolean as types", "let x: double = 1.0", "`double` is Java — Mycel's decimal type is `Float`"),
   E("Java", "new Foo()", "class Foo { }\nlet f = new Foo()", "`new` is JavaScript/Java — Mycel writes `Foo()`"),
   E("Java", "void f()", "void f() { }", "`void` is Java — Mycel writes `fn f() { ... }` (no return type needed)"),
-  E("Java", "null", "let x = null", "`null` is JavaScript/Java — Mycel writes `nil`"),
+  A("Java", "null", "let x: Int? = null\nprint(x)", "accepted (alias for `nil`)"),
   E("Java", "i++", "var i = 0\ni++", "`x++` — Mycel writes `x += 1`"),
-  E("Java", "for (int i = 0; ...; i++)", "for (int i = 0; i < 3; i++) { }", "Mycel writes `for i in 0..3 { ... }`"),
+  E("Java", "for (int i = 0; ...; i++)", "for (int i = 0; i < 3; i++) { }", "Mycel writes `for i in 0..2 { ... }` (`0..2` includes 2)"),
   E("Java", "extends / implements", "class A { }\nclass B extends A { }", "`extends` is Java — Mycel writes `class B: A { ... }`"),
   A("Java", "class Foo { }", "class Foo {\n  var n: Int = 0\n}\nprint(Foo().n)", "the same shape"),
   A("Java", "if (x) { } else { }", "if (true) { print(1) } else { print(2) }", "the same (parentheses are optional)"),
@@ -90,7 +91,7 @@ export const HABITS: Habit[] = [
   A("Go", "nil", "let x: Int? = nil\nprint(x)", "the same"),
   E("Go", "// comments", "// hi\nprint(1)", "comments start with `#` in Mycel (`//` is whole-number division)"),
   A("Go", "struct Foo { }", "struct P { let x: Int }\nprint(P(x: 1).x)", "the same shape"),
-  A("Go", "for i := range / for ... range", "for i in 0..3 { print(i) }", "`for i in 0..3 { }` (and `for x in items`)"),
+  A("Go", "for i := range / for ... range", "for i in 0..2 { print(i) }", "`for i in 0..2 { }` (and `for x in items`)"),
   E("Go", "x := 5", "x := 5", "`:=` is Go — Mycel writes `let x = 5`"),
   E("Go", "func f() {}", "func f() { }", "`func` is Go/Swift — Mycel writes `fn f() { ... }`"),
   E("Go", "fmt.Println(x)", 'fmt.Println("hi")', "`fmt.Println` is Go — Mycel writes `print(x)`"),
@@ -108,11 +109,11 @@ export const HABITS: Habit[] = [
   A("Rust", "match x { A => .. }", "let x = 1\nprint(match x { 1 => 5, _ => 6 })", "the same"),
   A("Rust", "enum and struct", "enum C { Red, Blue }\nprint(C.Red)", "the same"),
   A("Rust", "Result and ?", "fn f() -> Result<Int, Error> { return Ok(1) }\nfn g() -> Result<Int, Error> { let v = f()?\nreturn Ok(v) }\nprint(g())", "the same"),
-  A("Rust", "for i in 0..n", "for i in 0..2 { print(i) }", "the same"),
+  A("Rust", "for i in 0..n", "for i in 0..2 { print(i) }", "works, but `0..n` includes `n` (Rust stops before it): write `0..n - 1`, or `list.indices` for positions"),
   A("Rust", "if let Some(x) = y", "let y: Int? = 1\nif let x = y { print(x) }", "`if let x = y { }`"),
   E("Rust", "let mut x = 5", "let mut x = 5", "`let mut` is Rust — Mycel writes `var x = 5`"),
   E("Rust", 'println!("{}", x)', 'println!("hi")', "`println!` is Rust — Mycel writes `print(x)`"),
-  E("Rust", "None", "let x = None", "`None` is Python/Rust — Mycel writes `nil`"),
+  A("Rust", "None", "let x: Int? = None\nprint(x)", "accepted (alias for `nil`)"),
   E("Rust", "i32 / u64 / f64 / usize", "let x: i32 = 5", "`i32` is Rust — Mycel's whole-number type is `Int`"),
   E("Rust", "impl Foo { }", "struct Foo { }\nimpl Foo { }", "`impl` is Rust — Mycel puts methods inside the class, or `extend Foo { ... }`"),
   E("Rust", "vec![1, 2]", "let v = vec![1]", "`vec!` is Rust — Mycel writes `[1, 2]`"),
@@ -123,7 +124,7 @@ export const HABITS: Habit[] = [
   E("Swift", '"\\(x)" interpolation', 'let x = 1\nprint("v \\(x)")', "`\\(x)` is Swift — Mycel writes f\"v {x}\""),
   E("Swift", "guard let x = y else { return }", "guard let x = nil else { return }", "`guard` is Swift — Mycel writes `if x == nil { return }` or `if let v = x { ... }`"),
   E("Swift", "switch x { case .a: }", "let x = 1\nswitch x { }", "`switch` — Mycel writes `match x { .a => ... }`"),
-  E("Swift", "for i in 0..<n", "for i in 0..<3 { }", "`..<` is Swift — Mycel's `0..3` already excludes the end (`0..=3` includes it)"),
+  E("Swift", "for i in 0..<n", "for i in 0..<3 { }", "`..<` is Swift — Mycel's `a..b` includes both ends (write `0..n - 1`, or `list.indices` for list positions)"),
   E("Swift", "extension Foo { }", "extension Int { }", "`extension` is Swift — Mycel writes `extend Int { ... }`"),
   A("Swift", "let / var", "let a = 1\nvar b = 2\nb += a\nprint(b)", "the same"),
   A("Swift", "if let x = y { }", "let y: Int? = 1\nif let x = y { print(x) }", "the same"),
@@ -152,7 +153,6 @@ export const STATEMENT_WORDS: Record<string, string> = {
   const: "`const` is JavaScript — Mycel writes `let` (use `var` for a value that changes)",
   val: "`val` is Kotlin/Scala — Mycel writes `let`",
   switch: "`switch` — Mycel writes `match value { pattern => result, ... }`",
-  raise: "`raise` is Python — Mycel writes `throw`",
   except: "`except` is Python — Mycel writes `catch`",
   pass: "`pass` is Python — in Mycel, an empty block `{}` is enough (or remove `pass`)",
   with: "`with` is Python — in Mycel use `try { ... } finally { ... }` or explicit cleanup",
@@ -160,7 +160,6 @@ export const STATEMENT_WORDS: Record<string, string> = {
   del: "`del` is Python — in Mycel reassign or use `.removeAt()` / `.remove()`",
   delete: "`delete` is JavaScript — in Mycel use `.removeAt()` / `.remove()`",
   typeof: "`typeof` is JavaScript — check types with `x is Type` (e.g. `x is Int` or `x is String`)",
-  public: "`public` is Java — Mycel writes `pub` (and no `static void main` is needed: just write statements)",
   loop: "`loop` is Rust — Mycel writes `while true { ... }`",
   go: "`go` is Go — Mycel writes `spawn`",
   defer: "`defer` is Go/Swift — Mycel puts cleanup in `try { ... } finally { ... }`",
@@ -184,13 +183,29 @@ export const STATEMENT_WORDS: Record<string, string> = {
   fmt: "`fmt.Println` is Go — Mycel writes `print(...)`",
 };
 
+export const ELSE_IF_FIXES = new Set(["elif", "elsif", "elseif"]);
+export const STATEMENT_FIXES: ReadonlyMap<string, string> = new Map([
+  ...[...ELSE_IF_FIXES].map((name): [string, string] => [name, "else if"]),
+  ["def", "fn"], ["func", "fn"], ["function", "fn"], ["fun", "fn"],
+  ["const", "let"], ["val", "let"], ["go", "spawn"],
+  ["extension", "extend"], ["pass", ""],
+]);
+export const VALUE_FIXES: ReadonlyMap<string, string> = new Map([
+  ["NULL", "nil"], ["undefined", "nil"],
+  ["True", "true"], ["TRUE", "true"], ["False", "false"], ["FALSE", "false"], ["this", "self"],
+]);
+export const TYPE_FIXES: ReadonlyMap<string, string> = new Map([
+  ...["int", "long", "i32", "i64", "u32", "u64", "usize", "int64"].map((name): [string, string] => [name, "Int"]),
+  ...["float", "double", "f64", "f32", "float64", "Double"].map((name): [string, string] => [name, "Float"]),
+  ["string", "String"], ["str", "String"], ["boolean", "Bool"], ["bool", "Bool"],
+  ["any", "Any"], ["unknown", "Any"], ["Character", "Char"],
+]);
+
 /** A bare name used as a value → exact fix-it (reported with the "cannot find" error). */
 export const VALUE_WORDS: Record<string, string> = {
-  range: "`range(n)` is Python — Mycel writes `0..n` (e.g. `for i in 0..10 { ... }`)",
+  range: "`range(n)` is Python — Mycel writes `0..n - 1` (`a..b` includes both ends; e.g. `for i in 0..9 { ... }`)",
   pass: "`pass` is Python — in Mycel, an empty block `{}` is enough (or remove `pass`)",
   typeof: "`typeof` is JavaScript — check types with `x is Type` (e.g. `x is Int` or `x is String`)",
-  None: "`None` is Python — Mycel writes `nil`",
-  null: "`null` is JavaScript/Java — Mycel writes `nil`",
   NULL: "`NULL` is C — Mycel writes `nil`",
   undefined: "`undefined` is JavaScript — Mycel writes `nil`",
   True: "`True` is Python — Mycel writes `true`",
@@ -224,9 +239,14 @@ export function sequenceHabit(a: string, b: string): string | undefined {
   if (a === "==" && b === "=") return "`===` is JavaScript — Mycel's `==` already compares values: write `==`";
   if (a === "!=" && b === "=") return "`!==` is JavaScript — write `!=`";
   if (a === ":" && b === ":") return "`::` is Rust/C++ — Mycel writes `.` (`String.from`, `Color.Red`)";
-  if (a === ".." && b === "<") return "`..<` is Swift — Mycel's `0..n` already excludes the end (`0..=n` includes it)";
+  if (a === ".." && b === "<") return "`..<` is Swift — Mycel's `a..b` includes both ends (write `0..n - 1`, or `list.indices` for list positions)";
   return undefined;
 }
+
+export const SEQUENCE_FIXES: ReadonlyMap<string, string> = new Map([
+  ["++", " += 1"], ["--", " -= 1"], [":=", "="], ["===", "=="], ["!==", "!="],
+  ["::", "."], ["..<", ".."],
+]);
 
 /** Type names from other languages → the Mycel type (reported with "unknown type"). */
 export const TYPE_WORDS: Record<string, string> = {

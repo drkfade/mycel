@@ -44,11 +44,16 @@ try {
   }
   console.log('PASS artifact scanner: 4 contamination probes rejected');
   run('no Node on PATH', ['-c', 'command -v node'], { command: '/bin/sh', status: 1, output: '' });
-  run('version', ['--version'], { output: 'mycel 0.2.2-alpha\n' });
-  run('welcome', [], { output: /Welcome to Mycel 0\.2\.2-alpha/ });
+  run('version', ['--version'], { output: 'mycel 0.3.0-alpha\n' });
+  run('welcome', [], { output: /Welcome to Mycel 0\.3\.0-alpha/ });
   source('hello.myc', 'print("hi")\n');
   run('hello shorthand', ['hello.myc'], { output: 'hi\n' });
-  run('myc alias version', ['--version'], { command: myc, output: 'mycel 0.2.2-alpha\n' });
+  source('words.myc', 'let total = 42\nshow total\nvar xs = [1, 2, 3]\nxs.swap()\nprint(xs, 10 *% 200, 20%)\ntry { fail Error("x") } else e { print("caught") }\n');
+  run('0.3.0 words: show, swap(), *%, 20%', ['words.myc'], { output: /^total = 42\n\[3, 2, 1\] 5\.0 0\.2\ncaught\n/ });
+  source('ranges.myc', 'for i in 1..3 { write(f"{i} ") }\nprint("")\nprint((5..1).length, (-2..2).length)\nlet ys = ["a", "b"]\nfor i in ys.indices { write(f"{i} ") }\nprint("")\nfor i in 1..=2 { write(f"{i} ") }\nprint("")\n');
+  run('0.3.0 inclusive ranges: 1..3 is 1 2 3, empty when a > b, list.indices, old ..=', ['ranges.myc'], { output: '1 2 3 \n0 5\n0 1 \n1 2 \n' });
+  run('--native explains itself in the downloads', ['run', '--native', 'hello.myc'], { status: 1, error: /not part of the standalone downloads/ });
+  run('myc alias version', ['--version'], { command: myc, output: 'mycel 0.3.0-alpha\n' });
   run('myc alias hello', ['hello.myc'], { command: myc, output: 'hi\n' });
   run('new demo', ['new', 'demo'], { output: /created demo/ });
   const demo = path.join(cwd, 'demo');

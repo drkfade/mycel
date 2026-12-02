@@ -280,7 +280,12 @@ class ModuleGen {
           const v = this.temp();
           return `${pos}${lab}while (true) {\n$tick();\n${v} = ${this.ex(s.cond.expr)};\nif (!(${this.condTest(s.cond.pat, v, (s.cond as any).unwrap)})) break;${this.patBinds(s.cond.pat, v)}${this.block(s.body)}\n}`;
         }
-        return `${pos}${lab}while (${this.ex(s.cond.expr)}) {\n$tick();${this.block(s.body)}\n}`;
+        return `${pos}${lab}while (${this.ex(s.cond.expr)}) {\n$tick();${this.matchBindings(s.cond)}${this.block(s.body)}\n}`;
+      }
+      case "repeat": {
+        const lab = s.label ? `$L_${s.label}: ` : "";
+        const n = this.temp();
+        return `${pos}{ const ${n} = ${this.ex(s.count)}; ${lab}for (let $i = 0n; $i < ${n}; $i++) {\n$tick();${this.block(s.body)}\n} }`;
       }
       case "for": return pos + this.forStmt(s);
       case "match": return pos + this.matchStmt(s.subject, s.arms, false);
@@ -291,6 +296,7 @@ class ModuleGen {
       case "break": return pos + (s.label ? `break $L_${s.label};` : "break;");
       case "continue": return pos + (s.label ? `continue $L_${s.label};` : "continue;");
       case "throw": return `${pos}throw $thr(${this.ex(s.value)});`;
+      case "show": return `${pos}$show(${q(s.raw)}, ${this.ex(s.value)});`;
       case "try": return pos + this.tryStmt(s);
       case "block": return `${pos}{${this.block(s)}\n}`;
       case "fn": {
@@ -330,7 +336,49 @@ class ModuleGen {
       // the else branch must not see the pattern bindings, but the subject temp is function-scoped so it is safe
       return `${v} = ${this.ex(s.cond.expr)};\nif (${this.condTest(s.cond.pat, v, (s.cond as any).unwrap)}) {${this.patBinds(s.cond.pat, v)}${this.block(s.then)}\n}${els}`;
     }
-    return `if (${this.ex(s.cond.expr)}) {${this.block(s.then)}\n}${els}`;
+    return `if (${this.ex(s.cond.expr)}) {${this.matchBindings(s.cond)}${this.block(s.then)}\n}${els}`;
+  }
+
+  private matchTemps = new WeakMap<A.Membership, string>();
+  private matchBindings(cond: A.Cond): string {
+    return (cond.matches ?? []).map((m) => `\nconst ${m.binding!.js} = ${this.matchTemps.get(m)};`).join("");
+  }
+
+  private membership(e: A.Membership): string {
+    const negate = (test: string) => e.negated ? `!(${test})` : test;
+    if (e.legacyCall) return negate(this.ex(e.legacyCall));
+    const contains = this.nat(e.native!);
+    const check = (collection: string, item: string) => `${contains}(${collection}, ${item})`;
+    const every = (collection: string, items: string) => `${items}.every(($item) => ($tick(), ${check(collection, "$item")}))`;
+    const left = this.ex(e.left);
+    if (!e.group) {
+      const right = this.ex(e.options[0].expr);
+      if (!e.subset) return negate(check(right, left));
+      const collection = this.temp();
+      return negate(`(${collection} = ${right}, ${every(collection, `Array.from(${left})`)})`);
+    }
+    const value = this.temp(), collection = this.temp();
+    const match = e.binding ? this.temp() : undefined;
+    if (match) this.matchTemps.set(e, match);
+    const groupStart = `${value} = ${e.subset ? `Array.from(${left})` : left}`;
+    const capture = (name: string) => `${match} = new ${this.typeRef(this.ck.prelude.types.get("InMatch")!)}().$init(${q(name)}, ${collection})`;
+    if (!e.subset || e.group === "all") {
+      const options = e.options.map(({ name, expr }) => {
+        const test = e.subset ? every(collection, value) : check(collection, value);
+        const success = match ? `(${capture(name)}, true)` : "true";
+        return `(${collection} = ${this.ex(expr)}, ${match ? `(${test} && ${success})` : test})`;
+      });
+      return negate(`(${groupStart}, ${options.join(e.group === "any" ? " || " : " && ")})`);
+    }
+    // Walk the options from left to right, keeping only the items that still need a match.
+    const leftOver = this.temp();
+    const options = e.options.map(({ name, expr }) => {
+      const filter = `${leftOver} = ${value}.filter(($item) => ($tick(), !${check(collection, "$item")}))`;
+      const remember = match ? `, (!${match} && ${leftOver}.length < ${value}.length && (${capture(name)}))` : "";
+      return `(${collection} = ${this.ex(expr)}, ${filter}${remember}, ${value} = ${leftOver}, ${value}.length === 0)`;
+    });
+    const empty = match ? `(${collection} = ${this.ex(e.options[0].expr)}, ${capture(e.options[0].name)}, true)` : "true";
+    return negate(`(${groupStart}${match ? `, ${match} = null` : ""}, ${value}.length === 0 ? ${empty} : (${options.join(" || ")}))`);
   }
 
   forStmt(s: Extract<A.Stmt, { k: "for" }>): string {
@@ -523,13 +571,14 @@ class ModuleGen {
   ex(e: A.Expr): string {
     const o = this.over.get(e);
     if (o !== undefined) return o;
+    const wrap = (code: string) => (e as any).resultAsBool ? `((${code}).$t === 0)` : code;
     const fc = (e as any).fcoerce as string | undefined;
     if ((e as any).chain && !this.chainDone.has(e)) {
       const res = this.chainExpr(e);
-      return fc ? `${this.nat("std.foreign.$coerce")}(${res}, ${q(fc)})` : res;
+      return wrap(fc ? `${this.nat("std.foreign.$coerce")}(${res}, ${q(fc)})` : res);
     }
     const res = this.ex0(e);
-    return !(e as any).chain && fc ? `${this.nat("std.foreign.$coerce")}(${res}, ${q(fc)})` : res;
+    return wrap(!(e as any).chain && fc ? `${this.nat("std.foreign.$coerce")}(${res}, ${q(fc)})` : res);
   }
 
   private spineNext(x: A.Expr): A.Expr | undefined {
@@ -591,6 +640,7 @@ class ModuleGen {
       case "tuple": return e.elems.length ? `$t(${e.elems.map((x) => this.ex(x)).join(", ")})` : "undefined";
       case "unary": return this.unary(e);
       case "binary": return this.binary(e);
+      case "in": return this.membership(e);
       case "assign": return this.assign(e);
       case "call": return this.call(e);
       case "index": return this.index(e);
@@ -618,8 +668,18 @@ class ModuleGen {
       case "spawn": return `$spawn(() => ${this.ex(e.operand)})`;
       case "yield": return e.delegate ? `(yield* $iter(${this.ex(e.operand!)}))` : `(yield ${e.operand ? this.ex(e.operand) : "undefined"})`;
       case "try": {
-        const asyncInner = this.containsAwait(e.operand);
-        return asyncInner ? `(await $tryA(async () => ${this.ex(e.operand)}))` : `$try(() => ${this.ex(e.operand)})`;
+        if (e.body) {
+          const stmts = e.body.stmts;
+          const last = stmts[stmts.length - 1];
+          const retLast = last && last.k === "expr" && !isPrimVoid(this.tyOf(last.expr));
+          const bodyCode = retLast
+            ? `{${this.block({ stmts: stmts.slice(0, -1) })}\nreturn ${this.ex(last.expr)};\n}`
+            : `{${this.block(e.body)}\n}`;
+          const asyncInner = this.containsAwait(e.body);
+          return asyncInner ? `(await $tryA(async () => ${bodyCode}))` : `$try(() => ${bodyCode})`;
+        }
+        const asyncInner = this.containsAwait(e.operand!);
+        return asyncInner ? `(await $tryA(async () => ${this.ex(e.operand!)}))` : `$try(() => ${this.ex(e.operand!)})`;
       }
       case "pipe": return this.ex((e as any).rewritten);
     }
@@ -702,6 +762,7 @@ class ModuleGen {
       switch (op) {
         case "+": case "-": case "*": return `$w(${a} ${op} ${b})`;
         case "/": return `$div(${a}, ${b})`;
+        case "*%": return `$pctOf(${a}, ${b})`;
         case "//": return `$idiv(${a}, ${b})`;
         case "%": return `$imod(${a}, ${b})`;
         case "**": return `$ipow(${a}, ${b})`;
@@ -712,17 +773,20 @@ class ModuleGen {
     }
     if (this.isInt(lt) && this.isFloat(rt)) {
       if (op === "/") return `$div(${a}, ${b})`;
+      if (op === "*%") return `$pctOf(${a}, ${b})`;
       if (op === "//") return `$fidiv(${a}, ${b})`;
       if (op === "%") return `$fmod(${a}, ${b})`;
       return `(Number(${a}) ${op} ${b})`;
     }
     if (this.isFloat(lt) && this.isInt(rt)) {
       if (op === "/") return `$div(${a}, ${b})`;
+      if (op === "*%") return `$pctOf(${a}, ${b})`;
       if (op === "//") return `$fidiv(${a}, ${b})`;
       if (op === "%") return `$fmod(${a}, ${b})`;
       return `(${a} ${op} Number(${b}))`;
     }
     if (this.isFloat(lt) && this.isFloat(rt)) {
+      if (op === "*%") return `$pctOf(${a}, ${b})`;
       if (op === "**") return `(${a} ** ${b})`;
       if (op === "//") return `$fidiv(${a}, ${b})`;
       if (op === "%") return `$fmod(${a}, ${b})`;
@@ -855,6 +919,7 @@ class ModuleGen {
     if (!m) return `${this.ex(e.obj)}.${this.ck.memberJs(e.name)}`;
     switch (m.kind) {
       case "tuple": return `${this.ex(e.obj)}[${m.i}]`;
+      case "tuple-swap": { const t = this.temp(); return `((${t} = ${this.ex(e.obj)}), () => $t(${t}[1], ${t}[0]))`; }
       case "field": return `${this.ex(e.obj)}.${m.f.js}`;
       case "getter": {
         if (m.fn && m.fn.native) return `${this.nat(m.fn.native)}(${this.ex(e.obj)})`;
@@ -937,6 +1002,10 @@ class ModuleGen {
     if (ex) return `${this.nat("String.extract")}(${this.ex((e.callee as Extract<A.Expr, { k: "member" }>).obj)}, ${JSON.stringify(ex.kinds)}${ex.filter ? ", " + this.ex(ex.filter) : ""})`;
     const info = (e as any).call;
     const c = e.callee;
+    if (c.k === "member" && (c as any).mres?.kind === "tuple-swap") {
+      const t = this.temp();
+      return `((${t} = ${this.ex(c.obj)}), $t(${t}[1], ${t}[0]))`;
+    }
     if (!info) return `${this.ex(c)}(${e.args.map((a) => this.ex(a.value)).join(", ")})`;
     if (info.kind === "foreign-method") {
       const mem = c as Extract<A.Expr, { k: "member" }>;

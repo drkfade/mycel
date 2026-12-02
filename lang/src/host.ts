@@ -55,6 +55,8 @@ export interface RunOptions {
   /** What to run: main() (default) or the test blocks. */
   mode?: "main" | "test";
   testFilter?: string;
+  legacyWords?: "warn" | "error" | boolean;
+  inclusiveRanges?: boolean;
 }
 
 export interface TraceFrame { fn: string; file: string; line: number; col: number }
@@ -100,7 +102,7 @@ export interface Compiled {
   packageNatives?: PackageNativeSpec[];
 }
 
-const HELPERS = ["$Obj", "$Early", "$tick", "$w", "$t", "$range", "$eq", "$s", "$str", "$fs", "$fmt", "$iter", "$isRange", "$isGen", "$kindOf", "$gen", "$meta", "$mix", "$variant", "$impl", "$thr", "$norm", "$nomatch", "$fu", "$q", "$castFail", "$try", "$tryA", "$spawn", "$idiv", "$fidiv", "$fmod", "$div", "$imod", "$ipow", "$shl", "$shr", "$neg", "$arith", "$cmp", "$sc", "$ai", "$as", "$mg", "$si", "$slice", "$prop", "$d", "$extReg", "$tests", "$M", "$n", "$drop", "$live"];
+const HELPERS = ["$Obj", "$Early", "$tick", "$w", "$t", "$range", "$eq", "$s", "$str", "$fs", "$fmt", "$show", "$iter", "$isRange", "$isGen", "$kindOf", "$gen", "$meta", "$mix", "$variant", "$impl", "$thr", "$norm", "$nomatch", "$fu", "$q", "$castFail", "$try", "$tryA", "$spawn", "$idiv", "$fidiv", "$fmod", "$div", "$pctOf", "$imod", "$ipow", "$shl", "$shr", "$neg", "$arith", "$cmp", "$sc", "$ai", "$as", "$mg", "$si", "$slice", "$prop", "$d", "$extReg", "$tests", "$M", "$n", "$drop", "$live"];
 
 export function compile(opts: RunOptions): Compiled {
   const file = opts.file ?? "main.myc";
@@ -112,7 +114,7 @@ export function compile(opts: RunOptions): Compiled {
   }
   const resolve = makeResolver({ roots: opts.roots ?? [], packages: opts.packages, virtual, foreign: opts.foreign, packageDenials: opts.packageDenials, codeRoots: opts.codeRoots });
   const entry = opts.entryName ?? "main";
-  const program = compileProgram({ entry: { name: entry, file, text: opts.source ?? "" }, resolve, foreign: opts.foreign });
+  const program = compileProgram({ entry: { name: entry, file, text: opts.source ?? "" }, resolve, foreign: opts.foreign, legacyWords: opts.legacyWords, inclusiveRanges: opts.inclusiveRanges });
   if (!program.ok) return { program, entry, hostNative };
   const g = generate(program.checker, program.modules, { live: opts.liveValues ? entry : undefined });
   const w = wrapGenerated(g, entry);

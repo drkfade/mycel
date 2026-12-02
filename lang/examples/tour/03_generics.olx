@@ -25,11 +25,11 @@ fn mapAll<A, B>(xs: [A], f: (A) -> B) -> [B] {
 }
 
 fn main() {
-  print(largest([3, 9, 2]) ?? 0)
-  print(largest(["pear", "apple"]) ?? "none")
+  print(largest([3, 9, 2]) else 0)
+  print(largest(["pear", "apple"]) else "none")
   let s = Stack<String>()
   s.push("a")
   s.push("b")
-  print(f"{s.pop() ?? "-"} {s.size}")
+  print(f"{s.pop() else "-"} {s.size}")
   print(mapAll([1, 2, 3], (n) => f"n{n}"))
 }

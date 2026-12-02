@@ -11,7 +11,7 @@ fn parseInvoice(raw: String) -> Result<String, String> {
 
 let args = env.args()
 let raw = if len(args) > 0 { args.join(" ") } else { "pens:12 notebooks:4 erasers:15" }
-match parseInvoice(raw) {
+when parseInvoice(raw) {
   .Ok(out) => print(out)
   .Err(err) => print(f"error: {err}")
 }

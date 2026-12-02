@@ -1,6 +1,6 @@
-import { VALUE_WORDS, TYPE_WORDS, MODULE_WORDS } from "./habits";
+import { VALUE_WORDS, TYPE_WORDS, MODULE_WORDS, VALUE_FIXES, TYPE_FIXES } from "./habits";
 import * as A from "./ast";
-import { Diagnostic, Span, closest } from "./diag";
+import { Diagnostic, Span, closest, exactFix, tokenFix } from "./diag";
 import { EXTRACT_KINDS } from "./extract";
 const EXTRACT_KINDS_ALL = new Set<string>(EXTRACT_KINDS);
 import {
@@ -31,12 +31,18 @@ export interface Ctx {
 export const JS_RESERVED = new Set(("break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with yield let static implements interface package private protected public await async arguments eval undefined NaN Infinity Object Array Map Set Promise Symbol BigInt Number String Boolean Error Math JSON Date RegExp Function globalThis process require module exports console constructor prototype __proto__ toString valueOf hasOwnProperty Reflect Proxy WeakMap WeakSet Atomics Buffer").split(" "));
 export const jsId = (n: string) => (JS_RESERVED.has(n) ? n + "_" : n);
 
+function nameFix(span: Span | undefined, current: string, replacement: string | undefined) {
+  return span && replacement !== undefined ? tokenFix(span.src, span.start, current, replacement) : undefined;
+}
+
 const PRIMS: Record<string, Ty> = { Int: T.Int, Float: T.Float, Bool: T.Bool, String: T.String, Char: T.Char, Void: T.Void, Never: T.Never, Any: T.Any };
 
 export interface CheckOptions { maxErrors?: number }
 
 export class Checker {
   diags: Diagnostic[] = [];
+  membershipInfo = new Map<Span, string>();
+  private matchTypes = new WeakMap<A.Membership, Ty>();
   /** modules the project's Python/npm packages provide (ply.lock), for did-you-mean on a missing import */
   foreignNames: string[] = [];
   modules = new Map<string, ModuleInfo>();
@@ -51,7 +57,7 @@ export class Checker {
   constructor(readonly opts: CheckOptions = {}) {}
 
   // ---------- diagnostics ----------
-  err(span: Span | undefined, code: string, message: string, extra: { why?: string; suggestion?: string; notes?: string[] } = {}): Ty {
+  err(span: Span | undefined, code: string, message: string, extra: Pick<Diagnostic, "why" | "suggestion" | "notes" | "fix"> = {}): Ty {
     if (this.diags.filter((d) => d.severity === "error").length >= (this.opts.maxErrors ?? 100)) return T.err;
     if (this.currentCheckingFn && (this.currentCheckingFn as any).hasUntypedParams && (this.currentCheckingFn as any).callSites?.length) {
       const site = (this.currentCheckingFn as any).callSites[0];
@@ -67,7 +73,7 @@ export class Checker {
     this.diags.push({ severity: "error", code, message, span, ...extra });
     return T.err;
   }
-  warn(span: Span | undefined, code: string, message: string, extra: { why?: string; suggestion?: string } = {}) {
+  warn(span: Span | undefined, code: string, message: string, extra: Pick<Diagnostic, "why" | "suggestion" | "fix"> = {}) {
     this.diags.push({ severity: "warning", code, message, span, ...extra });
   }
 
@@ -169,7 +175,7 @@ export class Checker {
         if (phase === 2 && t) return true;                  // types were bound in phase 1
         if (!t && !f && !g) {
           const near = closest(member, [...mod.types.keys(), ...mod.fns.keys(), ...mod.globals.keys()]);
-          this.err(span, "E0202", `module ${modName} has no member \`${member}\``, { suggestion: near ? `did you mean \`${near}\`?` : `members of ${modName}: ${[...mod.types.keys(), ...mod.fns.keys(), ...mod.globals.keys()].filter((k) => this.isPub(mod, k)).join(", ") || "(none exported)"}` });
+          this.err(span, "E0202", `module ${modName} has no member \`${member}\``, { fix: nameFix(span, member, near), suggestion: near ? `did you mean \`${near}\`?` : `members of ${modName}: ${[...mod.types.keys(), ...mod.fns.keys(), ...mod.globals.keys()].filter((k) => this.isPub(mod, k)).join(", ") || "(none exported)"}` });
           return true;
         }
         if (!this.isPub(mod, member)) {
@@ -246,7 +252,10 @@ export class Checker {
           const imp = cx.mod.imports.get(te.path[0]);
           if (imp?.kind === "module" && te.path.length === 2) {
             const d = imp.mod.types.get(te.name);
-            if (!d) return this.err(te.span, "E0211", `module ${imp.mod.name} has no type \`${te.name}\``, { suggestion: closest(te.name, imp.mod.types.keys()) ? `did you mean \`${closest(te.name, imp.mod.types.keys())}\`?` : undefined });
+            if (!d) {
+              const near = closest(te.name, [...imp.mod.types.keys()].filter((name) => this.isPub(imp.mod, name)));
+              return this.err(te.span, "E0211", `module ${imp.mod.name} has no type \`${te.name}\``, { suggestion: near ? `did you mean \`${near}\`?` : undefined, fix: nameFix(te.nameSpan, te.name, near) });
+            }
             if (!d.pub && imp.mod !== cx.mod) this.err(te.span, "E0203", `type \`${te.name}\` is private to module ${imp.mod.name}`, { suggestion: "mark it `pub`" });
             return this.instantiateDeclType(d, te, cx);
           }
@@ -260,8 +269,8 @@ export class Checker {
         if (!d) {
           const cands = [...cx.tparams.keys(), ...Object.keys(PRIMS), ...cx.mod.types.keys(), ...[...cx.mod.imports].filter(([, b]) => b.kind === "type").map(([k]) => k), ...(this.prelude?.types.keys() ?? [])];
           const near = closest(te.name, cands);
-          if (Object.prototype.hasOwnProperty.call(TYPE_WORDS, te.name)) return this.err(te.span, "E0211", TYPE_WORDS[te.name], { why: `no type named \`${te.name}\` exists in Mycel`, suggestion: "see `mycel help habits`" });
-          return this.err(te.span, "E0211", `unknown type \`${te.name}\``, { why: "no type with this name is declared or imported in this module", suggestion: near ? `did you mean \`${near}\`?` : "declare it with class/struct/enum/interface, or import it" });
+          if (Object.prototype.hasOwnProperty.call(TYPE_WORDS, te.name)) return this.err(te.span, "E0211", TYPE_WORDS[te.name], { why: `no type named \`${te.name}\` exists in Mycel`, suggestion: "see `mycel help habits`", fix: nameFix(te.nameSpan, te.name, TYPE_FIXES.get(te.name)) });
+          return this.err(te.span, "E0211", `unknown type \`${te.name}\``, { why: "no type with this name is declared or imported in this module", fix: nameFix(te.nameSpan, te.name, near), suggestion: near ? `did you mean \`${near}\`?` : "declare it with class/struct/enum/interface, or import it" });
         }
         return this.instantiateDeclType(d, te, cx);
       }
@@ -696,6 +705,7 @@ export class Checker {
     const isFVal = (x: Ty) => x.k === "app" && x.decl.name === "Value" && x.decl.module.name === "std.foreign";
     if (isFVal(f) && !isPrim(t, "Void") && t.k !== "fn" && (t.k === "prim" || (t.k === "app" && t.decl.builtin && (t.decl.name === "Array" || t.decl.name === "Map")) || isFVal(t))) return true;
     if (isFVal(t) && !isPrim(f, "Void")) return true;
+    if (this.isResultTy(f) && isPrim(t, "Bool")) return true;
     switch (t.k) {
       case "prim": return f.k === "prim" && f.name === t.name;
       case "nil": return false;
@@ -1013,14 +1023,14 @@ export class Checker {
     let callsSuper = false;
     for (const s of body.stmts) {
       if (s.k === "expr" && s.expr.k === "assign" && s.expr.target.k === "member" && s.expr.target.obj.k === "self") assigned.add(s.expr.target.name);
-      if (s.k === "expr" && s.expr.k === "call" && s.expr.callee.k === "member" && s.expr.callee.obj.k === "super" && s.expr.callee.name === "init") callsSuper = true;
+      if (s.k === "expr" && s.expr.k === "call" && s.expr.callee.k === "member" && (s.expr.callee.obj.k === "super" || (s.expr.callee.obj.k === "id" && s.expr.callee.obj.name === "parent")) && (s.expr.callee.name === "init" || s.expr.callee.name === "new")) callsSuper = true;
     }
     for (const n of fnCx.selfAssigned ?? []) assigned.add(n);
     const missing = [...d.fields.values()].filter((x) => !x.static && !x.hasInit && !assigned.has(x.name) && prune(x.ty).k !== "opt").map((x) => x.name);
     if (missing.length) this.err(fd.span, "E0253", `initializer of ${d.name} does not set ${missing.map((m) => "`" + m + "`").join(", ")}`, { why: "every stored property needs a value before the object can be used", suggestion: missing.map((m) => `self.${m} = ...`).join("; ") });
     if (d.base) {
       const needs = d.base.decl.ctors.length > 0 && !d.base.decl.ctors.some((c) => c.params.every((p) => p.hasDefault));
-      if (needs && !callsSuper) this.err(fd.span, "E0254", `initializer of ${d.name} must call \`super.init(...)\``, { why: `${d.base.decl.name} has no initializer that takes no arguments`, suggestion: "call `super.init(...)` as the first statement" });
+      if (needs && !callsSuper) this.err(fd.span, "E0254", `initializer of ${d.name} must call \`parent.new(...)\``, { why: `${d.base.decl.name} has no initializer that takes no arguments`, suggestion: "call `parent.new(...)` as the first statement" });
     }
   }
 
@@ -1114,6 +1124,12 @@ export class Checker {
         this.checkBlock(s.body, { ...scope, loopDepth: cx.loopDepth + 1, labels: this.pushLabel(s, cx) });
         return;
       }
+      case "repeat": {
+        const count = this.infer(s.count, cx, T.Int);
+        if (!this.assignable(count, T.Int)) this.mismatch(s.count, count, T.Int, "repeat count");
+        this.checkBlock(s.body, { ...cx, loopDepth: cx.loopDepth + 1, labels: this.pushLabel(s, cx) });
+        return;
+      }
       case "for": {
         let it = this.infer(s.iter, cx);
         if (s.bare && prune(it).k === "app" && (prune(it) as any).decl.name === "Array") { // `for i, x in list` = position + value
@@ -1139,6 +1155,10 @@ export class Checker {
       case "throw": {
         const t = this.infer(s.value, cx);
         if (!this.canAssign(t, this.preludeType("Error")) && prune(t).k !== "err") this.err(s.value.span, "E0262", `can only throw an Error, not ${show(t)}`, { why: "thrown values must be instances of Error (or a subclass) so catch clauses can be typed", suggestion: `throw Error("${isPrim(t, "String") ? "message" : "..."}") or define \`class MyError: Error { }\`` });
+        return;
+      }
+      case "show": {
+        this.infer(s.value, cx);
         return;
       }
       case "try": return this.checkTry(s, cx);
@@ -1275,11 +1295,28 @@ export class Checker {
       this.checkPattern(c.pat, subjectTy, inner, false);
       return { scope: inner, cond: t };
     }
+    const matches: A.Membership[] = [];
+    const collect = (ex: A.Expr) => {
+      if (ex.k === "binary" && ex.op === "&&") { collect(ex.left); collect(ex.right); }
+      if (ex.k === "in" && ex.binding && ex.group === "any" && !ex.negated) {
+        matches.push(ex);
+        this.matchTypes.set(ex, T.err);
+      }
+    };
+    collect(c.expr);
     const t = this.infer(c.expr, cx, T.Bool);
     if (!this.assignable(t, T.Bool)) this.mismatch(c.expr, t, T.Bool, "condition");
-    else this.coerceForeign(c.expr, T.Bool);
+    else { this.coerceForeign(c.expr, T.Bool); this.coerceResultBool(c.expr, T.Bool); }
     const n = this.narrowings(c.expr, true, cx);
-    return { scope: n.size ? { ...cx, scope: this.applyNarrow(cx.scope, n) } : cx, cond: t };
+    const scope = n.size ? { ...cx, scope: this.applyNarrow(cx.scope, n) } : cx;
+    if (!matches.length) return { scope, cond: t };
+    const inner = { ...scope, scope: new Scope(scope.scope) };
+    for (const match of matches) {
+      const b = match.binding!;
+      b.js = this.declareLocal(inner, b.name, this.preludeType("InMatch", [this.matchTypes.get(match)!]), false, b.span).js;
+    }
+    c.matches = matches;
+    return { scope: inner, cond: t };
   }
 
   // ---------- narrowing ----------
@@ -1344,6 +1381,7 @@ export class Checker {
   /** `3` where a Float is expected becomes `3.0` (literals only), and annotate foreign value coercions. */
   coerceLit(e: A.Expr, expected: Ty) {
     this.coerceForeign(e, expected);
+    this.coerceResultBool(e, expected);
     const x = prune(expected);
     const target = x.k === "opt" ? prune(x.inner) : x;
     if (!(isPrim(target, "Float"))) return;
@@ -1365,6 +1403,30 @@ export class Checker {
     if (isPrim(x, "Int") || isPrim(x, "Float") || isPrim(x, "String") || isPrim(x, "Bool")) return (x as Extract<Ty, { k: "prim" }>).name;
     if (x.k === "app" && x.decl.builtin && (x.decl.name === "Array" || x.decl.name === "Map")) return x.decl.name;
     return undefined;
+  }
+
+  private isResultTy(t: Ty | undefined): t is Extract<Ty, { k: "app" }> {
+    if (!t) return false;
+    const p = prune(t);
+    return p.k === "app" && p.decl.name === "Result" && !!p.decl.builtin;
+  }
+  private warnedResultBool = new Set<number>();
+  private coerceResultBool(e: A.Expr, expected: Ty) {
+    if (!isPrim(prune(expected), "Bool")) return;
+    const rawT = (e as any).ty as Ty | undefined;
+    if (!rawT) return;
+    const t = prune(rawT);
+    if (!this.isResultTy(t)) return;
+    (e as any).resultAsBool = true;
+    const inner = prune(t.args[0]);
+    if (isPrim(inner, "Bool") && e.span && !this.warnedResultBool.has(e.span.start)) {
+      this.warnedResultBool.add(e.span.start);
+      const name = e.k === "id" ? e.name : "result";
+      this.warn(e.span, "W0303", "`Result<Bool, ...>` used as a Bool is ambiguous — it checks whether `try` succeeded, not whether the value was `true`", {
+        why: "a Result used as a Bool means \"did it go through?\"",
+        suggestion: `write \`${name}.value\` if you meant the Bool answer, or \`${name}.isOk\` to be explicit about success`,
+      });
+    }
   }
 
   private coerceForeign(e: A.Expr, expected: Ty) {
@@ -1421,7 +1483,7 @@ export class Checker {
         if (cx.inStatic) return this.err(e.span, "E0312", "`self` is not available in a static member", { suggestion: "remove `static` or pass the instance as a parameter" });
         return s.ty;
       }
-      case "super": return this.err(e.span, "E0313", "`super` must be followed by a member: `super.method(...)` or `super.init(...)`");
+      case "super": return this.err(e.span, "E0313", "`parent` must be followed by a member: `parent.method(...)` or `parent.new(...)`");
       case "array": {
         let elem: Ty = x && x.k === "app" && x.decl.name === "Array" && x.decl.builtin ? x.args[0] : freshVar();
         if (x && x.k === "app" && x.decl.name === "Array") elem = x.args[0];
@@ -1470,6 +1532,7 @@ export class Checker {
       }
       case "unary": return this.inferUnary(e, cx, exp);
       case "binary": return this.inferBinary(e, cx, exp);
+      case "in": return this.inferMembership(e, cx, exp);
       case "assign": return this.inferAssign(e, cx);
       case "call": return this.inferCall(e, cx, exp);
       case "index": return this.inferIndex(e, cx);
@@ -1480,7 +1543,7 @@ export class Checker {
         if (t.k === "opt") return t.inner;
         if (t.k === "err") return t;
         // after narrowing (`if x != nil`) a leftover `!` is harmless, so it is a warning rather than an error
-        this.warn(e.span, "W0103", `unnecessary \`!\`: ${show(t)} is not optional here`, { why: "`!` only applies to optional (T?) values", suggestion: "remove the `!`" });
+        this.warn(e.span, "W0103", `unnecessary \`!\`: ${show(t)} is not optional here`, { why: "`!` only applies to optional (T?) values", suggestion: "remove the `!`", fix: tokenFix(e.span.src, e.span.end - 1, "!", "") });
         return t;
       }
       case "propagate": return this.inferPropagate(e, cx);
@@ -1509,6 +1572,7 @@ export class Checker {
       case "ternary": {
         const c = this.infer(e.cond, cx, T.Bool);
         if (!this.assignable(c, T.Bool)) this.mismatch(e.cond, c, T.Bool, "condition");
+        else this.coerceResultBool(e.cond, T.Bool);
         const n = this.narrowings(e.cond, true, cx);
         const a = this.infer(e.then, n.size ? { ...cx, scope: this.applyNarrow(cx.scope, n) } : cx, exp);
         const n2 = this.narrowings(e.cond, false, cx);
@@ -1538,7 +1602,15 @@ export class Checker {
         return T.Void;
       }
       case "try": {
-        const t = this.infer(e.operand, cx);
+        if (e.body) {
+          const inner: Ctx = { ...cx, scope: new Scope(cx.scope) };
+          this.checkStmts(e.body.stmts, inner);
+          this.reportUnused(inner.scope);
+          const last = e.body.stmts[e.body.stmts.length - 1];
+          const t = last && last.k === "expr" ? ((last.expr as any).ty ?? T.Void) : T.Void;
+          return this.resultOf(t, this.preludeType("Error"));
+        }
+        const t = this.infer(e.operand!, cx);
         return this.resultOf(t, this.preludeType("Error"));
       }
       case "pipe": {
@@ -1574,7 +1646,7 @@ export class Checker {
     const pt = prune(t);
     if (pt.k === "app" && pt.decl.name === "Task" && pt.decl.builtin) return pt.args[0];
     if (pt.k === "err") return pt;
-    this.err(e.operand.span, "E0333", `cannot await ${show(pt)}; only a Task can be awaited`, { why: "the call is not an async function", suggestion: "remove `await`, or declare the function `async`" });
+    this.err(e.operand.span, "E0333", `cannot await ${show(pt)}; only a Task can be awaited`, { why: "the call is not an async function", suggestion: "remove `await`, or declare the function `async`", fix: tokenFix(e.span.src, e.span.start, "await", "") });
     return pt;
   }
 
@@ -1602,7 +1674,7 @@ export class Checker {
       return t.inner;
     }
     if (t.k === "err") return t;
-    return this.err(e.span, "E0342", `\`?\` needs a Result or an optional, not ${show(t)}`, { suggestion: "remove the `?`" });
+    return this.err(e.span, "E0342", `\`?\` needs a Result or an optional, not ${show(t)}`, { suggestion: "remove the `?`", fix: tokenFix(e.span.src, e.span.end - 1, "?", "") });
   }
   private unTask(t: Ty): Ty { const p = prune(t); return p.k === "app" && p.decl.name === "Task" ? p.args[0] : p; }
 
@@ -1630,11 +1702,12 @@ export class Checker {
     const cands = [...this.visibleNames(cx)];
     const near = closest(name, [...cands, "true", "false", "nil"]);
     const selfT = cx.selfTy && !cx.inStatic ? prune(cx.selfTy) : undefined;
-    if (selfT && selfT.k === "app" && this.hasMember(selfT, name)) return this.err(e.span, "E0352", `cannot find \`${name}\` in this scope`, { why: `${selfT.decl.name} has a member named \`${name}\`, but members are always accessed through self`, suggestion: `write \`self.${name}\`` });
-    if (Object.prototype.hasOwnProperty.call(VALUE_WORDS, name)) return this.err(e.span, "E0352", VALUE_WORDS[name], { why: `\`${name}\` is not defined in Mycel`, suggestion: "see `mycel help habits`" });
+    if (selfT && selfT.k === "app" && this.hasMember(selfT, name)) return this.err(e.span, "E0352", `cannot find \`${name}\` in this scope`, { why: `${selfT.decl.name} has a member named \`${name}\`, but members are always accessed through self`, suggestion: `write \`self.${name}\``, fix: nameFix(e.span, name, `self.${name}`) });
+    if (Object.prototype.hasOwnProperty.call(VALUE_WORDS, name)) return this.err(e.span, "E0352", VALUE_WORDS[name], { why: `\`${name}\` is not defined in Mycel`, suggestion: "see `mycel help habits`", fix: nameFix(e.span, name, VALUE_FIXES.get(name)) });
     if (this.innerImplicit.has(name)) return this.err(e.span, "E0352", `cannot find \`${name}\` here`, { why: `\`${name}\` was first set inside a \`{ ... }\` block, so it only exists inside that block`, suggestion: `set it before the block (e.g. \`${name} = 0\`), then change it inside` });
+    if (name === "parent" && cx.cls?.base && !cx.inStatic) return this.err(e.span, "E0313", "`parent` must be followed by a member: `parent.method(...)` or `parent.new(...)`");
     if (name === "it") return this.err(e.span, "E0352", "`it` can only be used inside a `{ ... }` closure that takes one argument", { why: "`it` is the single argument of a closure written in braces, like `nums.map { it * 2 }`", suggestion: "put the code in braces where a function is expected, or name the argument: `{ x => x * 2 }`" });
-    return this.err(e.span, "E0352", `cannot find \`${name}\` in this scope`, { why: "no variable, function, type or import has this name here", suggestion: near ? `did you mean \`${near}\`?` : `declare it with \`let ${name} = ...\`${cx.mod.imports.size ? "" : ", or import it"}` });
+    return this.err(e.span, "E0352", `cannot find \`${name}\` in this scope`, { why: "no variable, function, type or import has this name here", fix: nameFix(e.span, name, near), suggestion: near ? `did you mean \`${near}\`?` : `declare it with \`let ${name} = ...\`${cx.mod.imports.size ? "" : ", or import it"}` });
   }
 
   bareVariant(name: string): { decl: TypeDecl; v: VariantInfo } | undefined {
@@ -1716,7 +1789,11 @@ export class Checker {
         p = prune(p);
       }
     }
-    if (e.op === "!") { if (!isPrim(p, "Bool") && !this.isForeignVal(p)) return this.err(e.span, "E0360", `\`!\` needs a Bool, not ${show(p)}`, { suggestion: p.k === "opt" ? "compare with nil: `value != nil`" : "write a comparison, e.g. `x != 0`" }); return T.Bool; }
+    if (e.op === "!") {
+      if (this.isResultTy(p)) { this.coerceResultBool(e.operand, T.Bool); return T.Bool; }
+      if (!isPrim(p, "Bool") && !this.isForeignVal(p)) return this.err(e.span, "E0360", `\`!\` needs a Bool, not ${show(p)}`, { suggestion: p.k === "opt" ? "compare with nil: `value != nil`" : "write a comparison, e.g. `x != 0`" });
+      return T.Bool;
+    }
     if (e.op === "~") { if (!isPrim(p, "Int")) return this.err(e.span, "E0360", `\`~\` needs an Int, not ${show(p)}`); return T.Int; }
     if (isPrim(p, "Int") || isPrim(p, "Float") || this.isForeignVal(p)) return p;
     const base = this.declTypeOf(p);
@@ -1730,14 +1807,149 @@ export class Checker {
     return false;
   }
 
+  private collectionElement(t0: Ty, subsetLeft = false): { element: Ty; native: string } | undefined {
+    const t = prune(t0);
+    if (t.k === "app") {
+      const name = t.decl.name;
+      if (t.decl !== this.prelude.types.get(name)) return undefined;
+      if (name === "Array" || name === "Set" || (!subsetLeft && name === "Map")) return { element: t.args[0], native: name + ".contains" };
+      if (!subsetLeft && name === "Range") return { element: T.Int, native: "Range.contains" };
+    }
+    if (!subsetLeft && isPrim(t, "String")) return { element: T.String, native: "String.contains" };
+    return undefined;
+  }
+
+  private sameMembershipType(a: Ty, b: Ty): boolean {
+    const mark = this.trail.length;
+    const equal = this.assignArg(a, b);
+    if (!equal) this.rollback(mark);
+    return equal;
+  }
+
+  /** Preserve context for literal rows, including Int literals in a Float row and leading-dot enum values. */
+  private membershipLiteralFits(e: A.Expr, expected: Ty, cx: Ctx): boolean {
+    const t = prune(expected);
+    if (e.k === "array") {
+      return t.k === "app" && t.decl === this.prelude.types.get("Array")
+        && e.elems.every((item) => this.membershipLiteralFits(item, t.args[0], cx));
+    }
+    if (e.k === "implicit") return t.k === "app" && !!t.decl.variants?.some((v) => v.name === e.name);
+    if (e.k === "int" || (e.k === "unary" && e.op === "-" && e.operand.k === "int")) {
+      return isPrim(t, "Float") || this.canAssign(T.Int, t);
+    }
+    if (e.k === "float") return this.canAssign(T.Float, t);
+    if (e.k === "str") return this.canAssign(T.String, t);
+    if (e.k === "bool") return this.canAssign(T.Bool, t);
+    if (e.k === "char") return this.canAssign(T.Char, t);
+    if (e.k === "nil") return t.k === "opt";
+    if (e.k === "id") {
+      const sym = this.lookupModuleSym(e.name, cx);
+      const known = cx.scope.lookup(e.name)?.ty ?? (sym?.k === "global" ? sym.g.ty : undefined);
+      return !!known && !containsVar(known) && this.canAssign(known, t);
+    }
+    return false;
+  }
+
+  private inferMembership(e: A.Membership, cx: Ctx, exp?: Ty): Ty {
+    let checkedRight: Ty | undefined;
+    if (e.bracketed) {
+      const { span, list } = e.bracketed;
+      // A list containing a Boolean expression was legal before option groups and is still a list.
+      const before = this.diags.length;
+      checkedRight = this.infer(list, cx);
+      if (e.binding || e.options.some(({ expr }) => this.collectionElement((expr as any).ty))) {
+        const operandSpans = new Set(e.options.map(({ expr }) => expr.span));
+        // These operands were only checked as Booleans to tell a list apart from an attempted group.
+        const independent = this.diags.slice(before).filter((d) => d.code !== "E0300" || !d.span || !operandSpans.has(d.span));
+        this.diags.splice(before, Infinity, ...independent);
+        return this.err(span, "E0100", "an `in` option group uses parentheses", {
+          suggestion: "replace the square brackets with parentheses",
+          fix: exactFix(span, "(" + span.src.text.slice(span.start + 1, span.end - 1) + ")"),
+        });
+      }
+      e.bracketed = undefined;
+      e.options = [{ expr: list, name: "" }];
+      e.group = undefined;
+    }
+    const first = e.options[0].expr;
+    const ref = !e.group && this.resolveRef(first, cx);
+    const right = checkedRight ?? (ref ? T.err : this.infer(first, cx));
+    const collection = !ref && this.collectionElement(right);
+    if (!collection && !e.group) {
+      // Existing user-defined and foreign `contains` methods keep their ordinary call semantics.
+      const call: Extract<A.Expr, { k: "call" }> = {
+        k: "call", callee: { k: "member", obj: first, name: "contains", span: first.span },
+        args: [{ value: e.left, span: e.left.span }], span: e.span,
+      };
+      e.legacyCall = call;
+      this.membershipInfo.set(e.keyword, "Membership using the collection’s `contains` method.");
+      const result = this.inferCall(call, cx, exp, ref ? undefined : right);
+      if (!e.negated) return result;
+      if (!this.assignable(result, T.Bool)) this.mismatch(e, result, T.Bool, "operand");
+      return T.Bool;
+    }
+    const badOption = (i: number, problem: string) => this.err(e.options[i].expr.span, "E0366",
+      `option ${i + 1} (${e.options[i].name}) ${problem}`);
+    if (!collection && prune(right).k !== "err") badOption(0, `must be a collection or text, but has type ${show(right)}`);
+    for (let i = 1; i < e.options.length; i++) {
+      const t = this.infer(e.options[i].expr, cx);
+      if (prune(t).k === "err") continue;
+      if (!this.collectionElement(t)) badOption(i, `must be a collection or text, but has type ${show(t)}`);
+      else if (collection && !this.sameMembershipType(t, right)) badOption(i, `has type ${show(t)}; expected ${show(right)} to match option 1`);
+    }
+    if (e.binding) {
+      if (e.group === "all") this.err(e.binding.span, "E0367", "`as` needs an `or` option group because `and` has no single match");
+      else if (!this.matchTypes.has(e)) this.err(e.binding.span, "E0367", "`as` needs an `if` or `while` condition that guarantees a match", {
+        suggestion: "use the group directly in the condition or join it with `and`",
+      });
+      else this.matchTypes.set(e, collection ? right : T.err);
+    }
+    if (!collection) { this.infer(e.left, cx); return T.Bool; }
+
+    const { element, native } = collection;
+    const empty = e.left.k === "array" && !e.left.elems.length;
+    if (empty && prune(element).k === "var") this.assignable(T.Any, element);
+    let hint: Ty | undefined = element;
+    if (e.left.k === "array") {
+      const list = this.arrayOf(element);
+      if (empty) hint = list;
+      else if (!this.membershipLiteralFits(e.left, element, cx)) {
+        // Any has always permitted an entire list as one item. Keep that meaning for nonempty list literals.
+        hint = !isPrim(element, "Any") && prune(element).k !== "var" && this.membershipLiteralFits(e.left, list, cx) ? list : undefined;
+      }
+    }
+    const left = this.infer(e.left, cx, hint);
+    const items = this.collectionElement(left, true)?.element;
+    const scalar = !empty && this.sameMembershipType(left, element);
+    e.subset = !scalar && items !== undefined && this.sameMembershipType(items, element);
+    e.native = native;
+    if (!scalar && !e.subset && !this.assignable(left, element) && !(native === "String.contains" && isPrim(left, "Char"))) {
+      this.err(e.left.span, "E0366", `${show(left)} cannot be checked with \`in\` against ${show(right)}`, {
+        why: `${e.group ? `option 1 (${e.options[0].name})` : "this collection"} looks for ${show(element)}${items ? " items" : ""}`,
+      });
+    } else if (!e.subset) {
+      this.coerceLit(e.left, element);
+      this.coerceForeign(e.left, element);
+    }
+    const meaning = e.subset ? "Subset: checks that every item on the left is present"
+      : native === "String.contains" ? "Substring: checks whether this text occurs"
+      : native === "Map.contains" ? "Key membership: checks whether this key exists"
+      : "Membership: checks whether this item is present";
+    const where = e.group === "any" ? " in at least one option" : e.group === "all" ? " in every option" : "";
+    this.membershipInfo.set(e.keyword, meaning + where + "." + (e.negated ? " The result is negated." : ""));
+    return T.Bool;
+  }
+
   private inferBinary(e: Extract<A.Expr, { k: "binary" }>, cx: Ctx, exp?: Ty): Ty {
     const op = e.op;
     if (op === "&&" || op === "||") {
       const l = this.infer(e.left, cx, T.Bool);
       if (!this.assignable(l, T.Bool)) this.mismatch(e.left, l, T.Bool, "operand");
+      else this.coerceResultBool(e.left, T.Bool);
       const n = this.narrowings(e.left, op === "&&", cx);
       const r = this.infer(e.right, n.size ? { ...cx, scope: this.applyNarrow(cx.scope, n) } : cx, T.Bool);
       if (!this.assignable(r, T.Bool)) this.mismatch(e.right, r, T.Bool, "operand");
+      else this.coerceResultBool(e.right, T.Bool);
       return T.Bool;
     }
     if (op === "??") {
@@ -1745,7 +1957,7 @@ export class Checker {
       let inner: Ty;
       if (l.k === "opt") inner = l.inner;
       else if (l.k === "nil") inner = freshVar();
-      else { if (l.k !== "err") this.err(e.left.span, "E0361", `the left side of \`??\` must be optional, but it is ${show(l)}`, { why: "`a ?? b` means \"a, or b if a is nil\"", suggestion: "remove the `?? ...` — this value is never nil" }); inner = l; }
+      else { if (l.k !== "err") this.err(e.left.span, "E0361", `the left side of \`??\` must be optional, but it is ${show(l)}`, { why: "`a ?? b` means \"a, or b if a is nil\"", suggestion: "remove the `?? ...` — this value is never nil", fix: e.operator ? exactFix({ ...e.span, start: e.operator.start }, "") : undefined }); inner = l; }
       const r = this.infer(e.right, cx, inner);
       const pr = prune(r);
       if (pr.k === "opt") { if (!this.assignable(pr.inner, inner)) this.mismatch(e.right, r, inner); return opt(inner); }
@@ -1771,6 +1983,8 @@ export class Checker {
           this.err(e.span, "E0362", `cannot compare ${show(pl)} with ${show(pr)}`, { why: "== needs both sides to have the same type", suggestion: isNum(pl) && isNum(pr) ? "convert one side with `.toFloat()` or `.toInt()`" : pl.k === "opt" || pr.k === "opt" ? "unwrap the optional first, or compare against nil" : undefined });
         }
       }
+      if (this.isResultTy(pl) && isPrim(pr, "Bool")) this.coerceResultBool(e.left, T.Bool);
+      else if (isPrim(pl, "Bool") && this.isResultTy(pr)) this.coerceResultBool(e.right, T.Bool);
       return T.Bool;
     }
     const l0 = this.infer(e.left, cx, ["+", "-", "*", "/", "//", "%", "**"].includes(op) ? exp : undefined);
@@ -1791,7 +2005,7 @@ export class Checker {
     if (at < 0 || at < e.left.span.end) return;
     const ls = t.lastIndexOf("\n", at - 1) + 1, nl = t.indexOf("\n", at), le = nl < 0 ? t.length : nl;
     const span = { src, start: at, end: le };
-    this.diags.splice(from, this.diags.length - from, { severity: "error", code: "E0001", message: "comments start with # in Mycel", span, why: "`//` is whole-number division in Mycel (`7 // 2` is 3), and `" + (e.right as any).name + "` is not a name in scope, so this looks like an old comment", suggestion: `write \`${(t.slice(ls, at) + "#" + t.slice(at + 2, le)).trimEnd()}\` (or run \`mycel fmt --fix\` to rewrite old files)` });
+    this.diags.splice(from, this.diags.length - from, { severity: "error", code: "E0001", message: "comments start with # in Mycel", span, why: "`//` is whole-number division in Mycel (`7 // 2` is 3), and `" + (e.right as any).name + "` is not a name in scope, so this looks like an old comment", fix: tokenFix(src, at, "//", "#"), suggestion: `write \`${(t.slice(ls, at) + "#" + t.slice(at + 2, le)).trimEnd()}\` (or run \`mycel fmt --fix\` to rewrite old files)` });
   }
 
   private binOp(op: string, l0: Ty, r0: Ty, e: A.Expr): Ty {
@@ -1812,7 +2026,7 @@ export class Checker {
       } else if (l.k === "var" && r.k === "var") {
         this.assign(l, r);
         l = prune(l); r = prune(r);
-        if (op === "/") return T.Float;
+        if (op === "/" || op === "*%") return T.Float;
         if (["+", "-", "*", "//", "%", "**"].includes(op)) return cmp ? T.Bool : l;
         if (cmp) return T.Bool;
       }
@@ -1821,7 +2035,7 @@ export class Checker {
     const bits = ["&", "|", "^", "<<", ">>"];
     if (bothI) {
       if (cmp) return T.Bool;
-      if (op === "/") return T.Float;
+      if (op === "/" || op === "*%") return T.Float;
       return T.Int;
     }
     if (bothF) {
@@ -1838,7 +2052,7 @@ export class Checker {
     if (this.isForeignVal(l) || this.isForeignVal(r)) {
       if (cmp) return T.Bool;
       if (!bits.includes(op)) {
-        if (op === "/") return T.Float;
+        if (op === "/" || op === "*%") return T.Float;
         if (isPrim(l, "Float") || isPrim(r, "Float")) return T.Float;
         if (op === "+" && (isPrim(l, "String") || isPrim(r, "String"))) return T.String;
         return this.isForeignVal(l) ? l : r;
@@ -1847,7 +2061,7 @@ export class Checker {
     if (this.isForeignVal(l) || this.isForeignVal(r)) {
       if (cmp) return T.Bool;
       if (!bits.includes(op)) {
-        if (op === "/") return T.Float;
+        if (op === "/" || op === "*%") return T.Float;
         if (isPrim(l, "Float") || isPrim(r, "Float")) return T.Float;
         if (op === "+" && (isPrim(l, "String") || isPrim(r, "String"))) return T.String;
         return this.isForeignVal(l) ? l : r;
@@ -2045,8 +2259,15 @@ export class Checker {
     return undefined;
   }
 
+  private isParentObj(obj: A.Expr, cx: Ctx): boolean {
+    if (obj.k === "super") return true;
+    if (obj.k !== "id" || obj.name !== "parent") return false;
+    if (cx.scope.lookup("parent") || this.lookupModuleSym("parent", cx)) return false;
+    return !!(cx.cls && cx.cls.base);
+  }
+
   private inferMember(e: Extract<A.Expr, { k: "member" }>, cx: Ctx): Ty {
-    if (e.obj.k === "super") return this.err(e.span, "E0313", "`super` members must be called: `super.method(...)`");
+    if (this.isParentObj(e.obj, cx)) return this.err(e.span, "E0313", "`parent` members must be called: `parent.method(...)`");
     const ref = this.resolveRef(e.obj, cx);
     if (ref?.k === "module") return this.moduleMember(ref.mod, e, cx);
     if (ref?.k === "type") return this.staticMember(ref.decl, e, cx);
@@ -2085,7 +2306,7 @@ export class Checker {
     if (mod.types.has(n)) return this.err(e.span, "E0351", `\`${mod.name}.${n}\` is a type, not a value`, { suggestion: `construct it: ${mod.name}.${n}(...)` });
     const all = [...mod.fns.keys(), ...mod.globals.keys(), ...mod.types.keys()].filter((k) => this.isPub(mod, k));
     const near = closest(n, all);
-    return this.err(e.span, "E0202", `module ${mod.name} has no member \`${n}\``, { suggestion: near ? `did you mean \`${near}\`?` : `available: ${all.join(", ") || "(nothing exported)"}` });
+    return this.err(e.span, "E0202", `module ${mod.name} has no member \`${n}\``, { fix: nameFix(e.nameSpan, n, near), suggestion: near ? `did you mean \`${near}\`?` : `available: ${all.join(", ") || "(nothing exported)"}` });
   }
 
   private staticMember(decl: TypeDecl, e: Extract<A.Expr, { k: "member" }>, cx: Ctx): Ty {
@@ -2110,7 +2331,7 @@ export class Checker {
     const inst = decl.methods.has(n) || decl.fields.has(n);
     return this.err(e.span, "E0390", `${decl.name} has no static member \`${n}\``, {
       why: inst ? `\`${n}\` is an instance member; it needs a ${decl.name} value` : undefined,
-      suggestion: near ? `did you mean \`${decl.name}.${near}\`?` : cands.length ? `static members: ${cands.join(", ")}` : undefined,
+      fix: nameFix(e.nameSpan, n, near), suggestion: near ? `did you mean \`${decl.name}.${near}\`?` : cands.length ? `static members: ${cands.join(", ")}` : undefined,
     });
   }
 
@@ -2119,6 +2340,13 @@ export class Checker {
     if (ot.k === "err") return ot;
     if (ot.k === "var") return this.err(e.span, "E0391", `the type of this value is not known yet, so \`.${n}\` cannot be resolved`, { suggestion: "add a type annotation where the value is declared" });
     if (ot.k === "tuple") {
+      if (n === "swap") {
+        if (ot.elems.length === 2) {
+          (e as any).mres = { kind: "tuple-swap" };
+          return fnTy([], { k: "tuple", elems: [ot.elems[1], ot.elems[0]] });
+        }
+        return this.err(e.span, "E0392", `\`swap()\` only works on 2-tuples, not ${ot.elems.length}-tuples ${show(ot)}`, { suggestion: "use a 2-tuple `(a, b).swap()`" });
+      }
       const i = Number(n);
       if (Number.isInteger(i) && String(i) === n && i < ot.elems.length) { (e as any).mres = { kind: "tuple", i }; return ot.elems[i]; }
       return this.err(e.span, "E0392", `tuple ${show(ot)} has no element \`${n}\``, { suggestion: `elements are .0 to .${ot.elems.length - 1}` });
@@ -2154,12 +2382,13 @@ export class Checker {
       return this.fnValueType(only.fn, only.map);
     }
     if (this.isForeignVal(ot)) { (e as any).mres = { kind: "foreign-attr", name: n }; return ot; }
-    return this.err(e.span, "E0390", `${show(ot)} has no member \`${n}\``, this.memberSuggestion(base, n, ot));
+    return this.err(e.span, "E0390", `${show(ot)} has no member \`${n}\``, this.memberSuggestion(base, e, ot));
   }
 
   private hasMember(b: Extract<Ty, { k: "app" }>, n: string) { return !!(this.findField(b, n) || this.findGetter(b, n) || this.findMethods(b, n).length); }
 
-  private memberSuggestion(base: Extract<Ty, { k: "app" }>, n: string, ot: Ty) {
+  private memberSuggestion(base: Extract<Ty, { k: "app" }>, e: Extract<A.Expr, { k: "member" }>, ot: Ty) {
+    const n = e.name;
     if (isPrim(ot, "String") && ["has", "contains_all", "contains_any", "containsAll", "containsAny", "hasAll", "hasAny"].includes(n)) return { why: "Mycel has one way to ask whether text holds something: `in`", suggestion: "write `\"@\" in w`; \"all of\" is `a in w and b in w`, \"any of\" is `a in w or b in w`" };
     if (isPrim(ot, "String") && n === "join") return { why: "`join` in Mycel is called on the list (e.g. `items.join(\", \")`), not on the separator", suggestion: "write `list.join(separator)`" };
     const names = new Set<string>();
@@ -2168,7 +2397,7 @@ export class Checker {
     const near = closest(n, names);
     const hints: Record<string, string> = { size: "length", count: "length", len: "length", append: "push", add: "push", toUpperCase: "upper", toLowerCase: "lower", contains: "contains", keys: "keys", substr: "substring", includes: "contains", forEach: "forEach", strip: "trim", lstrip: "trimStart", rstrip: "trimEnd", startswith: "startsWith", endswith: "endsWith", items: "entries", sort: "sorted", extend: "append", find: "indexOf", splitlines: "lines", slice: "substring", padStart: "padLeft", padEnd: "padRight" };
     const alias = hints[n] && names.has(hints[n]) ? hints[n] : undefined;
-    return { why: `${show(ot)} does not have a field, property or method named \`${n}\``, suggestion: near || alias ? `did you mean \`${near ?? alias}\`?` : names.size ? `available: ${[...names].slice(0, 14).join(", ")}${names.size > 14 ? ", ..." : ""}` : undefined };
+    return { why: `${show(ot)} does not have a field, property or method named \`${n}\``, fix: nameFix(e.nameSpan, n, near ?? alias), suggestion: near || alias ? `did you mean \`${near ?? alias}\`?` : names.size ? `available: ${[...names].slice(0, 14).join(", ")}${names.size > 14 ? ", ..." : ""}` : undefined };
   }
 
   private inferImplicit(e: Extract<A.Expr, { k: "implicit" }>, cx: Ctx, exp?: Ty): Ty {
@@ -2226,7 +2455,7 @@ export class Checker {
       if (a.name || a.value.k !== "id" || !EXTRACT_KINDS_ALL.has(a.value.name)) {
         const given = a.value.k === "id" ? a.value.name : "this";
         const near = a.value.k === "id" ? closest(a.value.name, [...EXTRACT_KINDS_ALL]) : undefined;
-        return this.err(a.span, "E0431", `${a.value.k === "id" ? `\`${given}\` is not something \`extract\` can pull out of text` : "`extract` takes kinds like `Int` or `Word`"}${near ? ` — did you mean \`${near}\`?` : ""}`, { why: "the kinds are a closed set: Int, Float, Number, Word, Operator, Bool", suggestion: near ? `write \`.extract(${near})\`` : "write one of `.extract(Int)`, `.extract(Float)`, `.extract(Number)`, `.extract(Word)`, `.extract(Operator)`, `.extract(Bool)`; for anything else use `.split(...)` and a condition" });
+        return this.err(a.span, "E0431", `${a.value.k === "id" ? `\`${given}\` is not something \`extract\` can pull out of text` : "`extract` takes kinds like `Int` or `Word`"}${near ? ` — did you mean \`${near}\`?` : ""}`, { why: "the kinds are a closed set: Int, Float, Number, Word, Operator, Bool", fix: a.value.k === "id" ? nameFix(a.value.span, given, near) : undefined, suggestion: near ? `write \`.extract(${near})\`` : "write one of `.extract(Int)`, `.extract(Float)`, `.extract(Number)`, `.extract(Word)`, `.extract(Operator)`, `.extract(Bool)`; for anything else use `.split(...)` and a condition" });
       }
       if (kinds.includes(a.value.name)) return this.err(a.span, "E0431", `\`${a.value.name}\` is asked for twice`);
       kinds.push(a.value.name);
@@ -2243,10 +2472,10 @@ export class Checker {
     return this.arrayOf(elem);
   }
 
-  private inferCall(e: Extract<A.Expr, { k: "call" }>, cx: Ctx, exp?: Ty): Ty {
+  private inferCall(e: Extract<A.Expr, { k: "call" }>, cx: Ctx, exp?: Ty, receiver?: Ty): Ty {
     const c = e.callee;
     const typeArgs = e.typeArgs?.map((t) => this.resolveType(t, cx));
-    if (c.k === "member" && c.obj.k === "super") return this.inferSuperCall(e, c, cx, exp);
+    if (c.k === "member" && this.isParentObj(c.obj, cx)) return this.inferSuperCall(e, c, cx, exp);
     if (c.k === "id" && !cx.scope.lookup(c.name)) {
       const sym = this.lookupModuleSym(c.name, cx);
       if (sym?.k === "fn") { (c as any).sym = sym; return this.resolveCall(e, e.args, cx, sym.fns.map((fn) => ({ fn, map: new Map() })), typeArgs, exp, c.name, "fn", {}); }
@@ -2299,7 +2528,7 @@ export class Checker {
       }
       if (!ref) {
         // method call on a value
-        let ot = this.chainBase(c.obj, cx);
+        let ot = receiver ? prune((c.obj as any).chainInner ?? receiver) : this.chainBase(c.obj, cx);
         const chained = !!(c.optional || (c.obj as any).chain);
         if (c.optional) {
           if (ot.k === "opt") ot = prune(ot.inner);
@@ -2318,6 +2547,17 @@ export class Checker {
           if (ot.k === "param" || (ot.k === "app" && ot.decl.kind === "interface")) (c as any).dyn = true;
           for (const m of cands) if (m.fn.owner) this.checkAccess(m.fn.vis, m.fn.owner, cx, c.span, c.name);
           const r = this.resolveCall(e, e.args, cx, cands, typeArgs, exp, c.name, "method", { recvTy: ot, recv: c.obj });
+          // Array operations with semantic type requirements keep those rules at the call site,
+          // where the element type has been inferred from the receiver.
+          if (ot.k === "app" && ot.decl.name === "Array" && cands.some((m) => m.fn.owner?.name === "Array" && m.fn.name === c.name)) {
+            const elem = prune(ot.args[0]);
+            if (c.name === "counts" && !(elem.k === "prim" && ["Int", "Float", "Bool", "Char", "String"].includes(elem.name))) {
+              this.err(c.span, "E0214", `${show(elem)} cannot be a counts() key`, { why: "counts() uses the same key types as maps: Int, String, Char, Bool and Float", suggestion: "count a primitive map key, such as an item's String id" });
+            }
+            if (c.name === "average" && !(elem.k === "prim" && ["Int", "Float"].includes(elem.name))) {
+              this.err(c.span, "E0215", `average() needs numeric items, not ${show(elem)}`, { why: "averages are defined for Int and Float lists", suggestion: "convert the items to Int or Float first" });
+            }
+          }
           if (chained) { (e as any).chain = true; (e as any).chainInner = r; (c as any).chain = true; const p = prune(r); return p.k === "opt" || p.k === "err" ? p : opt(p); }
           return r;
         }
@@ -2391,7 +2631,8 @@ export class Checker {
         const i = params.findIndex((p) => p.name === a.name);
         if (i < 0) {
           if (isForeignKw) { extraKw.push(a); continue; }
-          this.err(a.span, "E0402", `\`${name}\` has no parameter named \`${a.name}\``, { suggestion: closest(a.name, params.map((p) => p.name)) ? `did you mean \`${closest(a.name, params.map((p) => p.name))}\`?` : `parameters: ${params.map((p) => p.name).join(", ")}` }); bad = true; continue;
+          const near = closest(a.name, params.map((p) => p.name));
+          this.err(a.span, "E0402", `\`${name}\` has no parameter named \`${a.name}\``, { fix: nameFix(a.span, a.name, near), suggestion: near ? `did you mean \`${near}\`?` : `parameters: ${params.map((p) => p.name).join(", ")}` }); bad = true; continue;
         }
         if (list[i]) { this.err(a.span, "E0403", `argument \`${a.name}\` is given twice`); bad = true; continue; }
         list[i] = a;
@@ -2560,18 +2801,19 @@ export class Checker {
   }
 
   private inferSuperCall(e: Extract<A.Expr, { k: "call" }>, c: Extract<A.Expr, { k: "member" }>, cx: Ctx, exp?: Ty): Ty {
+    if (c.obj.k === "id") (c.obj as any).k = "super";
     const cls = cx.cls;
     const base = cls?.base;
-    if (!cls || !base || cx.inStatic) { e.args.forEach((a) => this.infer(a.value, cx)); return this.err(e.span, "E0420", "`super` is only available in a class that has a base class"); }
-    if (c.name === "init") {
-      if (!cx.fn?.isInit) this.err(e.span, "E0421", "`super.init(...)` can only be called from an `init`");
+    if (!cls || !base || cx.inStatic) { e.args.forEach((a) => this.infer(a.value, cx)); return this.err(e.span, "E0420", "`parent` is only available in a class that has a base class"); }
+    if (c.name === "init" || c.name === "new") {
+      if (!cx.fn?.isInit) this.err(e.span, "E0421", "`parent.new(...)` can only be called from a `new` initializer");
       const m = this.ownerMap(base, base.decl);
       const ctors = base.decl.ctors;
       if (!ctors.length) { e.args.forEach((a) => this.infer(a.value, cx)); return this.err(e.span, "E0411", `${base.decl.name} has no initializer`); }
       return this.resolveCall(e, e.args, cx, ctors.map((fn) => ({ fn, map: m })), undefined, exp, `${base.decl.name}.init`, "super-init", { decl: base.decl });
     }
     const cands = this.findMethods(base, c.name);
-    if (!cands.length) { e.args.forEach((a) => this.infer(a.value, cx)); return this.err(c.span, "E0390", `${base.decl.name} has no method \`${c.name}\``, { suggestion: closest(c.name, [...base.decl.methods.keys()]) ? `did you mean \`${closest(c.name, [...base.decl.methods.keys()])}\`?` : undefined }); }
+    if (!cands.length) { e.args.forEach((a) => this.infer(a.value, cx)); return this.err(c.span, "E0390", `${base.decl.name} has no method \`${c.name}\``, { fix: nameFix(c.nameSpan, c.name, closest(c.name, base.decl.methods.keys())), suggestion: closest(c.name, [...base.decl.methods.keys()]) ? `did you mean \`${closest(c.name, [...base.decl.methods.keys()])}\`?` : undefined }); }
     return this.resolveCall(e, e.args, cx, cands, undefined, exp, c.name, "super-method", { decl: base.decl });
   }
 
@@ -2668,6 +2910,7 @@ export class Checker {
       if (c.k === "if") {
         const t = this.infer(c.cond, inner, T.Bool);
         if (!this.assignable(t, T.Bool)) this.mismatch(c.cond, t, T.Bool, "comprehension condition");
+        else this.coerceResultBool(c.cond, T.Bool);
         continue;
       }
       let it = this.infer(c.iter, inner);
@@ -2970,6 +3213,7 @@ export class Checker {
       if (arm.guard) {
         const gt = this.infer(arm.guard, inner, T.Bool);
         if (!this.assignable(gt, T.Bool)) this.mismatch(arm.guard, gt, T.Bool, "guard");
+        else this.coerceResultBool(arm.guard, T.Bool);
         const n = this.narrowings(arm.guard, true, inner);
         if (n.size) bodyCx = { ...bodyCx, scope: this.applyNarrow(bodyCx.scope, n) };
       } else rows.push([arm.pat]);

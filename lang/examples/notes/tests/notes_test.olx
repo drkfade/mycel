@@ -21,7 +21,7 @@ test "database CRUD operations on notes" {
 
 test "file export and import round-trip with files" {
   let p = files.path("data")
-  if !p.exists() {
+  if not p.exists() {
     p.mkdir().unwrap()
   }
   let nb = store.openNotebook(":memory:").unwrap()

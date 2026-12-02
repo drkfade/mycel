@@ -7,7 +7,7 @@ import { checkReleaseLicense } from './license.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(here, 'dist');
-const name = 'Mycel-0.2.2-alpha.pkg';
+const name = 'Mycel-0.3.0-alpha.pkg';
 if (process.argv[2] === '--list') {
   console.log(name);
   process.exit(0);
@@ -37,7 +37,7 @@ for (const name of ['LICENSE.txt', 'README.txt', 'NODE-LICENSE.txt', 'uninstall.
 for (const dir of ['usr', 'usr/local', 'usr/local/bin', 'usr/local/share', 'usr/local/share/mycel']) fs.chmodSync(path.join(root, dir), 0o755);
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: here, stdio: 'inherit' });
 run('/usr/bin/pkgbuild', ['--root', root, '--install-location', '/', '--ownership', 'recommended',
-  '--identifier', 'xyz.ol1x.mycel.pkg', '--version', '0.2.2', path.join(work, 'mycel-core.pkg')]);
+  '--identifier', 'xyz.ol1x.mycel.pkg', '--version', '0.3.0', path.join(work, 'mycel-core.pkg')]);
 run('/usr/bin/productbuild', ['--distribution', path.join(here, 'Distribution.xml'), '--resources', resources,
   '--package-path', work, pkg]);
 run('/usr/sbin/pkgutil', ['--payload-files', pkg]);

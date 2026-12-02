@@ -4,7 +4,7 @@ import * as path from "path";
 import * as readline from "readline";
 import { run, runIsolated, check, compile, execute, toBundle, fromBundle, Bundle, RunOptions, RunResult } from "./host";
 import { renderDiagnostics } from "./modules";
-import { CompileError, closest, formatDiagnostic } from "./diag";
+import { CompileError, DiagnosticJson, closest, formatDiagnostic, matchesFix } from "./diag";
 import { isSrc, stripExt } from "./exts";
 import { parsePkgArgs, INSTALL_HELP, FOREIGN_HINT, runtimeLabel, PkgRequest } from "./pkgflags";
 import { HABITS_HELP } from "./habitsdoc";
@@ -19,11 +19,24 @@ import { startRepl } from "./repl";
 import { documentModule } from "./doc";
 
 import * as os from "node:os";
+import { spawnSync } from "node:child_process";
 import { activeEnvironment, capabilitiesForRun, Environment, envCache, environmentCommand, initializeEnvironment, makeRunPolicy, noteOnce, requestedKind, RunPolicy, scopeRoot, switches } from "./environments";
 import { checkIsvCreation, ISV_ENTRY, receiveIsv, SandboxRun, startIsv } from "./isv";
 import type { HttpTransport } from "./isv-http";
 
-export const VERSION = "0.2.2-alpha";
+// The C backend lives in native/ next to the sources. The standalone downloads do not bundle it (needs clang and the runtime
+// C files), so a missing module is a plain explanation, not a "Missing bundled module" stack trace.
+function nativeCompiler(): { build(file: string, out: string, opts: { roots?: any }): void } {
+  const file = path.resolve(__dirname, "..", "..", "native", "compiler.cjs");
+  try { return require(file); }
+  catch (e: any) {
+    if (/Missing bundled module|Cannot find module/.test(String(e?.message)) && !fs.existsSync(file))
+      throw new PlyError("the native build (--native) is experimental and is not part of the standalone downloads yet; run Mycel from the source repository (https://github.com/drkfade/mycel) with clang installed to use it");
+    throw e;
+  }
+}
+
+export const VERSION = "0.3.0-alpha";
 
 const WELCOME = `Welcome to Mycel ${VERSION} — a friendly language for your first program and your hundredth.
 
@@ -45,6 +58,7 @@ usage: mycel <command> [options]      (short alias: myc; packages: ply install -
   env use <name>|off|list|info  select, disable, list or inspect environments
   web [file|project]     serve a browser UI on 127.0.0.1 (no browser is opened)
   check [file]           type-check without running (--json for machine-readable output)
+  fix <file> [--write]   preview exact diagnostic fixes as a diff (use --write to save)
   test [filter]          run every  test "name" { ... }  block (project: src/ and tests/)
   build [file]           type-check and write build/<name>.js (runs with: node build/<name>.js)
   migrate [paths]        rewrite old "$\\{x}" strings to f"{x}" (same as fmt --fix, without reformatting)
@@ -94,7 +108,7 @@ Put run flags after the file. Put dashed program arguments after --.
 
 interface Parsed { cmd: string; pos: string[]; flags: Map<string, string | true>; rest: string[] }
 const runFlags = new Set<string>([
-  ...switches, "isv", "opev", "isolated", "json", "max-memory-mb", "max-steps", "max-seconds", "max-output", "max-string",
+  ...switches, "native", "isv", "opev", "isolated", "json", "max-memory-mb", "max-steps", "max-seconds", "max-output", "max-string",
   "allow-all", "allow-read", "allow-write", "allow-net", "allow-listen", "allow-run",
   "allow-env", "allow-pkg", "allow-java", "allow-control", "allow-screen", "allow-clipboard",
 ]);
@@ -108,6 +122,7 @@ function parseArgs(argv: string[]): Parsed {
     const a = argv[i];
     if (a === "--") { rest = argv.slice(i + 1); break; }
     if (a === "-A") flags.set("allow-all", true);
+    else if (a === "-o" && i + 1 < argv.length) flags.set("out", argv[++i]);
     else if (a.startsWith("--")) { const eq = a.indexOf("="); if (eq > 0) flags.set(a.slice(2, eq), a.slice(eq + 1)); else flags.set(a.slice(2), true); }
     else pos.push(a);
   }
@@ -147,7 +162,7 @@ function limitsFromFlags(f: Map<string, string | true>) {
   return { maxSteps: num("max-steps") ?? Infinity, maxMillis: secs ? secs * 1000 : Infinity, maxOutputBytes: num("max-output") ?? Infinity, ...(num("max-string") ? { maxStringLength: num("max-string") } : {}) };
 }
 
-interface Target { file: string; text: string; opts: Pick<RunOptions, "file" | "roots" | "packages" | "entryName" | "foreign" | "codeRoots" | "packageDenials">; project?: Project }
+interface Target { file: string; text: string; opts: Pick<RunOptions, "file" | "roots" | "packages" | "entryName" | "foreign" | "codeRoots" | "packageDenials" | "legacyWords" | "inclusiveRanges">; project?: Project }
 function target(file: string | undefined, env?: Environment, policy?: RunPolicy, root?: string): Target {
   const project = findProject(file ? path.dirname(path.resolve(file)) : process.cwd());
   const f = file ? path.resolve(file) : project?.main;
@@ -174,6 +189,8 @@ function target(file: string | undefined, env?: Environment, policy?: RunPolicy,
   foreign.policy = policy;
   return { file: f, text: fs.readFileSync(f, "utf8"), project,
     opts: { file: rel.startsWith("..") ? f : rel, roots, packages, entryName, foreign, codeRoots,
+      legacyWords: project?.manifest.legacyWords,
+      inclusiveRanges: project?.manifest.ranges === "inclusive",
       packageDenials: policy && store ? packageDenials(store, packages ?? {}, policy, codeRoots) : undefined } };
 }
 
@@ -309,6 +326,18 @@ export async function main(argv: string[], options: { buildRuntime?: string | nu
               return await startIsv({ root, cwd: fs.realpathSync(process.cwd()), env: selected, policy, argv: ["run", ...(a.pos[0] ? [path.resolve(a.pos[0])] : []), ...[...a.flags].map(([key, val]) => "--" + key + (val === true ? "" : "=" + val)), "--", ...a.rest] });
           }
           const t = target(a.pos[0], selected, policy, root);
+          if (a.flags.has("native")) {
+            const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mycel-run-native-"));
+            try {
+              const exe = path.join(tmpDir, "app");
+              nativeCompiler().build(t.file, exe, { roots: t.opts.roots });
+              const res = spawnSync(exe, a.rest, { stdio: "inherit" });
+              if (res.error) throw res.error;
+              return res.status ?? 1;
+            } finally {
+              fs.rmSync(tmpDir, { recursive: true, force: true });
+            }
+          }
           const capabilities = capabilitiesForRun(root, policy, selected);
           const permissionOptions = { capabilities, policy, httpTransport: sandbox?.http };
           if (a.flags.has("isolated") || a.flags.has("max-memory-mb")) {
@@ -354,6 +383,7 @@ export async function main(argv: string[], options: { buildRuntime?: string | nu
         if (!json && !c.ok) printHint(c.diagnostics);
         return c.ok ? 0 : 1;
       }
+      case "fix": return doFix(a);
       case "emit": {
         const t = target(a.pos[0]);
         const c = compile({ source: t.text, ...t.opts });
@@ -365,9 +395,19 @@ export async function main(argv: string[], options: { buildRuntime?: string | nu
         if (a.flags.has("native")) {
           const t = target(a.pos[0]);
           const oi = argv.indexOf("-o");
-          const out = oi >= 0 ? argv[oi + 1] : a.flags.get("out");
-          if (typeof out !== "string" || out.startsWith("-")) throw new PlyError("native build needs -o <output>");
-          require(path.resolve(__dirname, "..", "..", "native", "compiler.cjs")).build(t.file, out);
+          const flagOut = oi >= 0 ? argv[oi + 1] : a.flags.get("out");
+          let out: string;
+          if (typeof flagOut === "string" && !flagOut.startsWith("-")) {
+            out = flagOut;
+          } else if (oi >= 0 || a.flags.has("out")) {
+            throw new PlyError("native build needs -o <output>");
+          } else {
+            const name = t.project?.manifest.name ?? path.basename(stripExt(t.file));
+            const outDir = path.join(t.project?.root ?? path.dirname(t.file), "build");
+            fs.mkdirSync(outDir, { recursive: true });
+            out = path.join(outDir, name);
+          }
+          nativeCompiler().build(t.file, out, { roots: t.opts.roots });
           console.log(`built ${out}`); return 0;
         }
         if (options.buildRuntime === null) throw new PlyError("JavaScript export requires the source SDK and Node; this standalone alpha supports `mycel run <file.myc>`.");
@@ -452,7 +492,7 @@ export async function main(argv: string[], options: { buildRuntime?: string | nu
         return 0;
       }
       default:
-        { const near = closest(a.cmd, ["run", "env", "check", "test", "build", "migrate", "fmt", "repl", "new", "init", "doc", "emit", "explain", "help", "install", "remove", "update", "why", "publish"]); console.error(`mycel: unknown command "${a.cmd}"${near ? ` — did you mean \`${near}\`?` : ""} (see \`mycel help\`)`); }
+        { const near = closest(a.cmd, ["run", "env", "check", "test", "build", "migrate", "fix", "fmt", "repl", "new", "init", "doc", "emit", "explain", "help", "install", "remove", "update", "why", "publish"]); console.error(`mycel: unknown command "${a.cmd}"${near ? ` — did you mean \`${near}\`?` : ""} (see \`mycel help\`)`); }
         return 2;
     }
   } catch (e) {
@@ -585,7 +625,7 @@ function checkProject(project: Project, json: boolean, quiet = false): number {
     if (!isSrc(f)) continue;
     const file = path.join(project.srcDir, f);
     const name = stripExt(f).split(path.sep).join(".");
-    const c = check({ source: fs.readFileSync(file, "utf8"), file: path.relative(process.cwd(), file), roots: [project.srcDir], packages: project.packages, entryName: name, foreign: readForeign(project.root) });
+    const c = check({ source: fs.readFileSync(file, "utf8"), file: path.relative(process.cwd(), file), roots: [project.srcDir], packages: project.packages, entryName: name, foreign: readForeign(project.root), legacyWords: project.manifest.legacyWords, inclusiveRanges: project.manifest.ranges === "inclusive" });
     errors += c.errors;
     all.push(...c.diagnostics);
     if (!json && c.text) console.error(c.text);
@@ -618,6 +658,81 @@ async function runTests(a: Parsed): Promise<number> {
   }
   console.log(`\n${pass} passed, ${fail} failed`);
   return fail ? 1 : 0;
+}
+
+function doFix(a: Parsed): number {
+  if (a.pos.length !== 1 || a.rest.length || [...a.flags.keys()].some((flag) => flag !== "write") || (a.flags.has("write") && a.flags.get("write") !== true)) {
+    throw new PlyError("usage: mycel fix <file> [--write]");
+  }
+  const t = target(a.pos[0]);
+  const original = t.text;
+  let source = original;
+  let result = check({ source, ...t.opts });
+  const seen = new Set([source]);
+  let limited = false;
+  // Parser diagnostics can expose another exact edit only after the first one has been applied.
+  for (let pass = 0; ; pass++) {
+    const fixes = result.diagnostics.flatMap((d) => d.fix && d.fix.file === t.opts.file && matchesFix(source, d.fix) ? [d.fix] : []);
+    if (!fixes.length) break;
+    if (pass === 100) { limited = true; break; }
+    const next = applyFixes(source, fixes);
+    if (seen.has(next)) { limited = true; break; }
+    seen.add(next);
+    source = next;
+    result = check({ source, ...t.opts });
+  }
+  if (source === original) console.log("No exact fixes to apply.");
+  else {
+    if (a.flags.has("write")) writeFixedFile(t.file, original, source);
+    console.log(fixDiff(t.opts.file!, original, source));
+    console.log(a.flags.has("write") ? "Saved fixes." : "Preview only. Use --write to save these fixes.");
+  }
+  if (!result.ok) console.error(result.text);
+  if (limited) console.error("Stopped before applying more fixes. Review the diff and remaining diagnostics.");
+  return result.ok && !limited ? 0 : 1;
+}
+
+function applyFixes(source: string, fixes: NonNullable<DiagnosticJson["fix"]>[]): string {
+  // A shared boundary is safe for replacements. Two inserts at the same point must be checked again.
+  const sorted = fixes.sort((a, b) => a.range.start - b.range.start || b.range.end - a.range.end);
+  const parts: string[] = [];
+  let cursor = 0, lastStart = -1;
+  for (const fix of sorted) {
+    if (fix.range.start < cursor || fix.range.start === lastStart) continue;
+    parts.push(source.slice(cursor, fix.range.start), fix.replacement);
+    cursor = fix.range.end;
+    lastStart = fix.range.start;
+  }
+  return parts.join("") + source.slice(cursor);
+}
+
+function writeFixedFile(file: string, original: string, source: string) {
+  const real = fs.realpathSync(file);
+  const tmp = fs.mkdtempSync(path.join(path.dirname(real), ".mycel-fix-"));
+  try {
+    const pending = path.join(tmp, "source");
+    fs.writeFileSync(pending, source, { mode: fs.statSync(real).mode & 0o777 });
+    if (fs.readFileSync(real, "utf8") !== original) throw new PlyError("the file changed during checking; run mycel fix again");
+    fs.renameSync(pending, real);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+function fixDiff(file: string, before: string, after: string): string {
+  const a = before.match(/[^\n]*\n|[^\n]+$/g) ?? [], b = after.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  let start = 0, tail = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  while (tail < a.length - start && tail < b.length - start && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  const endA = a.length - tail, endB = b.length - tail;
+  const pre = Math.max(0, start - 3), post = Math.min(3, tail);
+  const print = (lines: string[], prefix: string) => lines.map((line) =>
+    prefix + (line.endsWith("\n") ? line.slice(0, -1) : line + "\n\\ No newline at end of file"));
+  const range = (count: number) => `${pre + Number(count > 0)},${count}`;
+  return [
+    `--- ${file}`, `+++ ${file}`, `@@ -${range(endA + post - pre)} +${range(endB + post - pre)} @@`,
+    ...print(a.slice(pre, start), " "), ...print(a.slice(start, endA), "-"), ...print(b.slice(start, endB), "+"), ...print(a.slice(endA, endA + post), " "),
+  ].join("\n");
 }
 
 function doFmt(a: Parsed): number {

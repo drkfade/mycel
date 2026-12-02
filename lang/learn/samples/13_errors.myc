@@ -14,7 +14,7 @@ fn parseAge(text: String) -> Result<Int, Error> {
 }
 
 fn check(input: String) {
-  match parseAge(input) {
+  when parseAge(input) {
     .Ok(age) => print(f"Valid age: {age}")
     .Err(e) => print(f"Error: {e.message}")
   }

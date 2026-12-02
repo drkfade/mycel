@@ -96,4 +96,4 @@ export async function runSource(source: string, opts: { inputs?: string[]; seed?
   return { ok: r.ok || needInput, output: chunks.join(""), needInput, ui: activeUi ?? undefined, diagnostics: r.diagnostics, diagnosticsText, explanations: Object.keys(explanations).length ? explanations : undefined, error: err, millis: Date.now() - t0, live: r.live };
 }
 
-export const VERSION = "0.2.2-alpha";
+export const VERSION = "0.3.0-alpha";

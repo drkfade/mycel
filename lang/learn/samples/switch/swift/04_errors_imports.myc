@@ -12,7 +12,7 @@ fn parseMinutes(raw: String) -> Result<Int, String> {
 
 let maybe: Int? = 24
 if let n = maybe { print(f"got {n}") }
-print(maybe ?? 0)
+print(maybe else 0)
 print(parseMinutes("24"), parseMinutes("bad"))
 
 let res = http.text("ok", status: 200)

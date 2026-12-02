@@ -14,7 +14,7 @@ fn summarize(raw: String) -> Result<String, String> {
 
 let args = env.args()
 let raw = if len(args) > 0 { args.join(" ") } else { "coffee 4 lunch 14 snack 3 book 22" }
-match summarize(raw) {
+when summarize(raw) {
   .Ok(summary) => print(summary)
   .Err(msg) => print(f"error: {msg}")
 }

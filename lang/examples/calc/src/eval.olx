@@ -1,15 +1,15 @@
 from parser import Expr, parse
 import math
 
-pub fn evaluate(e: Expr, env: {String: Float}) -> Result<Float, Error> {
-  return match e {
+public fn evaluate(e: Expr, env: {String: Float}) -> Result<Float, Error> {
+  return when e {
       .Num(n) => Ok(n)
-      .Var(name) => match env[name] { nil => Err(Error(f"unknown variable '{name}'")), v => Ok(v!) }
+      .Var(name) => when env[name] { nil => Err(Error(f"unknown variable '{name}'")), v => Ok(v!) }
       .Neg(inner) => evaluate(inner, env).map((v) => -v)
       .Bin(op, l, r) => {
       let a = evaluate(l, env)?
       let b = evaluate(r, env)?
-      return match op {
+      return when op {
         "+" => Ok(a + b)
         "-" => Ok(a - b)
         "*" => Ok(a * b)
@@ -27,7 +27,7 @@ pub fn evaluate(e: Expr, env: {String: Float}) -> Result<Float, Error> {
 }
 
 fn call(name: String, args: [Float]) -> Result<Float, Error> {
-  match (name, args.length) {
+  when (name, args.length) {
     ("sqrt", 1) => return if args[0] < 0.0 { Err(Error("sqrt of a negative number")) } else { Ok(math.sqrt(args[0])) }
     ("abs", 1) => return Ok(args[0].abs)
     ("max", 2) => return Ok(args[0].max(args[1]))
@@ -37,7 +37,7 @@ fn call(name: String, args: [Float]) -> Result<Float, Error> {
   }
 }
 
-pub fn calc(text: String, env: {String: Float} = {}) -> Result<Float, Error> {
+public fn calc(text: String, env: {String: Float} = {}) -> Result<Float, Error> {
   let e = parse(text)?
   return evaluate(e, env)
 }

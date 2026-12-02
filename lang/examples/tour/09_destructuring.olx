@@ -11,6 +11,6 @@ let scores = {"Ada": 98, "Bob": 75}
 print(scores.entries.map(((name, s)) => f"{name}={s}").join(", "))
 
 # struct fields by name
-struct Point { let x: Int, y: Int }
+record Point { let x: Int, y: Int }
 fn manhattan(Point{x, y}: Point) => x.abs + y.abs
 print(manhattan(Point(x: 3, y: -4)))

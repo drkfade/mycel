@@ -14,10 +14,10 @@ let ages = {"ann": 31, "bo": 17}
 print([name for (name, age) in ages if age >= 18])
 print([f"{i}:{x}" for i, x in ["p", "q"]])
 print([c for c in "abc"])
-print([i * i for i in 0..5 if i % 2 == 0])
-let fs: [Float] = [1 for _ in 0..2]
+print([i * i for i in 0..4 if i % 2 == 0])
+let fs: [Float] = [1 for _ in 0..1]
 print(fs)
-print({n: [d for d in 1..=n if n % d == 0] for n in 4..=6})`),
+print({n: [d for d in 1..n if n % d == 0] for n in 4..6})`),
     `{"hi": 2, "there": 5}\n[(1, 4), (2, 3)]\n["ann"]\n["0:p", "1:q"]\n["a", "b", "c"]\n[0, 4, 16]\n[1.0, 1.0]\n{4: [1, 2, 4], 5: [1, 5], 6: [1, 2, 3, 6]}`);
 });
 
@@ -146,7 +146,7 @@ async fn main() {
 // ---------- live values per line (Swift playgrounds) ----------
 test("live values: bindings, assignments, value lines and loop counts of the entry module; off by default", async () => {
   const { run, compile } = await import("../src/host");
-  const src = `let name = "Ada"\nvar total = 0\nfor i in 1..=4 {\n  total += i\n}\nlet xs = [x * x for x in 0..4]\nxs.length * 2\nfn double(n: Int) -> Int {\n  let r = n * 2\n  return r\n}\nprint(double(21))\n`;
+  const src = `let name = "Ada"\nvar total = 0\nfor i in 1..4 {\n  total += i\n}\nlet xs = [x * x for x in 0..3]\nxs.length * 2\nfn double(n: Int) -> Int {\n  let r = n * 2\n  return r\n}\nprint(double(21))\n`;
   const r = await run({ source: src, file: "main.myc", liveValues: true });
   assert.equal(r.output, "42\n");
   assert.deepEqual(r.live, [

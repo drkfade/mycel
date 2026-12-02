@@ -4,14 +4,14 @@ import json
 
 fn parsePort(raw: String) -> Result<Int, String> {
   if let p = raw.toInt() {
-    if p > 0 && p <= 65535 { return Ok(p) }
+    if p > 0 and p <= 65535 { return Ok(p) }
     return Err("port out of range")
   }
   return Err(f"bad port: {raw}")
 }
 
 let fallback: Int? = nil
-print(fallback ?? 8080)
+print(fallback else 8080)
 print(parsePort("3000"))
 print(parsePort("nope"))
 

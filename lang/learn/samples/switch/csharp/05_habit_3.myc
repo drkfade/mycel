@@ -1,2 +1,2 @@
-let x = null
-print(x)
+let price: double = 1.5
+print(price)

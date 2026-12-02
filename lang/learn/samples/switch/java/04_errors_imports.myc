@@ -15,8 +15,8 @@ fn parseAge(raw: String) -> Result<Int, String> {
 }
 
 let users = {"u1": "Ada"}
-print(findUser(users, "u1") ?? "guest")
-print(findUser(users, "u9") ?? "guest")
+print(findUser(users, "u1") else "guest")
+print(findUser(users, "u9") else "guest")
 print(parseAge("28"), parseAge("x"))
 
 let res = http.text("ok", status: 200)

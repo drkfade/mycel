@@ -10,7 +10,7 @@ import { checkReleaseLicense } from './license.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(here, 'dist');
 const windows = path.join(here, 'windows');
-const name = 'Mycel-0.2.2-alpha-windows-x64.zip';
+const name = 'Mycel-0.3.0-alpha-windows-x64.zip';
 if (process.argv[2] === '--list') {
   console.log(name);
   process.exit(0);

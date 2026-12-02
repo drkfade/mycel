@@ -42,7 +42,7 @@ Standalone builds bundle Node. To build and run from a source checkout, use Node
 cd lang
 npm install             # TypeScript and Node types are development dependencies only
 npm run build            # tsc → dist/ (bin/mycel builds on first use too)
-bin/mycel --version      # mycel 0.2.2-alpha
+bin/mycel --version      # mycel 0.3.0-alpha
 bin/myc hello.myc        # short alias of mycel (runs a file directly)
 ```
 
@@ -65,7 +65,7 @@ See [environments and run flags](docs/ENVIRONMENTS.md).
 
 ## Standalone builds
 
-The [0.2.2 alpha downloads](https://ol1x.xyz/mycel/download/) cover macOS 13.5+
+The [0.3.0 alpha downloads](https://ol1x.xyz/mycel/download/) cover macOS 13.5+
 on Apple Silicon, Windows 10/11 x64, and Linux x64 and arm64.
 See [Linux builds](release/LINUX.md) and [Windows builds](release/WINDOWS.md).
 

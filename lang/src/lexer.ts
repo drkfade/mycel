@@ -1,4 +1,4 @@
-import { CompileError, Source } from "./diag";
+import { CompileError, ExactFix, exactFix, Source } from "./diag";
 
 export type StrPart = { text: string } | { code: { start: number; end: number }; spec?: string; debug?: string };
 export interface Token {
@@ -21,10 +21,50 @@ export const KEYWORDS = new Set([
   "override", "operator", "extern", "then",
 ]);
 
+/** Single retirement switch for old keywords: "warn" accepts them with a warning; "error" rejects them. */
+export const LEGACY_WORD_RETIREMENT: "warn" | "error" = "warn";
+
+export interface LegacyWordInfo {
+  replacement: string;
+  code: string;
+}
+
+export const LEGACY_WORDS: Readonly<Record<string, LegacyWordInfo>> = {
+  match:     { replacement: "when",     code: "W0203" },
+  break:     { replacement: "stop",     code: "W0204" },
+  continue:  { replacement: "skip",     code: "W0205" },
+  throw:     { replacement: "fail",     code: "W0206" },
+  raise:     { replacement: "fail",     code: "W0206" },
+  pub:       { replacement: "public",   code: "W0207" },
+  enum:      { replacement: "choice",   code: "W0208" },
+  struct:    { replacement: "record",   code: "W0209" },
+  init:      { replacement: "new",      code: "W0210" },
+  finally:   { replacement: "always",   code: "W0211" },
+  interface: { replacement: "contract", code: "W0212" },
+  super:     { replacement: "parent",   code: "W0213" },
+  static:    { replacement: "shared",   code: "W0214" },
+  override:  { replacement: "replace",  code: "W0215" },
+  None:      { replacement: "nil",      code: "W0216" },
+  null:      { replacement: "nil",      code: "W0216" },
+  "&&":      { replacement: "and",      code: "W0217" },
+  "||":      { replacement: "or",       code: "W0217" },
+  "!":       { replacement: "not",      code: "W0217" },
+  "??":      { replacement: "else",     code: "W0218" },
+  "|>":      { replacement: "then",     code: "W0219" },
+  yield:     { replacement: "give",     code: "W0221" },
+};
+
+/** Taught keywords (new words only, no retired/legacy spellings) for LSP completion and docs. */
+export const TAUGHT_KEYWORDS = new Set([
+  ...[...KEYWORDS].filter((k) => !(k in LEGACY_WORDS)),
+  "when", "stop", "skip", "fail", "public", "choice", "record", "new", "always", "contract", "parent", "shared", "replace",
+  "and", "or", "not", "give", "show",
+]);
+
 // Longest first so `..=` wins over `..`.
 const OPS = [
   "..=", "...", "<<=", ">>=", "**=", "??=", "//=",
-  "==", "//", "!=", "<=", ">=", "&&", "||", "??", "?.", "..", "->", "=>", "+=", "-=", "*=", "/=", "%=", "**", "<<", ">>", "|>",
+  "==", "//", "!=", "<=", ">=", "&&", "||", "??", "?.", "..", "->", "=>", "+=", "-=", "*=", "/=", "%=", "*%", "**", "<<", ">>", "|>",
   "+", "-", "*", "/", "%", "<", ">", "=", "!", "?", ":", ".", ",", ";", "(", ")", "[", "]", "{", "}", "@", "&", "|", "^", "~", "#",
 ];
 
@@ -58,7 +98,7 @@ export function slashSlashIsComment(src: Source, to: number, j: number, toks: To
       else if (d === 0 && x.k === "op" && x.v === ";") return false; // `x = 10 // 3; print(x)`
       else if (d === 0 && x.k === "op" && (x.v === "," || x.v === ":")) return depthLen === 0; // prose has commas; inside a call they separate arguments
       if (y && operandEnd(x) && operandStart(y)) return true; // two operands side by side: that is prose
-      if (y && x.k === "kw" && !OPERAND_KW.has(x.v) && !["is", "as", "in", "if", "else"].includes(x.v)) return true;
+      if (y && x.k === "kw" && !OPERAND_KW.has(x.v) && !["is", "as", "in", "if", "else", "then"].includes(x.v)) return true;
     }
     return d !== 0;
   }
@@ -76,8 +116,8 @@ export function isOldSlashComment(src: Source, j: number): boolean {
 export function lex(src: Source, from = 0, to = src.text.length): Token[] {
   const t = src.text;
   const toks: Token[] = [];
-  const err = (start: number, end: number, message: string, why?: string, suggestion?: string): never => {
-    throw new CompileError([{ severity: "error", code: "E0001", message, span: { src, start, end }, why, suggestion }]);
+  const err = (start: number, end: number, message: string, why?: string, suggestion?: string, fix?: ExactFix): never => {
+    throw new CompileError([{ severity: "error", code: "E0001", message, span: { src, start, end }, why, suggestion, fix }]);
   };
   let i = from;
   let sp = true;
@@ -137,9 +177,9 @@ export function lex(src: Source, from = 0, to = src.text.length): Token[] {
       if (triple && t[i] === "\r") i++;
       if (triple && t[i] === "\n") i++;
       for (;;) {
-        if (i >= to) err(s, Math.min(s + 3, to), "unterminated string literal", "the closing quote is missing", triple ? 'end the string with """' : 'add a closing `"`');
+        if (i >= to) err(s, Math.min(s + 3, to), "unterminated string literal", "the closing quote is missing", triple ? 'end the string with """' : 'add a closing `"`', exactFix({ src, start: to, end: to }, triple ? '"""' : '"'));
         if (triple ? t.startsWith('"""', i) : t[i] === '"') { i += triple ? 3 : 1; break; }
-        if (!triple && t[i] === "\n") err(s, i, "unterminated string literal", "a single-quoted string cannot span lines", 'close it with `"`, or use """ for multi-line text');
+        if (!triple && t[i] === "\n") err(s, i, "unterminated string literal", "a double-quoted string cannot span lines", 'close it with `"`, or use """ for multi-line text', exactFix({ src, start: i - Number(t[i - 1] === "\r"), end: i - Number(t[i - 1] === "\r") }, '"'));
         if (t[i] === "\\") {
           const n = t[i + 1];
           if (n === "u" && t[i + 2] === "{") {
@@ -154,7 +194,7 @@ export function lex(src: Source, from = 0, to = src.text.length): Token[] {
         }
         if (fmt && t[i] === "{" && t[i + 1] === "{") { cur += "{"; i += 2; continue; }
         if (fmt && t[i] === "}" && t[i + 1] === "}") { cur += "}"; i += 2; continue; }
-        if (fmt && t[i] === "}") err(i, i + 1, "a lone `}` in an f-string", "a closing brace needs an opening one", "write `}}` for a literal brace");
+        if (fmt && t[i] === "}") err(i, i + 1, "a lone `}` in an f-string", "a closing brace needs an opening one", "write `}}` for a literal brace", exactFix({ src, start: i, end: i + 1 }, "}}"));
         if (fmt && t[i] === "{") {
           flush();
           const e = scanInterp(i + 1);
@@ -197,7 +237,7 @@ export function lex(src: Source, from = 0, to = src.text.length): Token[] {
     if (t[j + 1] !== "[") return false;
     const prev = toks[toks.length - 1];
     if (!prev || prev.k === "nl" || prev.start < t.lastIndexOf("\n", j - 1) + 1) return false;
-    if (!(prev.k === "op" && ["=", "(", ",", "[", "{", ":", "=>", "??", "|>"].includes(prev.v)) && !(prev.k === "kw" && prev.v === "return")) return false;
+    if (!(prev.k === "op" && ["=", "(", ",", "[", "{", ":", "=>", "??", "|>"].includes(prev.v)) && !(prev.k === "kw" && (prev.v === "return" || prev.v === "then" || prev.v === "else"))) return false;
     const nl = t.indexOf("\n", j), le = nl < 0 || nl > to ? to : nl;
     return /\]\s*[)\],]*\s*$/.test(t.slice(j, le));
   };
@@ -215,8 +255,8 @@ export function lex(src: Source, from = 0, to = src.text.length): Token[] {
         if (t[j] === "#" && !setHabitAt(j)) { while (j < to && t[j] !== "\n") j++; continue; }
         break;
       }
-      const rest = t.slice(j, j + 3);
-      const cont = (rest[0] === "." && /[a-z_]/.test(rest[1] ?? "")) || rest.startsWith("?.") || rest.startsWith("&&") || rest.startsWith("||") || rest.startsWith("??") || rest.startsWith("|>");
+      const rest = t.slice(j, j + 5);
+      const cont = (rest[0] === "." && /[a-z_]/.test(rest[1] ?? "")) || rest.startsWith("?.") || rest.startsWith("&&") || rest.startsWith("||") || rest.startsWith("??") || rest.startsWith("|>") || /^(?:then|and|or)(?![\p{L}\p{N}_])/u.test(rest);
       if (!inParen && !cont && toks.length && toks[toks.length - 1].k !== "nl") push({ k: "nl", v: "\n", start: i, end: i + 1 });
       i++;
       continue;
@@ -233,7 +273,7 @@ export function lex(src: Source, from = 0, to = src.text.length): Token[] {
     if (c === "/" && t[i + 1] === "/" && slashSlashIsComment(src, to, i, toks, depth.length)) {
       const ls = t.lastIndexOf("\n", i - 1) + 1, nl = t.indexOf("\n", i), le = nl < 0 || nl > to ? to : nl;
       const fixed = t.slice(ls, i) + "#" + t.slice(i + 2, le);
-      err(i, le, "comments start with # in Mycel", "`//` is whole-number division in Mycel (`7 // 2` is 3), so it cannot start a comment", `write \`${fixed.trimEnd()}\` (or run \`mycel fmt --fix\` to rewrite old files)`);
+      err(i, le, "comments start with # in Mycel", "`//` is whole-number division in Mycel (`7 // 2` is 3), so it cannot start a comment", `write \`${fixed.trimEnd()}\` (or run \`mycel fmt --fix\` to rewrite old files)`, exactFix({ src, start: i, end: i + 2 }, "#"));
     }
     if (/[A-Za-z_]/.test(c) || c > "\x7f" && /\p{L}/u.test(c)) {
       const s = i;
@@ -242,6 +282,7 @@ export function lex(src: Source, from = 0, to = src.text.length): Token[] {
       if (w === "f" && t[i] === '"') { lexString(s, i, true); continue; }
       // Python's words are accepted next to the symbols: `a and b`, `a or b`, `not a`
       if (w === "and" || w === "or" || w === "not") { push({ k: "op", v: w === "and" ? "&&" : w === "or" ? "||" : "!", start: s, end: i }); continue; }
+      if (w === "None" || w === "null") { push({ k: "kw", v: "nil", start: s, end: i }); continue; }
       push({ k: KEYWORDS.has(w) ? "kw" : "id", v: w, start: s, end: i });
       continue;
     }
@@ -264,6 +305,29 @@ export function lex(src: Source, from = 0, to = src.text.length): Token[] {
         while (i < to && /[0-9]/.test(t[i])) i++;
       }
       const raw = t.slice(s, i).replace(/_/g, "");
+      if (t[i] === "%" && t[i + 1] !== "=") {
+        let k = i + 1;
+        while (k < to && (t[k] === " " || t[k] === "\t")) k++;
+        const ch = t[k];
+        let hasOperand = false;
+        if (ch !== undefined) {
+          if (/[0-9"'(\[~!]/.test(ch)) hasOperand = true;
+          else if (/[A-Za-z_]/.test(ch) || (ch > "\x7f" && /\p{L}/u.test(ch))) {
+            let e = k;
+            while (e < to && /[\p{L}\p{N}_]/u.test(t[e])) e++;
+            const w = t.slice(k, e);
+            if (!["and", "or", "in", "not", "is", "as", "if", "else", "then"].includes(w)) hasOperand = true;
+          }
+        }
+        if (hasOperand) {
+          const numText = t.slice(s, i);
+          const repl = k === i + 1 ? " % " : " %";
+          err(i, i + 1, `ambiguous \`%\` after number literal \`${numText}%\``, "`a % b` is the remainder operator (needs spaces), while `20%` is a percent literal (= 0.2)", `write \`${numText} % ...\` for remainder, or \`${numText}% * ...\` for a percentage`, exactFix({ src, start: i, end: i + 1 }, repl));
+        }
+        i++;
+        push({ k: "float", v: raw + "%", start: s, end: i, num: shiftPercent(raw) });
+        continue;
+      }
       if (isFloat) push({ k: "float", v: raw, start: s, end: i, num: Number(raw) });
       else push({ k: "int", v: raw, start: s, end: i, big: BigInt(raw) });
       continue;
@@ -295,6 +359,9 @@ export function lex(src: Source, from = 0, to = src.text.length): Token[] {
       err(i, i + 1, `unexpected character \`${c}\``, "this character is not part of Mycel syntax", /[“”‘’]/.test(c) ? "replace the typographic quote with a plain \" or '" : "remove it");
     }
     const op = matched!;
+    if (op === "%" && sp && t[i + 1] !== undefined && !/[ \t\r\n=]/.test(t[i + 1]) && /[0-9\p{L}_"'(\[~!]/u.test(t[i + 1])) {
+      err(i, i + 1, "ambiguous `%` with no space after it", "`%` is the remainder operator and needs a space on both sides (`a % b`); a percent literal attaches directly to a number (`20%`)", "add a space after `%` (e.g. `20 % 3`)", exactFix({ src, start: i, end: i + 1 }, "% "));
+    }
     if (op === "(" || op === "[" || op === "{") depth.push(op);
     else if (op === ")" || op === "]" || op === "}") depth.pop();
     push({ k: "op", v: op, start: i, end: i + op.length });
@@ -333,4 +400,12 @@ function trimLast(parts: StrPart[]) {
   // drop the final "\n<indent>" that precedes the closing quotes
   const p = parts[parts.length - 1];
   if (p && "text" in p) { p.text = p.text.replace(/\n[ \t]*$/, ""); if (!p.text) parts.pop(); }
+}
+
+function shiftPercent(raw: string): number {
+  if (/[eE]/.test(raw)) return Number(raw) / 100;
+  const dot = raw.indexOf(".");
+  const whole = (dot < 0 ? raw : raw.slice(0, dot)).padStart(3, "0");
+  const frac = dot < 0 ? "" : raw.slice(dot + 1);
+  return Number(`${whole.slice(0, -2)}.${whole.slice(-2)}${frac}`);
 }

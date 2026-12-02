@@ -140,6 +140,7 @@ export function preludeNatives(rt: Runtime): Record<string, Fn> {
     // ----- String (positions are Unicode code points) -----
     "String.get_length": (s: string) => BigInt(cps(s).length),
     "String.get_isEmpty": (s: string) => s.length === 0,
+    "String.get_indices": (s: string) => new PlyRange(0n, BigInt(cps(s).length) - 1n, true),
     "String.upper": (s: string) => s.toUpperCase(),
     "String.lower": (s: string) => s.toLowerCase(),
     "String.trim": (s: string) => s.trim(),
@@ -173,6 +174,7 @@ export function preludeNatives(rt: Runtime): Record<string, Fn> {
     "Array.init": () => [],
     "Array.get_length": (a: any[]) => BigInt(a.length),
     "Array.get_isEmpty": (a: any[]) => a.length === 0,
+    "Array.get_indices": (a: any[]) => new PlyRange(0n, BigInt(a.length) - 1n, true),
     "Array.get_first": (a: any[]) => (a.length ? a[0] : null),
     "Array.get_last": (a: any[]) => (a.length ? a[a.length - 1] : null),
     "Array.at": (a: any[], i: bigint) => { let n = N(i); if (n < 0) n += a.length; return n >= 0 && n < a.length ? a[n] : null; },
@@ -180,6 +182,7 @@ export function preludeNatives(rt: Runtime): Record<string, Fn> {
     "Array.pop": (a: any[]) => (a.length ? a.pop() : null),
     "Array.insert": (a: any[], x: any, at: bigint) => { need(a.length + 1, "array"); a.splice(arrIdx(a, at, true), 0, x); },
     "Array.removeAt": (a: any[], i: bigint) => a.splice(arrIdx(a, i), 1)[0],
+    "Array.swap": (a: any[], i?: bigint, j?: bigint) => { if (i === undefined) { a.reverse(); return; } const x = arrIdx(a, i), y = arrIdx(a, j!); const t = a[x]; a[x] = a[y]; a[y] = t; },
     "Array.clear": (a: any[]) => { a.length = 0; },
     "Array.append": (a: any[], xs: any[]) => { need(a.length + xs.length, "array"); for (const x of xs) a.push(x); },
     "Array.map": (a: any[], f: Fn) => a.map((x) => f(x)),
@@ -192,6 +195,24 @@ export function preludeNatives(rt: Runtime): Record<string, Fn> {
     "Array.find": (a: any[], f: Fn) => { for (const x of a) if (f(x)) return x; return null; },
     "Array.findIndex": (a: any[], f: Fn) => { for (let i = 0; i < a.length; i++) if (f(a[i])) return BigInt(i); return null; },
     "Array.count": (a: any[], f: Fn) => { let n = 0; for (const x of a) if (f(x)) n++; return BigInt(n); },
+    "Array.counts": (a: any[]) => { const m = new Map<any, bigint>(); for (const x of a) m.set(x, (m.get(x) ?? 0n) + 1n); return m; },
+    "Array.groups": (a: any[], size: bigint) => {
+      if (size < 1n) throw new Panic("groups(): n must be at least 1");
+      const n = N(size), count = Math.ceil(a.length / n); need(count, "groups");
+      const out: any[][] = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out;
+    },
+    "Array.average": (a: any[]) => {
+      if (!a.length) return null;
+      if (typeof a[0] === "bigint") {
+        // Keep the exact integer sum until cancellation is done (Int.minValue + maxValue is -1).
+        let sum = 0n; for (const x of a) sum += x;
+        return Number(sum) / a.length;
+      }
+      // Divide before adding so a valid Float mean cannot overflow just because a sum would.
+      let total = 0; const n = a.length;
+      for (const x of a) total += x / n;
+      return total;
+    },
     "Array.contains": (a: any[], x: any) => a.some((y) => eq(x, y)),
     "Array.indexOf": (a: any[], x: any) => { for (let i = 0; i < a.length; i++) if (eq(a[i], x)) return BigInt(i); return null; },
     "Array.sorted": (a: any[]) => [...a].sort((x, y) => cmpPrim(x, y)),
@@ -249,13 +270,14 @@ export function preludeNatives(rt: Runtime): Record<string, Fn> {
 
     // ----- Range -----
     "Range.get_lo": (r: PlyRange) => r.start,
-    "Range.get_hi": (r: PlyRange) => { if (r.hi === null) throw new Panic("open-ended range has no upper bound"); return rt.helpers.$w(r.inc ? r.hi + 1n : r.hi); },
+    "Range.get_hi": (r: PlyRange) => { if (r.hi === null) throw new Panic("open-ended range has no upper bound"); return rt.helpers.$w(r.inc ? r.hi : r.hi - 1n); },
     "Range.get_length": (r: PlyRange) => { if (r.hi === null) throw new Panic("open-ended range has no length"); const n = (r.inc ? r.hi + 1n : r.hi) - r.start; return n < 0n ? 0n : n; },
     "Range.get_isEmpty": (r: PlyRange) => natives["Range.get_length"](r) === 0n,
     "Range.get_first": (r: PlyRange) => natives["Range.get_length"](r) === 0n ? null : r.start,
     "Range.get_last": (r: PlyRange) => { const len = natives["Range.get_length"](r); return len === 0n ? null : (r.inc ? r.hi! : r.hi! - 1n); },
     "Range.contains": (r: PlyRange, n: bigint) => n >= r.start && (r.hi === null || (r.inc ? n <= r.hi : n < r.hi)),
     "Range.toArray": (r: PlyRange) => { const len = natives["Range.get_length"](r); need(N(len), "array"); return [...r]; },
+    "Range.reversed": (r: PlyRange) => (natives["Range.toArray"](r) as any[]).reverse(),
     "Range.iter": (r: PlyRange) => iterObj(r),
     "Range.map": (r: PlyRange, f: Fn) => (natives["Range.toArray"](r) as any[]).map((x: any) => f(x)),
     "Range.filter": (r: PlyRange, f: Fn) => (natives["Range.toArray"](r) as any[]).filter((x: any) => f(x)),

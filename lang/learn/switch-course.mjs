@@ -52,7 +52,7 @@ export const SWITCH_LANGS = [
         id: "part-4-errors-packages",
         title: "Errors, optionals, and imports / ply",
         same: "Plain module names (<code>import json</code>, <code>import http</code>) work like Python imports without a prefix.",
-        simpler: "Missing values are <code>T?</code> with <code>if let</code> and <code>??</code>, and recoverable errors return <code>Result&lt;T, E&gt;</code> propagated with <code>?</code> instead of uncaught exceptions. Native Mycel packages like <code>tensor</code> install with <code>ply install tensor</code> (no flag); Python packages use <code>ply install requests --python</code> and <code>import requests --python</code> in code.",
+        simpler: "Missing values are <code>T?</code> with <code>if let</code> and <code>else</code> (e.g. <code>x else 0</code>), and recoverable errors return <code>Result&lt;T, E&gt;</code> propagated with <code>?</code> instead of uncaught exceptions. Native Mycel packages like <code>tensor</code> install with <code>ply install tensor</code> (no flag); Python packages use <code>ply install requests --python</code> and <code>import requests --python</code> in code.",
         mycFile: "04_errors_imports.myc",
         otherFile: "04_errors_imports.py",
         mycOut: "Ok(42)\nErr(\"not an integer: oops\")\n200 {\"sum\":6}",
@@ -74,9 +74,9 @@ export const SWITCH_LANGS = [
             diag: "error [E0101]: `elif` is Python — Mycel writes `else if`\n  --> 05_habit_2.myc:5:1\n  |\n5 | elif score >= 70 {\n  | ^^^^\n  why: this word comes from another language\n  fix: write `else if`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0101` explains this error with an example"
           },
           {
-            label: "None instead of nil",
+            label: "True instead of true",
             file: "05_habit_3.myc",
-            diag: "error [E0352]: `None` is Python — Mycel writes `nil`\n  --> 05_habit_3.myc:1:13\n  |\n1 | let value = None\n  |             ^^^^\n  why: `None` is not defined in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0352` explains this error with an example"
+            diag: "error [E0352]: `True` is Python — Mycel writes `true`\n  --> 05_habit_3.myc:1:12\n  |\n1 | let flag = True\n  |            ^^^^\n  why: `True` is not defined in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0352` explains this error with an example"
           }
         ],
         projectTitle: "Mini project: CLI expense line analyzer",
@@ -98,7 +98,7 @@ export const SWITCH_LANGS = [
     toolchain: "node",
     pkgManager: "npm / pnpm",
     foreignFlag: "--npm",
-    summary: "Carry over let, =>, ?., ?? and TypeScript-style interfaces; swap // comments for #, === for ==, and backticks for f-strings.",
+    summary: "Carry over let, =>, ?., and contract-style interfaces; swap // comments for #, === for ==, ?? for else, and backticks for f-strings.",
     parts: [
       {
         num: 1,
@@ -137,7 +137,7 @@ export const SWITCH_LANGS = [
         num: 4,
         id: "part-4-errors-packages",
         title: "Optionals, Result/?, and imports / ply",
-        same: "<code>?.</code> and <code>??</code> behave like JavaScript, and <code>json</code> literals work where <code>json.Json</code> is expected.",
+        same: "<code>?.</code> optional chaining behaves like JavaScript (and <code>a else b</code> works like <code>??</code>), and <code>json</code> literals work where <code>json.Json</code> is expected.",
         simpler: "<code>nil</code> replaces both <code>null</code> and <code>undefined</code>, and typed <code>Result&lt;T, E&gt;</code> with <code>?</code> replaces untyped <code>throw</code>. Native packages install with <code>ply install tensor</code> (no flag); npm packages use <code>ply install lodash --npm</code> and <code>import lodash --npm</code>.",
         mycFile: "04_errors_imports.myc",
         otherFile: "04_errors_imports.ts",
@@ -224,7 +224,7 @@ export const SWITCH_LANGS = [
         id: "part-4-errors-packages",
         title: "Optionals, Result/?, and imports / ply",
         same: "Explicit optionality and typed errors keep null bugs out of production.",
-        simpler: "<code>String?</code> with <code>??</code> is built into the syntax instead of <code>Optional&lt;String&gt;.orElse</code>, and <code>Result&lt;T, E&gt;</code> with <code>?</code> replaces checked exceptions. Built-ins import plainly (<code>import http</code>, <code>import json</code>), and <code>ply install tensor</code> adds Mycel packages with no XML/Gradle files (Maven bridge <code>--java</code> is recognised as planned).",
+        simpler: "<code>String?</code> with <code>else</code> fallback is built into the syntax instead of <code>Optional&lt;String&gt;.orElse</code>, and <code>Result&lt;T, E&gt;</code> with <code>?</code> replaces checked exceptions. Built-ins import plainly (<code>import http</code>, <code>import json</code>), and <code>ply install tensor</code> adds Mycel packages with no XML/Gradle files (Maven bridge <code>--java</code> is recognised as planned).",
         mycFile: "04_errors_imports.myc",
         otherFile: "04_errors_imports.java",
         mycOut: "Ada\nguest\nOk(28) Err(\"bad age: x\")\n200 {\"mean\":15}",
@@ -396,7 +396,7 @@ export const SWITCH_LANGS = [
         id: "part-4-errors-packages",
         title: "Optionals, Result/?, and imports / ply",
         same: "<code>Result&lt;T, E&gt;</code>, <code>Ok</code>, <code>Err</code>, and <code>?</code> propagation work the exact same way, alongside exhaustive <code>match</code>.",
-        simpler: "Optionals use <code>Int?</code> and <code>nil</code> (with <code>if let v = maybe</code> and <code>??</code>) instead of <code>Option&lt;i64&gt;</code>/<code>Some</code>/<code>None</code>. Imports are plain (<code>import http</code>, <code>import json</code>), and <code>ply install tensor</code> works without a Cargo.toml (<code>--cargo</code> is recognised as planned).",
+        simpler: "Optionals use <code>Int?</code> and <code>nil</code> (with <code>if let v = maybe</code> and <code>else</code> fallback) instead of <code>Option&lt;i64&gt;</code>/<code>Some</code>/<code>None</code>. Imports are plain (<code>import http</code>, <code>import json</code>), and <code>ply install tensor</code> works without a Cargo.toml (<code>--cargo</code> is recognised as planned).",
         mycFile: "04_errors_imports.myc",
         otherFile: "04_errors_imports.rs",
         mycOut: "got 42\nOk(2) Err(\"3 is odd\")\n200 {\"sum\":6}",
@@ -442,7 +442,7 @@ export const SWITCH_LANGS = [
     toolchain: "swiftc",
     pkgManager: "SwiftPM",
     foreignFlag: "--swift",
-    summary: "Keep let/var, T?, if let, ??, struct/enum, and trailing closures; swap func for fn, \\(x) for f-strings, and ..< for ..",
+    summary: "Keep let/var, T?, if let, and trailing closures; swap func for fn, struct/enum for record/choice, ?? for else, \\(x) for f-strings, and ..< for ..",
     parts: [
       {
         num: 1,
@@ -471,7 +471,7 @@ export const SWITCH_LANGS = [
         id: "part-3-collections",
         title: "Arrays, dictionaries, brace closures, and .extract()",
         same: "Trailing brace closures feel right at home: <code>nums.filter { it &gt; 5 }</code> replaces <code>nums.filter { $0 &gt; 5 }</code>.",
-        simpler: "Maps use <code>{\"1k\": 285}</code> instead of <code>[:]</code>, half-open ranges are already <code>0..3</code> (no <code>..&lt;</code>), and <code>.extract(Int) { it &gt; 5 }</code> replaces <code>split</code> + <code>compactMap</code>.",
+        simpler: "Maps use <code>{\"1k\": 285}</code> instead of <code>[:]</code>, ranges like <code>1..3</code> include both ends (and list positions use <code>xs.indices</code>, no <code>..&lt;</code>), and <code>.extract(Int) { it &gt; 5 }</code> replaces <code>split</code> + <code>compactMap</code>.",
         mycFile: "03_collections.myc",
         otherFile: "03_collections.swift",
         mycOut: "big=[6, 9, 8], doubled=[12, 18, 16], total=23\n1k: 285s\n2k: 292s\n0 1 2 \n[24, 10, 51, 13]",
@@ -481,7 +481,7 @@ export const SWITCH_LANGS = [
         num: 4,
         id: "part-4-errors-packages",
         title: "Optionals, Result/?, and imports / ply",
-        same: "<code>Int?</code>, <code>if let n = maybe</code>, <code>??</code>, and leading-dot enum cases (<code>.Ok</code>, <code>.Err</code>) carry straight over.",
+        same: "<code>Int?</code>, <code>if let n = maybe</code>, nil-coalescing (<code>a else b</code>), and leading-dot choice cases (<code>.Ok</code>, <code>.Err</code>) carry straight over.",
         simpler: "<code>Result&lt;T, E&gt;</code> with <code>?</code> replaces <code>do/try/catch</code> boilerplate for value-level errors. Built-in modules import plainly (<code>import http</code>, <code>import json</code>), and <code>ply install tensor</code> adds Mycel packages without a <code>Package.swift</code> manifest (<code>--swift</code> is recognised as planned).",
         mycFile: "04_errors_imports.myc",
         otherFile: "04_errors_imports.swift",
@@ -501,7 +501,7 @@ export const SWITCH_LANGS = [
           {
             label: "..< half-open range",
             file: "05_habit_2.myc",
-            diag: "error [E0100]: `..<` is Swift — Mycel's `0..n` already excludes the end (`0..=n` includes it)\n  --> 05_habit_2.myc:1:13\n  |\n1 | for i in 0..<3 {\n  |             ^\n  why: a value (number, string, name, call, ...) is needed at this point\n  fix: check for a missing operand or a stray symbol\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0100` explains this error with an example"
+            diag: "error [E0100]: `..<` is Swift — Mycel's `a..b` includes both ends (write `0..n - 1`, or `list.indices` for list positions)\n  --> 05_habit_2.myc:1:13\n  |\n1 | for i in 0..<3 {\n  |             ^\n  why: a value (number, string, name, call, ...) is needed at this point\n  fix: check for a missing operand or a stray symbol\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0100` explains this error with an example"
           },
           {
             label: "Double instead of Float",
@@ -528,7 +528,7 @@ export const SWITCH_LANGS = [
     toolchain: "dotnet",
     pkgManager: "NuGet",
     foreignFlag: null,
-    summary: "Keep static types, ??, ?., and LINQ-like pipelines; drop Console.WriteLine, foreach, var-everywhere, and .csproj ceremony.",
+    summary: "Keep static types, ?., and LINQ-like pipelines; drop Console.WriteLine, foreach, var-everywhere, and .csproj ceremony.",
     parts: [
       {
         num: 1,
@@ -567,7 +567,7 @@ export const SWITCH_LANGS = [
         num: 4,
         id: "part-4-errors-packages",
         title: "Optionals, Result/?, and imports / ply",
-        same: "Nullable <code>Int?</code> and <code>??</code> work like C#'s nullable value types.",
+        same: "Nullable <code>Int?</code> and <code>a else b</code> work like C#'s nullable value types and null-coalescing.",
         simpler: "<code>if let</code> unwraps optionals cleanly, <code>Result&lt;T, E&gt;</code> with <code>?</code> replaces <code>out</code>-parameter <code>TryParse</code> patterns, imports use plain names (<code>import http</code>, <code>import json</code>), and <code>ply install tensor</code> adds Mycel packages with <code>ply.json</code> instead of NuGet/<code>.csproj</code>.",
         mycFile: "04_errors_imports.myc",
         otherFile: "04_errors_imports.cs",
@@ -590,9 +590,9 @@ export const SWITCH_LANGS = [
             diag: "error [E0211]: `string` — Mycel writes `String`\n  --> 05_habit_2.myc:1:11\n  |\n1 | let name: string = \"Ada\"\n  |           ^^^^^^\n  why: no type named `string` exists in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0211` explains this error with an example"
           },
           {
-            label: "null instead of nil",
+            label: "double instead of Float",
             file: "05_habit_3.myc",
-            diag: "error [E0352]: `null` is JavaScript/Java — Mycel writes `nil`\n  --> 05_habit_3.myc:1:9\n  |\n1 | let x = null\n  |         ^^^^\n  why: `null` is not defined in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0352` explains this error with an example"
+            diag: "error [E0211]: `double` is Java/C — Mycel's decimal type is `Float`\n  --> 05_habit_3.myc:1:12\n  |\n1 | let price: double = 1.5\n  |            ^^^^^^\n  why: no type named `double` exists in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0211` explains this error with an example"
           }
         ],
         projectTitle: "Mini project: CLI invoice quantity parser",
@@ -653,7 +653,7 @@ export const SWITCH_LANGS = [
         num: 4,
         id: "part-4-errors-packages",
         title: "Optionals, Result/?, and imports / ply",
-        same: "<code>Int?</code> with <code>??</code> gives the safety of <code>std::optional</code> without verbose <code>.value_or(...)</code> calls.",
+        same: "<code>Int?</code> with <code>a else b</code> gives the safety of <code>std::optional</code> without verbose <code>.value_or(...)</code> calls.",
         simpler: "<code>Result&lt;T, E&gt;</code> with <code>?</code> handles errors without exceptions or <code>std::stoi</code> partial-parse traps. Standard modules use plain names (<code>import http</code>, <code>import json</code>), and <code>ply install tensor</code> adds libraries in one command instead of CMake + vcpkg.",
         mycFile: "04_errors_imports.myc",
         otherFile: "04_errors_imports.cpp",

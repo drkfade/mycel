@@ -1,3 +1,4 @@
+# mycel: ranges=inclusive
 # Arrays, dictionaries, brace closures, and .extract()
 let nums = [2, 6, 3, 9, 4, 8]
 let big = nums.filter { it > 5 }
@@ -9,7 +10,7 @@ let splits = {"1k": 285, "2k": 292}
 for (k, v) in splits {
   print(f"{k}: {v}s")
 }
-for i in 0..3 { write(f"{i} ") }
+for i in 0..3 - 1 { write(f"{i} ") }
 print("")
 
 # Pull numbers from text cleanly

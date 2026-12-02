@@ -1,16 +1,26 @@
-import { STATEMENT_WORDS, sequenceHabit } from "./habits";
-import { CompileError, Source, Span } from "./diag";
-import { lex, Token } from "./lexer";
+import { ELSE_IF_FIXES, SEQUENCE_FIXES, STATEMENT_FIXES, STATEMENT_WORDS, sequenceHabit } from "./habits";
+import { CompileError, Diagnostic, Source, Span, exactFix } from "./diag";
+import { LEGACY_WORDS, LEGACY_WORD_RETIREMENT, lex, Token } from "./lexer";
 import * as A from "./ast";
 
 const BIN: Record<string, [number, boolean]> = {
   "|>": [1, false], "??": [3, true], "||": [4, false], "&&": [5, false],
   "==": [6, false], "!=": [6, false], "<": [7, false], "<=": [7, false], ">": [7, false], ">=": [7, false],
   "..": [8, false], "..=": [8, false], "|": [9, false], "^": [10, false], "&": [11, false],
-  "<<": [12, false], ">>": [12, false], "+": [13, false], "-": [13, false], "*": [14, false], "/": [14, false], "//": [14, false], "%": [14, false], "**": [15, true],
+  "<<": [12, false], ">>": [12, false], "+": [13, false], "-": [13, false], "*": [14, false], "/": [14, false], "//": [14, false], "%": [14, false], "*%": [14, false], "**": [15, true],
 };
 const ASSIGN = new Set(["=", "+=", "-=", "*=", "/=", "//=", "%=", "**=", "??=", "<<=", ">>="]);
 const MODS = new Set(["pub", "private", "protected", "static", "override", "async", "gen", "extern"]);
+
+export function hasInclusiveRangeMarker(text: string): boolean {
+  for (const line of text.split(/\r?\n/, 20)) {
+    const t = line.trim();
+    if (!t || t.startsWith("#!")) continue;
+    if (!t.startsWith("#")) break;
+    if (/^#\s*mycel\s*:\s*(?:ranges=inclusive|0\.4\b)/i.test(t)) return true;
+  }
+  return false;
+}
 
 export function parse(src: Source): A.Module {
   const p = new Parser(src, lex(src));
@@ -25,7 +35,56 @@ export function parseRepl(src: Source): { decls: A.Decl[]; stmts: A.Stmt[] } {
 
 class Parser {
   i = 0;
+  private inGen = false;
+  private allowElseOp = true;
+  private firstRangeSpan?: Span;
+  warnings: Diagnostic[] = [];
   constructor(readonly src: Source, readonly toks: Token[]) {}
+
+  private legacyRangeOp(tok: Token) {
+    const span = this.span(tok.start, tok.end);
+    this.warnings.push({
+      severity: LEGACY_WORD_RETIREMENT === "error" ? "error" : "warning",
+      code: "W0222",
+      message: "`..=` is the old spelling — Mycel's `..` already includes both ends",
+      span,
+      suggestion: "write `..` (or run `mycel fmt --fix`)",
+      fix: exactFix(span, ".."),
+    });
+  }
+
+  private recordRangeOp(tok: Token) {
+    if (tok.v === "..=") this.legacyRangeOp(tok);
+    else if (!this.firstRangeSpan) this.firstRangeSpan = this.span(tok.start, tok.end);
+  }
+
+  private legacyWord(tok: Token, word = this.src.text.slice(tok.start, tok.end)) {
+    const info = LEGACY_WORDS[word];
+    if (!info) return;
+    const span = this.span(tok.start, tok.end);
+    let fixRepl = info.replacement;
+    if (word === "!") {
+      const nextCh = this.src.text[tok.end] ?? "";
+      if (nextCh !== " " && nextCh !== "\t" && nextCh !== "\n") fixRepl = "not ";
+    } else if (word === "&&" || word === "||" || word === "??" || word === "|>") {
+      const prevCh = tok.start > 0 ? this.src.text[tok.start - 1] : "";
+      const nextCh = this.src.text[tok.end] ?? "";
+      if (prevCh && !/[\s(\[{]/.test(prevCh)) fixRepl = " " + fixRepl;
+      if (nextCh && !/[\s)\]}]/.test(nextCh)) fixRepl = fixRepl + " ";
+    }
+    this.warnings.push({
+      severity: LEGACY_WORD_RETIREMENT === "error" ? "error" : "warning",
+      code: info.code,
+      message: `\`${word}\` is the old word — Mycel says \`${info.replacement}\``,
+      span,
+      suggestion: `write \`${info.replacement}\` (or run \`mycel fmt --fix\`)`,
+      fix: exactFix(span, fixRepl),
+    });
+  }
+  private checkNilAlias(tok: Token) {
+    const raw = this.src.text.slice(tok.start, tok.end);
+    if (raw === "None" || raw === "null") this.legacyWord(tok, raw);
+  }
 
   // ---------- token helpers ----------
   get t(): Token { return this.toks[this.i]; }
@@ -45,14 +104,34 @@ class Parser {
     if (t.k === "int" || t.k === "float") return `the number ${t.v}`;
     return `\`${t.v}\``;
   }
-  fail(msg: string, span: Span = this.here(), opts: { why?: string; suggestion?: string; code?: string } = {}): never {
+  fail(msg: string, span: Span = this.here(), opts: Pick<Diagnostic, "why" | "suggestion" | "fix"> & { code?: string } = {}): never {
     const h = this.habitHere();
     if (h) {
       const sug = h.includes("slicing is Python") ? "write `[1..2]`" : h.includes("empty dictionary") ? "write `{}`, e.g. `var counts: {String: Int} = {}`" : h.includes("dictionary type") ? "write the map type with braces, e.g. `var counts: {String: Int} = {}`" : opts.suggestion;
-      opts = { ...opts, why: opts.why ?? msg, suggestion: sug };
+      opts = { ...opts, why: opts.why ?? msg, suggestion: sug, fix: this.habitFix(h) };
       msg = h;
     }
-    throw new CompileError([{ severity: "error", code: opts.code ?? "E0100", message: msg, span, why: opts.why, suggestion: opts.suggestion }]);
+    throw new CompileError([{ severity: "error", code: "E0100", message: msg, span, ...opts }]);
+  }
+  private habitFix(message: string) {
+    for (const d of [-2, -1, 0]) {
+      const a = this.toks[this.i + d], b = this.toks[this.i + d + 1];
+      if (!a || !b || a.k !== "op" || b.k !== "op" || a.end !== b.start || sequenceHabit(a.v, b.v) !== message) continue;
+      const key = a.v + b.v;
+      const after = this.toks[this.i + d + 2];
+      if ((key === "++" || key === "--") && !["nl", "eof"].includes(after?.k) && !["}", ";"].includes(after?.v)) continue;
+      const replacement = SEQUENCE_FIXES.get(key);
+      if (replacement !== undefined) return exactFix(this.span(a.start, b.end), replacement);
+    }
+    if (message.includes("slicing is Python")) return exactFix(this.here(), "..");
+    if (message.includes("empty dictionary")) {
+      return exactFix(this.span(this.toks[this.i - 1].start, this.peek().end), "{}");
+    }
+    if (message.includes("dictionary type")) {
+      const span = this.span(this.toks[this.i - 2].start, this.peek(2).end);
+      return exactFix(span, "{" + this.src.text.slice(span.start + 1, span.end - 1) + "}");
+    }
+    return undefined;
   }
   /** A newcomer habit at the failure point (`x++`, `:=`, `===`, `if x:`) → the fix-it that names the language. */
   habitHere(): string | undefined {
@@ -82,6 +161,13 @@ class Parser {
   /** Statement/declaration starting with another language's keyword → the Mycel spelling. */
   habitWord(): void {
     const t = this.t;
+    if (t.k === "id" && t.v === "public" && this.peek().k === "kw" && this.peek().v === "static" && this.peek(2).k === "id" && this.peek(2).v === "void") {
+      this.fail("`public` is Java — Mycel writes `pub` (and no `static void main` is needed: just write statements)", this.here(), {
+        why: "this word comes from another language",
+        suggestion: "see `mycel help habits`",
+        code: "E0101",
+      });
+    }
     if (t.k !== "id" || !Object.prototype.hasOwnProperty.call(STATEMENT_WORDS, t.v)) return;
     const n = this.peek();
     const printish = ["println", "printf", "puts", "echo"].includes(t.v);
@@ -93,22 +179,38 @@ class Parser {
     const fromHit = t.v === "from" && (n.k === "id" || n.k === "kw");
     const delHit = (t.v === "del" || t.v === "delete") && (n.k === "id" || n.k === "kw");
     const hit = passHit || typeofHit || withHit || fromHit || delHit || (braceWord ? this.isOp("{", n) || n.k === "id" : dotted ? this.isOp(".", n) : printish ? (this.isOp("(", n) || n.k === "str") : (n.k === "id" || n.k === "kw" || n.k === "str" || n.k === "int" || n.k === "float" || (this.isOp("(", n) && ["elif", "elsif", "elseif", "switch", "except", "raise", "foreach", "typeof"].includes(t.v))));
-    if (hit) this.fail(STATEMENT_WORDS[t.v], this.here(), { why: "this word comes from another language", suggestion: "see `mycel help habits`", code: "E0101" });
+    if (hit) {
+      const replacement = STATEMENT_FIXES.get(t.v);
+      this.fail(STATEMENT_WORDS[t.v], this.here(), {
+        why: "this word comes from another language",
+        suggestion: "see `mycel help habits`",
+        fix: replacement === undefined ? undefined : exactFix(this.here(), replacement),
+        code: "E0101",
+      });
+    }
   }
   expectOp(v: string, ctx: string, opener?: Token): Token {
     if (this.isOp(v)) return this.next();
     const found = this.describe(this.t);
     const open = opener ? ` (opened at line ${this.src.pos(opener.start).line})` : "";
+    const closes = v === ")" || v === "]" || v === "}";
+    let prior = this.i - 1;
+    while (prior >= 0 && this.toks[prior].k === "nl") prior--;
+    const insert = closes && v !== "}" && ["eof", "nl"].includes(this.t.k) ? this.toks[prior]?.end ?? this.t.start : this.t.start;
     this.fail(`expected \`${v}\` ${ctx}, found ${found}`, this.here(), {
       why: opener ? `the \`${opener.v}\`${open} is never closed` : `the parser needs \`${v}\` here to continue`,
-      suggestion: v === ")" || v === "]" || v === "}" ? `add \`${v}\`` : `insert \`${v}\``,
+      suggestion: closes ? `add \`${v}\`` : `insert \`${v}\``,
+      // An opening brace needs a whole body. An expected closer/other punctuation has an exact insertion point.
+      fix: v === "{" ? undefined : exactFix(this.span(insert, insert), v === "}" && this.t.k === "eof" ? "\n}" : v),
     });
   }
   ident(ctx: string): Token {
     if (this.t.k === "id") return this.next();
     if (this.t.k === "kw" && !["self", "super", "true", "false", "nil"].includes(this.t.v) && ["get", "set"].includes(this.t.v)) return this.next();
     if (this.t.k === "kw" && this.t.v === "init" && ctx.includes("fn")) {
-      this.fail("initializers are written `init(...) { ... }` without `fn`", this.here(), { why: "`init` is the constructor; it does not take `fn`", suggestion: "write `init(...) { ... }`" });
+      this.fail("initializers are written `init(...) { ... }` without `fn`", this.here(), { why: "`init` is the constructor; it does not take `fn`", suggestion: "write `init(...) { ... }`",
+        fix: this.toks[this.i - 1]?.v === "fn" ? exactFix(this.span(this.toks[this.i - 1].start, this.toks[this.i - 1].end), "") : undefined,
+      });
     }
     if (this.t.k === "kw") this.fail(`expected a name ${ctx}, found the keyword \`${this.t.v}\``, this.here(), { why: `\`${this.t.v}\` is reserved by the language`, suggestion: `pick another name, e.g. \`${this.t.v}_\` or \`my_${this.t.v}\`` });
     this.fail(`expected a name ${ctx}, found ${this.describe(this.t)}`);
@@ -123,6 +225,8 @@ class Parser {
     }
     this.fail(`unexpected ${this.describe(this.t)} after the ${what}`, this.here(), {
       why: "statements are separated by a newline or `;`", suggestion: "put the next statement on its own line",
+      fix: this.startsDecl() || this.startsGlobal() || (this.t.k === "id" && this.isOp("(", this.peek()))
+        ? exactFix(this.span(this.t.start, this.t.start), this.src.text.includes("\r\n") ? "\r\n" : "\n") : undefined,
     });
   }
 
@@ -154,14 +258,15 @@ class Parser {
       } else { script.push(this.stmt()); this.endStmt(); }
       this.skipNl();
     }
-    if (!script.length) return { decls, src: this.src };
+    const hasRangeMarker = hasInclusiveRangeMarker(this.src.text);
+    if (!script.length) return { decls, src: this.src, warnings: this.warnings, hasRangeMarker, firstRangeSpan: this.firstRangeSpan };
     // A script: top-level statements run in order as the implicit `fn main()` (no boilerplate for a first program).
     const span = this.span(script[0].span.start, script[script.length - 1].span.end);
     const dup = decls.find((d) => d.k === "fn" && d.fn.name === "main");
     if (dup) this.fail("this file has both top-level statements and `fn main()`", script[0].span, { why: "the statements already are the program's main", suggestion: "move the statements into `fn main()`, or delete `fn main()` and keep the statements" });
     const fn: A.FnDecl = { name: "main", typeParams: [], params: [], body: { k: "block", stmts: script, span }, async: hasAwait(script), gen: false, pub: false, span };
     decls.push({ k: "fn", fn, span, pub: false });
-    return { decls, src: this.src, script: span };
+    return { decls, src: this.src, script: span, warnings: this.warnings, hasRangeMarker, firstRangeSpan: this.firstRangeSpan };
   }
 
   repl(): { decls: A.Decl[]; stmts: A.Stmt[] } {
@@ -180,10 +285,29 @@ class Parser {
     if (op.k === "op" && op.v === "[" && this.isOp("]")) { this.next(); return "[]"; }
     return op.v;
   }
+  private isDeclWord(word: string, idx = this.i): boolean {
+    const t = this.toks[idx];
+    if (!t || t.k !== "id" || t.v !== word) return false;
+    const nxt = this.toks[idx + 1];
+    const after = this.toks[idx + 2];
+    return !!nxt && nxt.k === "id" && !!after && after.k === "op" && ["{", "<", ":"].includes(after.v);
+  }
+  private isModTok(idx = this.i): boolean {
+    const t = this.toks[idx];
+    if (!t) return false;
+    if (t.k === "kw" && MODS.has(t.v)) return true;
+    if (t.k === "id" && (t.v === "public" || t.v === "shared" || t.v === "replace")) {
+      const nxt = this.toks[idx + 1];
+      if (!nxt) return false;
+      if (nxt.k === "kw" && (MODS.has(nxt.v) || ["fn", "class", "struct", "interface", "enum", "type", "extend", "import", "let", "var", "init", "operator"].includes(nxt.v))) return true;
+      if (nxt.k === "id" && (nxt.v === "public" || nxt.v === "shared" || nxt.v === "replace" || this.isDeclWord("record", idx + 1) || this.isDeclWord("contract", idx + 1) || this.isDeclWord("choice", idx + 1) || (nxt.v === "new" && this.toks[idx + 2]?.k === "op" && this.toks[idx + 2]?.v === "(") || (nxt.v === "test" && this.toks[idx + 2]?.k === "str") || ((nxt.v === "get" || nxt.v === "set") && this.toks[idx + 2]?.k === "id"))) return true;
+    }
+    return false;
+  }
   /** `let`/`var` (optionally `pub`) at the top level stay module-level declarations, so functions can use them. */
   startsGlobal(): boolean {
     let j = this.i;
-    while (this.toks[j].k === "kw" && MODS.has(this.toks[j].v)) j++;
+    while (this.isModTok(j)) j++;
     const t = this.toks[j];
     // `let (a, b) = ...` destructures: a script statement, not a module-level binding
     return t.k === "kw" && (t.v === "let" || t.v === "var") && !(this.toks[j + 1]?.k === "op" && ["(", "["].includes(this.toks[j + 1].v));
@@ -198,10 +322,11 @@ class Parser {
 
   startsDecl(): boolean {
     let j = this.i;
-    while (this.toks[j].k === "kw" && MODS.has(this.toks[j].v)) j++;
+    while (this.isModTok(j)) j++;
     const t = this.toks[j];
     if (t.k === "id" && t.v === "test" && this.toks[j + 1].k === "str") return true;
     if (j === this.i && this.isFromImport()) return true;
+    if (this.isDeclWord("record", j) || this.isDeclWord("contract", j) || this.isDeclWord("choice", j)) return true;
     return t.k === "kw" && ["fn", "class", "struct", "interface", "enum", "type", "extend", "import"].includes(t.v);
   }
 
@@ -213,6 +338,9 @@ class Parser {
     const t = this.t;
     const mk = <T extends object>(d: T): A.Decl => ({ ...(d as any), span: this.span(start), pub: mods.pub });
     if (t.k === "id" && t.v === "test" && this.peek().k === "str") { this.next(); const n = this.strLiteralText(); return mk({ k: "test", name: n, body: this.block() }); }
+    if (this.isDeclWord("record")) return mk(this.classDecl(mods));
+    if (this.isDeclWord("contract")) return mk(this.interfaceDecl());
+    if (this.isDeclWord("choice")) return mk(this.enumDecl());
     if (t.k === "kw") {
       switch (t.v) {
         case "import": return mk(this.importDecl());
@@ -226,7 +354,7 @@ class Parser {
       }
     }
     this.fail(`expected a declaration, found ${this.describe(t)}`, this.here(), {
-      why: "top-level code must be a declaration: fn, class, struct, interface, enum, type, extend, import, let, var or test",
+      why: "top-level code must be a declaration: fn, class, record, contract, choice, type, extend, import, let, var or test",
       suggestion: "wrap statements in `fn main() { ... }` — `mycel run` calls main() if it exists",
     });
   }
@@ -235,12 +363,15 @@ class Parser {
     const m = { pub: false, vis: undefined as A.Visibility | undefined, static: false, override: false, async: false, gen: false, extern: false };
     for (;;) {
       const t = this.t;
-      if (t.k !== "kw" || !MODS.has(t.v)) break;
+      if (!this.isModTok()) break;
       // `async`/`gen` only count as modifiers when followed by something declaration-like
-      if (t.v === "pub") m.pub = true;
+      if (t.v === "pub") { this.legacyWord(t, "pub"); m.pub = true; }
+      else if (t.v === "public") m.pub = true;
       else if (t.v === "private" || t.v === "protected") m.vis = t.v;
-      else if (t.v === "static") m.static = true;
-      else if (t.v === "override") m.override = true;
+      else if (t.v === "static") { this.legacyWord(t, "static"); m.static = true; }
+      else if (t.v === "shared") m.static = true;
+      else if (t.v === "override") { this.legacyWord(t, "override"); m.override = true; }
+      else if (t.v === "replace") m.override = true;
       else if (t.v === "async") m.async = true;
       else if (t.v === "gen") m.gen = true;
       else if (t.v === "extern") m.extern = true;
@@ -266,6 +397,7 @@ class Parser {
   importDecl() {
     this.next();
     let flag = this.importFlag(undefined);
+    const pathStart = this.t.start;
     let quoted = false;
     let path: string[];
     if (this.t.k === "str") { quoted = true; path = [this.strLiteralText()]; }
@@ -301,14 +433,16 @@ class Parser {
       alias = this.ident("after `as`").v;
       flag = this.importFlag(flag);
     }
+    const syntaxEnd = this.span(pathStart).end;
     this.endStmt("import");
-    return { k: "import" as const, path, names, alias, all, flag, quoted, braceForm };
+    return { k: "import" as const, path, pathStart, syntaxEnd, names, alias, all, flag, quoted, braceForm };
   }
 
   /** Canonical selective import: `from X import Y [as Z], W [--<lang>]`. */
   fromImportDecl() {
     this.next();
     let flag = this.importFlag(undefined);
+    const pathStart = this.t.start;
     let quoted = false;
     const path: string[] = [];
     if (this.t.k === "str") { quoted = true; path.push(this.strLiteralText()); }
@@ -353,8 +487,9 @@ class Parser {
       if (paren) this.expectOp(")", "to close the import list");
     }
     flag = this.importFlag(flag);
+    const syntaxEnd = this.span(pathStart).end;
     this.endStmt("import");
-    return { k: "import" as const, path, names: all ? undefined : names, all, flag, quoted, fromForm: true };
+    return { k: "import" as const, path, pathStart, syntaxEnd, names: all ? undefined : names, all, flag, quoted, fromForm: true };
   }
 
   typeParams(): A.TypeParam[] {
@@ -381,7 +516,9 @@ class Parser {
       if (this.t.k === "kw" && this.t.v === "self") {
         this.fail("`self` is not declared as a parameter in Mycel — methods have `self` available automatically (like Swift, Java or TypeScript)", this.here(), {
           why: "methods automatically bind `self` to the instance",
-          suggestion: "remove `self` from the parameter list"
+          suggestion: "remove `self` from the parameter list",
+          fix: this.isOp(")", this.peek()) || this.isOp(",", this.peek())
+            ? exactFix(this.span(this.t.start, this.isOp(",", this.peek()) ? this.peek().end : this.t.end), "") : undefined,
         });
       }
       // `fn f((a, b): (Int, Int))` / `((k, v)) => k` (Swift/Rust/Python 2): destructure the argument. The parameter gets
@@ -422,8 +559,14 @@ class Parser {
     let ret: A.TypeExpr | undefined;
     if (this.acceptOp("->")) ret = this.type();
     let body: A.Block | A.Expr | undefined;
-    if (this.isOp("{")) body = this.block();
-    else if (this.isOp("=>")) { this.next(); this.skipNl(); body = this.expr(); }
+    const prevGen = this.inGen;
+    this.inGen = mods.gen;
+    try {
+      if (this.isOp("{")) body = this.block();
+      else if (this.isOp("=>")) { this.next(); this.skipNl(); body = this.expr(); }
+    } finally {
+      this.inGen = prevGen;
+    }
     const fn: A.FnDecl = { name, typeParams, params, ret, body, async: mods.async, gen: mods.gen, pub: mods.pub, span: this.span(start), static: mods.static, override: mods.override, vis: mods.vis, extern: mods.extern, ...extra };
     if (!body && !mods.extern && !extra.accessor && !(extra as any).sigOnly) {
       this.fail(`function \`${name}\` has no body`, this.span(start, this.toks[this.i - 1].end), { why: "a function needs `{ ... }` or `=> expr`", suggestion: `write \`fn ${name}(...) { ... }\`` });
@@ -432,8 +575,10 @@ class Parser {
   }
 
   classDecl(mods: ReturnType<Parser["modifiers"]>): A.Decl {
-    const isStruct = this.next().v === "struct";
-    const name = this.ident(`after \`${isStruct ? "struct" : "class"}\``);
+    const tok = this.next();
+    if (tok.v === "struct") this.legacyWord(tok, "struct");
+    const isStruct = tok.v === "struct" || tok.v === "record";
+    const name = this.ident(`after \`${tok.v}\``);
     const typeParams = this.typeParams();
     if (this.isOp("(")) this.fail("`(Base)` inheritance is Python — Mycel writes `class Foo: Bar { ... }`", this.here(), { code: "E0101", suggestion: "write `: Bar` instead of `(Bar)`" });
     if (this.t.k === "id" && (this.t.v === "extends" || this.t.v === "implements")) this.fail(`\`${this.t.v}\` is Java/TypeScript — Mycel writes \`class Name: Base, Interface { ... }\``, this.here(), { code: "E0101", suggestion: "put a `:` after the name, then the base class and interfaces" });
@@ -492,8 +637,9 @@ class Parser {
       methods.push(this.fnRest(n.v, start, { ...m, extern: extern || m.extern }, { vis }));
       return;
     }
-    if (this.isKw("init")) {
-      this.next();
+    if (this.isKw("init") || (this.t.k === "id" && this.t.v === "new" && this.isOp("(", this.peek()))) {
+      const tok = this.next();
+      if (tok.v === "init") this.legacyWord(tok, "init");
       methods.push(this.fnRest("init", start, { ...m, extern: extern || m.extern }, { vis, isInit: true }));
       return;
     }
@@ -517,16 +663,17 @@ class Parser {
   }
 
   interfaceDecl(): any {
-    this.next();
-    const name = this.ident("after `interface`");
+    const tok = this.next();
+    if (tok.v === "interface") this.legacyWord(tok, "interface");
+    const name = this.ident(`after \`${tok.v}\``);
     const typeParams = this.typeParams();
     const ext: A.TypeExpr[] = [];
     if (this.acceptOp(":")) { ext.push(this.type()); while (this.acceptOp(",")) ext.push(this.type()); }
-    const o = this.expectOp("{", `to start interface ${name.v}`);
+    const o = this.expectOp("{", `to start contract ${name.v}`);
     const methods: A.FnDecl[] = [], getters: { name: string; type: A.TypeExpr; span: Span }[] = [];
     this.skipNl();
     while (!this.isOp("}")) {
-      if (this.t.k === "eof") this.expectOp("}", `to close interface ${name.v}`, o);
+      if (this.t.k === "eof") this.expectOp("}", `to close contract ${name.v}`, o);
       const start = this.t.start;
       const m = this.modifiers();
       if (this.t.k === "id" && this.t.v === "get" && this.peek().k === "id") {
@@ -538,8 +685,8 @@ class Parser {
         this.next();
         const n = this.ident("after `fn`");
         methods.push(this.fnRest(n.v, start, m, { sigOnly: true } as any));
-      } else this.fail(`expected \`fn\` or \`get\` in interface ${name.v}, found ${this.describe(this.t)}`);
-      this.endStmt("interface member");
+      } else this.fail(`expected \`fn\` or \`get\` in contract ${name.v}, found ${this.describe(this.t)}`);
+      this.endStmt("contract member");
       this.skipNl();
     }
     this.next();
@@ -547,23 +694,24 @@ class Parser {
   }
 
   enumDecl(): any {
-    this.next();
-    const name = this.ident("after `enum`");
+    const tok = this.next();
+    if (tok.v === "enum") this.legacyWord(tok, "enum");
+    const name = this.ident(`after \`${tok.v}\``);
     const typeParams = this.typeParams();
     const ifaces: A.TypeExpr[] = [];
     if (this.acceptOp(":")) { ifaces.push(this.type()); while (this.acceptOp(",")) ifaces.push(this.type()); }
-    const o = this.expectOp("{", `to start enum ${name.v}`);
+    const o = this.expectOp("{", `to start choice ${name.v}`);
     const variants: any[] = [], methods: A.FnDecl[] = [];
     this.skipNl();
     while (!this.isOp("}")) {
       if (this.t.k === "eof") this.expectOp("}", `to close enum ${name.v}`, o);
       const start = this.t.start;
-      if (this.isKw("fn") || this.isKw("pub") || this.isKw("static") || this.isKw("private") || this.isKw("async") || this.isKw("operator") || (this.t.k === "id" && (this.t.v === "get" || this.t.v === "set") && this.peek().k === "id")) {
+      if (this.isKw("fn") || this.isModTok() || this.isKw("operator") || (this.t.k === "id" && (this.t.v === "get" || this.t.v === "set") && this.peek().k === "id")) {
         const fs: A.FieldDecl[] = [];
         this.member(fs, methods, false);
       } else {
         const vn = this.ident("as a variant name");
-        if (!/^[A-Z]/.test(vn.v)) this.fail(`enum variant \`${vn.v}\` must start with an uppercase letter`, this.span(vn.start), { why: "lowercase names in patterns are variable bindings, so variants are capitalized to avoid ambiguity", suggestion: `rename it to \`${vn.v[0].toUpperCase()}${vn.v.slice(1)}\`` });
+        if (!/^[A-Z]/.test(vn.v)) this.fail(`enum variant \`${vn.v}\` must start with an uppercase letter`, this.span(vn.start), { why: "lowercase names in patterns are variable bindings, so variants are capitalized to avoid ambiguity", suggestion: `rename it to \`${vn.v[0].toUpperCase()}${vn.v.slice(1)}\``, fix: exactFix(this.span(vn.start, vn.end), vn.v[0].toUpperCase() + vn.v.slice(1)) });
         const fields: { name?: string; type: A.TypeExpr }[] = [];
         let value: A.Expr | undefined;
         if (this.isOp("(") && !this.t.sp) {
@@ -658,14 +806,15 @@ class Parser {
     if (t.k === "id" || (t.k === "kw" && t.v === "self")) {
       this.next();
       const path = [t.v];
-      while (this.isOp(".") && this.peek().k === "id") { this.next(); path.push(this.next().v); }
+      let nameToken = t;
+      while (this.isOp(".") && this.peek().k === "id") { this.next(); nameToken = this.next(); path.push(nameToken.v); }
       let args: A.TypeExpr[] = [];
       if (this.isOp("<") && !this.t.sp) {
         const o = this.next();
         for (;;) { args.push(this.type()); if (!this.acceptOp(",")) break; }
         this.expectOp(">", "to close the type arguments", o);
       }
-      return { k: "named", name: path[path.length - 1], path, args, span: this.span(start) };
+      return { k: "named", name: path[path.length - 1], path, args, nameSpan: this.span(nameToken.start, nameToken.end), span: this.span(start) };
     }
     this.fail(`expected a type, found ${this.describe(t)}`, this.here(), { why: "types look like Int, String, [Int], {String: Int}, (Int, Int), Int?, (Int) -> Bool or Name<T>", suggestion: "write a type name here" });
   }
@@ -685,9 +834,84 @@ class Parser {
     return { k: "block", stmts, span: this.span(o.start, c.end) };
   }
 
+  private repeatStmtAhead(): boolean {
+    if (!(this.t.k === "id" && this.t.v === "repeat")) return false;
+    let round = 0, square = 0, brace = 0;
+    for (let j = this.i + 1; j < this.toks.length; j++) {
+      const x = this.toks[j];
+      if (x.k === "nl" || x.k === "eof") return false;
+      if (round === 0 && square === 0 && brace === 0 && x.k === "id" && x.v === "times") {
+        return this.toks[j + 1]?.k === "op" && this.toks[j + 1]?.v === "{";
+      }
+      if (x.k !== "op") continue;
+      if (x.v === "(") round++; else if (x.v === ")") round--;
+      else if (x.v === "[") square++; else if (x.v === "]") square--;
+      else if (x.v === "{") brace++; else if (x.v === "}") brace--;
+    }
+    return false;
+  }
+
+  private whenAhead(): boolean {
+    if (!(this.t.k === "id" && this.t.v === "when")) return false;
+    const p = this.peek();
+    if (p.k === "nl" || p.k === "eof") return false;
+    if (p.k === "op" && ["{", "}", ")", "]", ",", ";", "=>", ":", "..", "..=", "&", "|", "^", "<<", ">>", "*", "/", "//", "%", "*%", "**", "+", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "??", "|>"].includes(p.v)) return false;
+    if (p.k === "op" && ASSIGN.has(p.v)) return false;
+    if (p.k === "op" && (p.v === "." || p.v === "?.") && !p.sp) return false;
+    if (p.k === "kw" && ["in", "is", "as", "else", "then"].includes(p.v)) return false;
+    let round = 0, square = 0, brace = 0;
+    for (let j = this.i + 1; j < this.toks.length; j++) {
+      const x = this.toks[j];
+      if (x.k === "nl" || x.k === "eof") return false;
+      if (round === 0 && square === 0 && brace === 0) {
+        if (x.k === "op" && x.v === "{") return j > this.i + 1;
+        if (x.k === "op" && (x.v === ";" || x.v === "," || x.v === ")" || x.v === "]" || x.v === "}" || ASSIGN.has(x.v) || x.v === "=>")) return false;
+      }
+      if (x.k !== "op") continue;
+      if (x.v === "(") round++; else if (x.v === ")") { round--; if (round < 0) return false; }
+      else if (x.v === "[") square++; else if (x.v === "]") { square--; if (square < 0) return false; }
+      else if (x.v === "{") brace++; else if (x.v === "}") { brace--; if (brace < 0) return false; }
+    }
+    return false;
+  }
+
+  private loopJumpAhead(): "break" | "continue" | undefined {
+    if (this.t.k !== "id" || (this.t.v !== "stop" && this.t.v !== "skip")) return undefined;
+    const p = this.peek();
+    const isEnd = (tk: Token) => tk.k === "nl" || tk.k === "eof" || (tk.k === "op" && (tk.v === "}" || tk.v === ";" || tk.v === ","));
+    if (isEnd(p) || (p.k === "id" && isEnd(this.peek(2)))) return this.t.v === "stop" ? "break" : "continue";
+    return undefined;
+  }
+
+  private throwAhead(): boolean {
+    if (this.t.k !== "id" || (this.t.v !== "fail" && this.t.v !== "raise")) return false;
+    const p = this.peek();
+    if (p.k === "nl" || p.k === "eof") return false;
+    if (p.k === "op") {
+      if (p.v === "(" && !p.sp) return false;
+      if (["}", ";", ",", ".", "?.", "[", "]", ")", "=>", ":"].includes(p.v) || ASSIGN.has(p.v)) return false;
+      if (["+", "*", "/", "//", "%", "*%", "**", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "??", "|>", "..", "..=", "&", "|", "^", "<<", ">>"].includes(p.v)) return false;
+    }
+    if (p.k === "kw" && ["in", "is", "as", "if", "else", "then"].includes(p.v)) return false;
+    return true;
+  }
+
+  private showAhead(): boolean {
+    if (this.t.k !== "id" || this.t.v !== "show") return false;
+    const p = this.peek();
+    if (p.k === "nl" || p.k === "eof") return false;
+    if (p.k === "op") {
+      if (p.v === "(" && !p.sp) return false;
+      if (["}", ";", ",", ".", "?.", "[", "]", ")", "=>", ":"].includes(p.v) || ASSIGN.has(p.v)) return false;
+      if (["+", "*", "/", "//", "%", "*%", "**", "==", "!=", "<", "<=", ">", ">=", "&&", "||", "??", "|>", "..", "..=", "&", "|", "^", "<<", ">>"].includes(p.v)) return false;
+    }
+    if (p.k === "kw" && ["in", "is", "as", "if", "else", "then"].includes(p.v)) return false;
+    return true;
+  }
+
   stmt(): A.Stmt {
     // `outer: for ...` / `outer: while ...` (Go, Java, Swift): a label that `break outer` / `continue outer` can name
-    if (this.t.k === "id" && this.isOp(":", this.peek()) && this.toks[this.i + 2]?.k === "kw" && ["for", "while"].includes(this.toks[this.i + 2].v)) {
+    if (this.t.k === "id" && this.isOp(":", this.peek()) && (["for", "while"].includes(this.toks[this.i + 2]?.v) || (this.toks[this.i + 2]?.k === "id" && this.toks[this.i + 2]?.v === "repeat"))) {
       const lt = this.next(); this.next();
       const loop = this.stmt() as any;
       loop.label = lt.v; loop.labelSpan = this.span(lt.start, lt.end); loop.span = this.span(lt.start, loop.span.end);
@@ -697,6 +921,23 @@ class Parser {
     const start = this.t.start;
     const t = this.t;
     const mk = <T extends object>(s: T): A.Stmt => ({ ...(s as any), span: this.span(start) });
+    // Contextual keyword: preserve String.repeat() and user identifiers named repeat.
+    if (this.repeatStmtAhead()) {
+      this.next();
+      const count = this.expr(true);
+      if (!(this.t.k === "id" && this.t.v === "times")) this.fail("expected `times` after the repeat count", this.here(), { suggestion: "write `repeat 3 times { ... }`" });
+      this.next();
+      return mk({ k: "repeat", count, body: this.block() });
+    }
+    if (this.whenAhead()) { const e = this.matchExpr(); return mk({ k: "match", subject: (e as any).subject, arms: (e as any).arms }); }
+    const jump = this.loopJumpAhead();
+    if (jump) {
+      this.next();
+      const label = this.t.k === "id" ? this.next().v : undefined;
+      return mk({ k: jump, label });
+    }
+    if (this.throwAhead()) { const tok = this.next(); if (tok.v === "raise") this.legacyWord(tok, "raise"); return mk({ k: "throw", value: this.expr() }); }
+    if (this.showAhead()) { this.next(); const exprStart = this.t.start; const value = this.expr(); const exprEnd = this.toks[this.i - 1]?.end ?? value.span.end; const raw = this.src.text.slice(exprStart, exprEnd).trim(); return mk({ k: "show", value, raw }); }
     if (t.k === "kw") {
       switch (t.v) {
         case "let": case "var": return this.letStmt();
@@ -724,7 +965,7 @@ class Parser {
           const iter = this.expr(true);
           return mk({ k: "for", pat, iter, body: this.block(), bare });
         }
-        case "match": { const e = this.matchExpr(); return mk({ k: "match", subject: (e as any).subject, arms: (e as any).arms }); }
+        case "match": { this.legacyWord(t, "match"); const e = this.matchExpr(); return mk({ k: "match", subject: (e as any).subject, arms: (e as any).arms }); }
         case "return": {
           this.next();
           let value: A.Expr | undefined;
@@ -732,11 +973,12 @@ class Parser {
           return mk({ k: "return", value });
         }
         case "break": case "continue": { // `break outer` names a labeled loop (same line only)
+          this.legacyWord(t, t.v);
           this.next();
           const label = this.t.k === "id" ? this.next().v : undefined;
           return mk({ k: t.v, label });
         }
-        case "throw": this.next(); return mk({ k: "throw", value: this.expr() });
+        case "throw": this.legacyWord(t, "throw"); this.next(); return mk({ k: "throw", value: this.expr() });
         case "try": if (this.isOp("{", this.peek())) return this.tryStmt(); break;
         case "fn": case "async": case "gen": {
           if (t.v === "fn" || this.peek().k === "kw") {
@@ -769,7 +1011,8 @@ class Parser {
   letStmt(): Extract<A.Stmt, { k: "let" }> {
     const start = this.t.start;
     const mutable = this.next().v === "var";
-    if (this.t.k === "id" && this.t.v === "mut" && this.peek().k === "id") this.fail("`let mut` is Rust — Mycel writes `var`", this.here(), { why: "`let` is fixed once set; `var` can change", suggestion: `write \`var ${this.peek().v} = ...\``, code: "E0101" });
+    if (this.t.k === "id" && this.t.v === "mut" && this.peek().k === "id") this.fail("`let mut` is Rust — Mycel writes `var`", this.here(), { why: "`let` is fixed once set; `var` can change", suggestion: `write \`var ${this.peek().v} = ...\``, code: "E0101",
+      fix: exactFix(this.span(start, this.t.end), "var") });
     const pat = this.pattern(true);
     if (this.isOp(",")) {
       this.fail("tuple unpacking with `let` requires parentheses: `let (a, b) = ...`", this.here(), {
@@ -777,7 +1020,8 @@ class Parser {
       });
     }
     let type: A.TypeExpr | undefined, init: A.Expr | undefined;
-    if (this.t.k === "id" && !this.t.sp === false && this.toks[this.i - 1].k === "id") this.fail(`\`${mutable ? "var" : "let"} name Type\` is Go — in Mycel the type follows a colon: \`${mutable ? "var" : "let"} ${this.toks[this.i - 1].v}: ${this.t.v} = ...\``, this.here(), { code: "E0101", suggestion: "write `name: Type`" });
+    if (this.t.k === "id" && !this.t.sp === false && this.toks[this.i - 1].k === "id") this.fail(`\`${mutable ? "var" : "let"} name Type\` is Go — in Mycel the type follows a colon: \`${mutable ? "var" : "let"} ${this.toks[this.i - 1].v}: ${this.t.v} = ...\``, this.here(), { code: "E0101", suggestion: "write `name: Type`",
+      fix: exactFix(this.span(this.toks[this.i - 1].end, this.toks[this.i - 1].end), ":") });
     if (this.acceptOp(":")) type = this.type();
     if (this.acceptOp("=")) { this.skipNl(); init = this.expr(); }
     else if (!type) this.fail(`\`${mutable ? "var" : "let"}\` needs a type or an initial value`, this.span(start), { why: "the compiler has nothing to infer the type from", suggestion: `write \`${mutable ? "var" : "let"} name = value\` or \`${mutable ? "var" : "let"} name: Type\`` });
@@ -788,7 +1032,8 @@ class Parser {
     if (this.acceptKw("let")) {
       const pat = this.pattern();
       // Swift 5.7's `if let x { }` shorthand: Mycel keeps one spelling, the one that names where the value comes from
-      if (pat.k === "bind" && this.isOp("{")) this.fail(`\`if let ${pat.name} { }\` is Swift shorthand — Mycel names the value: \`if let ${pat.name} = ${pat.name} { ... }\``, this.here(), { code: "E0101", why: "`if let name = value` says what is unwrapped; there is one way to write it", suggestion: `write \`if let ${pat.name} = ${pat.name} {\`` });
+      if (pat.k === "bind" && this.isOp("{")) this.fail(`\`if let ${pat.name} { }\` is Swift shorthand — Mycel names the value: \`if let ${pat.name} = ${pat.name} { ... }\``, this.here(), { code: "E0101", why: "`if let name = value` says what is unwrapped; there is one way to write it", suggestion: `write \`if let ${pat.name} = ${pat.name} {\``,
+        fix: exactFix(this.span(pat.span.end, pat.span.end), ` = ${pat.name}`) });
       this.expectOp("=", "after the pattern in `if let`");
       return { pat, expr: this.expr(true) };
     }
@@ -799,6 +1044,9 @@ class Parser {
     const start = this.t.start;
     this.next();
     const cond = this.cond();
+    if (!cond.pat && (this.isKw("then") || (!this.isOp("{") && (cond.expr.k === "pipe" || (cond.expr.k === "binary" && cond.expr.op === "??" && cond.expr.left.k === "pipe"))))) {
+      this.fail("`if ... then ...` is not Mycel syntax", this.here(), { code: "E0101", why: "Mycel uses `{ ... }` around `if` bodies", suggestion: "write `if cond { ... }`" });
+    }
     const then = this.block();
     let els: A.Block | A.Stmt | undefined;
     // `else` may sit on the next line after `}`
@@ -807,8 +1055,8 @@ class Parser {
     if (this.isKw("else")) {
       this.next();
       if (this.isKw("if")) els = this.ifStmt(); else els = this.block();
-    } else if (this.t.k === "id" && ["elif", "elsif", "elseif"].includes(this.t.v)) {
-      this.fail(STATEMENT_WORDS[this.t.v], this.here(), { why: "this word comes from another language", suggestion: "write `else if`", code: "E0101" });
+    } else if (this.t.k === "id" && ELSE_IF_FIXES.has(this.t.v)) {
+      this.fail(STATEMENT_WORDS[this.t.v], this.here(), { why: "this word comes from another language", suggestion: "write `else if`", fix: exactFix(this.here(), "else if"), code: "E0101" });
     } else this.i = save;
     return { k: "if", cond, then, else: els, span: this.span(start) };
   }
@@ -819,19 +1067,51 @@ class Parser {
     const body = this.block();
     const catches: any[] = [];
     let fin: A.Block | undefined;
+    let sawElse = false;
     for (;;) {
       const save = this.i;
       if (this.t.k === "nl") this.next();
       if (this.isKw("catch")) {
+        if (sawElse) {
+          this.fail("`else` in `try` must be the last error arm", this.here(), {
+            why: "`try ... else e { ... }` is a catch-all arm for any error not matched by earlier `catch` arms",
+            suggestion: "put typed `catch e: Type` arms before `else`",
+          });
+        }
         const cs = this.next().start;
         let name: string | undefined, type: A.TypeExpr | undefined;
         if (this.t.k === "id") { name = this.next().v; if (this.acceptOp(":")) type = this.type(); }
         catches.push({ name, type, body: this.block(), span: this.span(cs) });
-      } else if (this.isKw("finally")) { this.next(); fin = this.block(); break; }
+      } else if (this.isKw("else")) {
+        if (sawElse) {
+          this.fail("`try` can only have one `else` catch-all arm", this.here(), {
+            suggestion: "combine the fallback into one `else e { ... }` block",
+          });
+        }
+        const cs = this.next().start;
+        if (this.isOp(":")) {
+          this.fail("in Mycel `else` in `try` runs on error, unlike Python's `else:` which runs when no error occurred", this.here(), {
+            code: "E0101",
+            suggestion: "write `else e { ... }` to catch errors, or put no-error code at the end of the `try` block",
+          });
+        }
+        let name: string | undefined;
+        if (this.t.k === "id") name = this.next().v;
+        if (this.isOp(":")) {
+          this.fail("`else` in `try` is a catch-all and does not take a type", this.here(), {
+            suggestion: "use `catch e: Type { ... }` for typed errors, or `else e { ... }` as the final catch-all",
+          });
+        }
+        catches.push({ name, type: undefined, body: this.block(), span: this.span(cs) });
+        sawElse = true;
+      } else if (this.isKw("finally") || (this.t.k === "id" && this.t.v === "always" && this.isOp("{", this.peek()))) {
+        if (this.isKw("finally")) this.legacyWord(this.t, "finally");
+        this.next(); fin = this.block(); break;
+      }
       else if (this.t.k === "id" && ["except", "rescue"].includes(this.t.v)) this.fail(`\`${this.t.v}\` is ${this.t.v === "except" ? "Python" : "Ruby"} — Mycel writes \`catch e { ... }\``, this.here(), { code: "E0101" });
       else { this.i = save; break; }
     }
-    if (!catches.length && !fin) this.fail("`try` block needs a `catch` or `finally`", this.span(start), { suggestion: "add `catch e { ... }` after the block, or use `try expr` to turn a throwing call into a Result" });
+    if (!catches.length && !fin) this.fail("`try` block needs a `catch`, `else`, or `always`", this.span(start), { suggestion: "add `catch e { ... }` or `else e { ... }` after the block, or use `try { ... }` as a value to get a Result" });
     return { k: "try", body, catches, finally: fin, span: this.span(start) };
   }
 
@@ -875,22 +1155,24 @@ class Parser {
       return this.variantRest(start, [n.v]);
     }
     if (t.k === "int" || t.k === "float" || t.k === "str" || t.k === "char" || (t.k === "kw" && (t.v === "true" || t.v === "false" || t.v === "nil")) || (t.k === "op" && t.v === "-")) {
+      if (t.k === "kw" && t.v === "nil") this.checkNilAlias(t);
       const lo = this.unaryLiteral();
       if (this.isOp("..") || this.isOp("..=")) {
-        const inclusive = this.next().v === "..=";
+        this.recordRangeOp(this.next());
         const hasHi = this.t.k === "int" || this.t.k === "float" || this.t.k === "char" || this.isOp("-");
-        return mk({ k: "range", lo, hi: hasHi ? this.unaryLiteral() : undefined, inclusive });
+        return mk({ k: "range", lo, hi: hasHi ? this.unaryLiteral() : undefined, inclusive: true });
       }
       return mk({ k: "lit", value: lo });
     }
     if (t.k === "op" && (t.v === ".." || t.v === "..=")) {
-      this.next(); const hi = this.unaryLiteral();
-      return mk({ k: "range", hi, inclusive: t.v === "..=" });
+      this.recordRangeOp(this.next()); const hi = this.unaryLiteral();
+      return mk({ k: "range", hi, inclusive: true });
     }
     if (t.k === "id" || (t.k === "kw" && t.v === "self")) {
       this.next();
       const path = [t.v];
-      while (this.isOp(".") && this.peek().k === "id") { this.next(); path.push(this.next().v); }
+      let nameToken = t;
+      while (this.isOp(".") && this.peek().k === "id") { this.next(); nameToken = this.next(); path.push(nameToken.v); }
       if (this.isOp("(") && !this.t.sp) return this.variantRest(start, path);
       if (this.isOp("{") && !this.t.sp && /^[A-Z]/.test(path[path.length - 1])) return this.objectRest(start, path);
       if (this.isOp("@")) { this.next(); const sub = this.patternAtom(decl); return mk({ k: "bind", name: t.v, mutable: false, sub }); }
@@ -963,7 +1245,10 @@ class Parser {
     if (this.isKw("if")) {
       const value = cond;
       this.next();
-      const test = this.binary(1);
+      const prevAllow = this.allowElseOp;
+      this.allowElseOp = false;
+      let test: A.Expr;
+      try { test = this.binary(1); } finally { this.allowElseOp = prevAllow; }
       if (!this.acceptKw("else")) this.fail("`a if cond` needs an `else`", this.here(), { why: "Python-style conditional values are `a if cond else b`", suggestion: "add `else <value>`" });
       const els = this.ternary();
       return { k: "ternary", cond: test, then: value, else: els, span: this.span(value.span.start) };
@@ -975,7 +1260,20 @@ class Parser {
       this.expectOp(":", "in the `cond ? a : b` expression");
       this.skipNl();
       const els = this.ternary();
-      return { k: "ternary", cond, then, else: els, span: this.span(cond.span.start) };
+      const fullSpan = this.span(cond.span.start);
+      const condText = this.src.text.slice(cond.span.start, cond.span.end);
+      const thenText = this.src.text.slice(then.span.start, then.span.end);
+      const elseText = this.src.text.slice(els.span.start, els.span.end);
+      const replacement = `if ${condText} { ${thenText} } else { ${elseText} }`;
+      this.warnings.push({
+        severity: LEGACY_WORD_RETIREMENT === "error" ? "error" : "warning",
+        code: "W0220",
+        message: "`cond ? a : b` is the old form — Mycel says `if cond { a } else { b }`",
+        span: fullSpan,
+        suggestion: `write \`${replacement}\` (or run \`mycel fmt --fix\`)`,
+        fix: exactFix(fullSpan, replacement),
+      });
+      return { k: "ternary", cond, then, else: els, span: fullSpan };
     }
     return cond;
   }
@@ -991,29 +1289,29 @@ class Parser {
             const notSpan = this.here();
             this.next();
             if ((this.t.k === "id" || this.t.k === "kw") && (this.t.v === "None" || this.t.v === "nil" || this.t.v === "null")) {
-              const val = this.t.v;
+              const val = this.src.text.slice(this.t.start, this.t.end);
               this.next();
-              this.fail("`is not` is Python — Mycel writes `!=` (e.g. `x != nil`)", notSpan, { suggestion: `write \`!= nil\` instead of \`is not ${val}\`` });
+              this.fail("`is not` is Python — Mycel writes `!=` (e.g. `x != nil`)", notSpan, { suggestion: `write \`!= nil\` instead of \`is not ${val}\``, fix: exactFix(this.span(t.start), "!= nil") });
             } else if ((this.t.k === "id" || this.t.k === "kw") && (this.t.v === "true" || this.t.v === "false" || this.t.v === "True" || this.t.v === "False")) {
               const val = this.t.v;
               this.next();
-              this.fail(`\`is not\` is Python — Mycel writes \`!= ${val.toLowerCase()}\``, notSpan, { suggestion: `write \`!= ${val.toLowerCase()}\`` });
+              this.fail(`\`is not\` is Python — Mycel writes \`!= ${val.toLowerCase()}\``, notSpan, { suggestion: `write \`!= ${val.toLowerCase()}\``, fix: exactFix(this.span(t.start), "!= " + val.toLowerCase()) });
             } else {
               this.fail("`is not` is Python — Mycel writes `!=` (or `!(x is Type)`)", notSpan, { suggestion: "write `!=` or wrap in `!(...)`" });
             }
           }
           if ((this.t.k === "id" || this.t.k === "kw") && (this.t.v === "None" || this.t.v === "nil" || this.t.v === "null")) {
             const valSpan = this.here();
-            const name = this.t.v;
+            const name = this.src.text.slice(this.t.start, this.t.end);
             this.next();
-            this.fail(`\`is ${name}\` — Mycel writes \`== nil\``, valSpan, { suggestion: "write `== nil`" });
+            this.fail(`\`is ${name}\` — Mycel writes \`== nil\``, valSpan, { suggestion: "write `== nil`", fix: exactFix(this.span(t.start), "== nil") });
           }
           if ((this.t.k === "id" || this.t.k === "kw") && (this.t.v === "true" || this.t.v === "false" || this.t.v === "True" || this.t.v === "False")) {
             const valSpan = this.here();
             const name = this.t.v;
             this.next();
             this.fail(`\`is ${name}\` is Python — Mycel writes \`== ${name.toLowerCase()}\` (or check the truthiness directly: \`if x { ... }\`)`, valSpan, {
-              suggestion: `write \`== ${name.toLowerCase()}\``
+              suggestion: `write \`== ${name.toLowerCase()}\``, fix: exactFix(this.span(t.start), "== " + name.toLowerCase())
             });
           }
           const type = this.type(); left = { k: "is", operand: left, type, span: this.span(left.span.start) };
@@ -1021,60 +1319,143 @@ class Parser {
         else { const safe = this.isOp("?") && !this.t.sp ? (this.next(), true) : false; const type = this.type(); left = { k: "cast", operand: left, type, safe, span: this.span(left.span.start) }; }
         continue;
       }
-      // `x in c` / `x not in c` (Python, Kotlin `in`/`!in`): membership, i.e. `c.contains(x)`; comparison precedence
+      // Membership has comparison precedence. An option group has its own parenthesized right side.
       const notIn = t.k === "op" && t.v === "!" && this.peek().k === "kw" && this.peek().v === "in";
       if (((t.k === "kw" && t.v === "in") || notIn) && minPrec <= 7) {
-        if (notIn) this.next();
-        this.next(); this.skipNl();
-        const coll = this.binary(8);
-        const sp = this.span(left.span.start);
-        const call: A.Expr = { k: "call", callee: { k: "member", obj: coll, name: "contains", span: coll.span }, args: [{ value: left, span: left.span }], span: sp };
-        left = notIn ? { k: "unary", op: "!", operand: call, span: sp } as A.Expr : call;
+        if (notIn) {
+          if (this.src.text.slice(t.start, t.end) === "!") this.legacyWord(t, "!");
+          this.next();
+        }
+        const keyword = this.next(); this.skipNl();
+        left = this.membership(left, this.span(keyword.start, keyword.end), notIn);
         continue;
       }
-      if (t.k !== "op") break;
-      const info = BIN[t.v];
-      if (!info || info[0] < minPrec) break;
+      let opV: string | undefined;
+      let info: [number, boolean] | undefined;
+      if (t.k === "op") {
+        opV = t.v;
+        info = BIN[t.v];
+      } else if (t.k === "kw" && t.v === "else" && this.allowElseOp) {
+        opV = "??";
+        info = BIN["??"];
+      } else if (t.k === "kw" && t.v === "then") {
+        opV = "|>";
+        info = BIN["|>"];
+      }
+      if (!info || !opV || info[0] < minPrec) break;
+      if (t.k === "op" && (t.v === "&&" || t.v === "||" || t.v === "??" || t.v === "|>")) {
+        const raw = this.src.text.slice(t.start, t.end);
+        if (raw === "&&" || raw === "||" || raw === "??" || raw === "|>") this.legacyWord(t, raw);
+      }
       // `a | b` in expression position is bitwise-or; `..` with nothing after it is an open range
       this.next();
-      if (t.v === "..") { /* fallthrough to normal range */ }
-      const isRangeOp = t.v === ".." || t.v === "..=";
+      if (opV === "..") { /* fallthrough to normal range */ }
+      const isRangeOp = opV === ".." || opV === "..=";
+      if (isRangeOp) this.recordRangeOp(t);
       if (isRangeOp && (this.t.k === "nl" || this.t.k === "eof" || this.isOp(";") || this.isOp(")") || this.isOp("]") || this.isOp("}") || this.isOp(","))) {
-        left = { k: "range", lo: left, hi: undefined, inclusive: t.v === "..=", span: this.span(left.span.start) };
+        left = { k: "range", lo: left, hi: undefined, inclusive: true, span: this.span(left.span.start) };
         continue;
       }
       this.skipNl();
       const right = this.binary(info[1] ? info[0] : info[0] + 1);
-      if (t.v === "|>") left = { k: "pipe", left, right, span: this.span(left.span.start) };
-      else if (t.v === ".." || t.v === "..=") left = { k: "range", lo: left, hi: right, inclusive: t.v === "..=", span: this.span(left.span.start) };
-      else left = { k: "binary", op: t.v, left, right, span: this.span(left.span.start) };
+      if (opV === "|>") left = { k: "pipe", left, right, span: this.span(left.span.start) };
+      else if (isRangeOp) left = { k: "range", lo: left, hi: right, inclusive: true, span: this.span(left.span.start) };
+      else left = { k: "binary", op: opV, left, right, span: this.span(left.span.start), operator: this.span(t.start, t.end) };
     }
     return left;
+  }
+
+  private membership(left: A.Expr, keyword: Span, negated: boolean): A.Membership {
+    const first = this.i;
+    const coll = this.binary(8);
+    const start = this.toks[first];
+    const end = this.toks[this.i - 1];
+    const node: A.Membership = { k: "in", left, keyword, negated, options: [{ expr: coll, name: "" }], span: this.span(left.span.start) };
+    const list = this.isOp("[", start);
+    if ((!list && !this.isOp("(", start)) || !this.isOp(list ? "]" : ")", end)) return node;
+    const separators: number[] = [];
+    let depth = 1;
+    for (let i = first + 1; i < this.i - 1; i++) {
+      const token = this.toks[i];
+      if (token.k !== "op") continue;
+      if (["(", "[", "{"].includes(token.v)) depth++;
+      if ([")", "]", "}"].includes(token.v) && --depth === 0) return node;
+      if (depth === 1 && (token.v === "&&" || token.v === "||")) separators.push(i);
+    }
+    if (!separators.length) return node;
+    const inner = list && coll.k === "array" && coll.elems.length === 1 ? coll.elems[0] : coll;
+    const positions = new Set(separators.map((i) => this.toks[i].start));
+    const options: A.Expr[] = [];
+    const split = (expr: A.Expr) => {
+      if (expr.k === "binary" && positions.has(expr.operator?.start ?? -1)) {
+        split(expr.left);
+        split(expr.right);
+      } else options.push(expr);
+    };
+    split(inner);
+    if (options.length !== separators.length + 1) return node;
+    const mode = this.toks[separators[0]].v;
+    if (separators.some((i) => this.toks[i].v !== mode)) {
+      if (list) return node;
+      this.fail("use either `or` or `and` throughout an `in` option group", this.span(start.start, end.end), {
+        suggestion: "combine separate `in` checks to use both",
+      });
+    }
+    if (list) node.bracketed = { span: this.span(start.start, end.end), list: coll };
+    node.group = mode === "||" ? "any" : "all";
+    node.options = options.map((expr, i) => {
+      const left = this.toks[(separators[i - 1] ?? first) + 1];
+      const right = this.toks[(separators[i] ?? this.i - 1) - 1];
+      return { expr, name: this.src.text.slice(left.start, right.end) };
+    });
+    if (this.acceptKw("as")) {
+      const name = this.ident("after `as`");
+      node.binding = { name: name.v, span: this.span(name.start, name.end) };
+      node.span = this.span(left.span.start);
+    }
+    return node;
   }
 
   unary(): A.Expr {
     const t = this.t, start = t.start;
     const mk = <T extends object>(e: T): A.Expr => ({ ...(e as any), span: this.span(start) });
-    if (t.k === "op" && (t.v === "-" || t.v === "!" || t.v === "~")) { this.next(); return mk({ k: "unary", op: t.v, operand: this.unary() }); }
-    if (t.k === "op" && (t.v === ".." || t.v === "..=")) { // open-start range  ..5
+    if (t.k === "op" && (t.v === "-" || t.v === "!" || t.v === "~")) {
+      if (t.v === "!" && this.src.text.slice(t.start, t.end) === "!") this.legacyWord(t, "!");
       this.next();
+      const operand = t.v === "!" && this.src.text.slice(t.start, t.end) === "not" ? this.binary(6) : this.unary();
+      return mk({ k: "unary", op: t.v, operand });
+    }
+    if (t.k === "op" && (t.v === ".." || t.v === "..=")) { // open-start range  ..5
+      this.recordRangeOp(this.next());
       if (this.t.k === "nl" || this.t.k === "eof" || this.isOp(";") || this.isOp(")") || this.isOp("]") || this.isOp("}") || this.isOp(",")) {
-        return mk({ k: "range", hi: undefined, inclusive: t.v === "..=" });
+        return mk({ k: "range", hi: undefined, inclusive: true });
       }
       const hi = this.binary(9);
-      return mk({ k: "range", hi, inclusive: t.v === "..=" });
+      return mk({ k: "range", hi, inclusive: true });
     }
     if (t.k === "kw") {
       if (t.v === "await") { this.next(); return mk({ k: "await", operand: this.unary() }); }
       if (t.v === "spawn") { this.next(); return mk({ k: "spawn", operand: this.unary() }); }
-      if (t.v === "try" && !this.isOp("{", this.peek())) { this.next(); return mk({ k: "try", operand: this.unary() }); }
+      if (t.v === "try") {
+        this.next();
+        if (this.isOp("{")) return mk({ k: "try", body: this.block() });
+        return mk({ k: "try", operand: this.unary() });
+      }
       if (t.v === "yield") {
+        this.legacyWord(t, "yield");
         this.next();
         const delegate = this.isOp("*") ? (this.next(), true) : false;
         let operand: A.Expr | undefined;
         if (this.t.k !== "nl" && !this.isOp("}") && !this.isOp(")") && !this.isOp(";")) operand = this.expr();
         return mk({ k: "yield", operand, delegate });
       }
+    }
+    if (t.k === "id" && t.v === "give" && this.inGen && !this.isOp("=", this.peek()) && !ASSIGN.has(this.peek().v) && !this.isOp(".", this.peek()) && !this.isOp("[", this.peek())) {
+      this.next();
+      const delegate = this.isOp("*") ? (this.next(), true) : false;
+      let operand: A.Expr | undefined;
+      if (this.t.k !== "nl" && !this.isOp("}") && !this.isOp(")") && !this.isOp(";")) operand = this.expr();
+      return mk({ k: "yield", operand, delegate });
     }
     return this.postfix(this.primary());
   }
@@ -1121,8 +1502,8 @@ class Parser {
         }
         if (nt.k !== "id" && nt.k !== "kw" && nt.k !== "int") this.fail(`expected a member name after \`.\`, found ${this.describe(nt)}`, this.span(nt.start, nt.end), { suggestion: "write `value.name`" });
         // generic call: `x.map<Int>(...)`
-        if (this.isOp("<") && !this.t.sp) { const ta = this.tryTypeArgs(); if (ta) { e = { k: "call", callee: { k: "member", obj: e, name: nt.v, optional, span: this.span(start) }, args: this.args(), typeArgs: ta, span: this.span(start) }; continue; } }
-        e = { k: "member", obj: e, name: nt.v, optional, span: this.span(start) };
+        if (this.isOp("<") && !this.t.sp) { const ta = this.tryTypeArgs(); if (ta) { e = { k: "call", callee: { k: "member", obj: e, name: nt.v, optional, nameSpan: this.span(nt.start, nt.end), span: this.span(start) }, args: this.args(), typeArgs: ta, span: this.span(start) }; continue; } }
+        e = { k: "member", obj: e, name: nt.v, optional, nameSpan: this.span(nt.start, nt.end), span: this.span(start) };
         continue;
       }
       if (t.v === "{" && t.sp && this.trailingClosureOk(e)) {
@@ -1328,7 +1709,7 @@ class Parser {
       const pat = this.pattern();
       let guard: A.Expr | undefined;
       if (this.acceptKw("if")) guard = this.expr();
-      if (!this.isOp("=>")) this.fail(`expected \`=>\` after the match pattern, found ${this.describe(this.t)}`, this.here(), { why: "each arm is `pattern => result`", suggestion: "write `pattern => expression`" });
+      if (!this.isOp("=>")) this.fail(`expected \`=>\` after the match pattern, found ${this.describe(this.t)}`, this.here(), { why: "each arm is `pattern => result`", suggestion: "write `pattern => expression`", fix: exactFix(this.span(this.t.start, this.t.start), "=> ") });
       this.next(); this.skipNl();
       const body = this.isOp("{") ? this.block() : this.stmtOrExpr();
       arms.push({ pat, guard, body, span: this.span(as) });
@@ -1341,7 +1722,7 @@ class Parser {
   }
   /** Arm bodies are expressions; statements like `return`/`throw`/`break` are allowed through a wrapping block. */
   stmtOrExpr(): A.Expr | A.Block {
-    if (this.isKw("return") || this.isKw("throw") || this.isKw("break") || this.isKw("continue")) {
+    if (this.isKw("return") || this.isKw("throw") || this.isKw("break") || this.isKw("continue") || this.loopJumpAhead() || this.throwAhead()) {
       const s = this.stmt();
       return { k: "block", stmts: [s], span: s.span };
     }
@@ -1376,8 +1757,9 @@ class Parser {
         return mk({ k: "str", parts });
       }
       case "id": {
+        if (this.whenAhead()) return this.matchExpr();
         if (this.isOp("=>", this.peek())) return this.lambda(false);
-        if (t.v === "new" && this.peek().k === "id") this.fail(`\`new\` is JavaScript/Java — Mycel writes \`${this.peek().v}(...)\` without \`new\``, this.here(), { code: "E0101", suggestion: "call the class like a function" });
+        if (t.v === "new" && this.peek().k === "id") this.fail(`\`new\` is JavaScript/Java — Mycel writes \`${this.peek().v}(...)\` without \`new\``, this.here(), { code: "E0101", suggestion: "call the class like a function", fix: exactFix(this.here(), "") });
         if (t.v === "lambda" && this.peek().k === "id") this.fail("`lambda` is Python — Mycel writes `x => x + 1`", this.here(), { code: "E0101", suggestion: "arrow functions: `x => x + 1`, `(a, b) => a + b`" });
         if (t.v === "typeof") this.fail("`typeof` is JavaScript — check types with `x is Type` (e.g. `x is Int` or `x is String`)", this.here(), { code: "E0101", suggestion: "use `x is Type` to check types" });
         this.next();
@@ -1390,17 +1772,19 @@ class Parser {
       case "kw":
         switch (t.v) {
           case "true": case "false": this.next(); return mk({ k: "bool", value: t.v === "true" });
-          case "nil": this.next(); return mk({ k: "nil" });
+          case "nil": this.checkNilAlias(t); this.next(); return mk({ k: "nil" });
           case "self": this.next(); return mk({ k: "self" });
-          case "super": this.next(); return mk({ k: "super" });
-          case "init": this.next(); return mk({ k: "id", name: "init" });
-          case "match": return this.matchExpr();
+          case "super": this.legacyWord(t, "super"); this.next(); return mk({ k: "super" });
+          case "init": this.legacyWord(t, "init"); this.next(); return mk({ k: "id", name: "init" });
+          case "match": this.legacyWord(t, "match"); return this.matchExpr();
           case "async": if (this.isOp("(", this.peek()) || this.peek().k === "id") { this.next(); return this.lambda(true); } break;
           case "if": {
             // `if` as a value: `if c { a } else { b }` (Rust/Kotlin/Swift); one expression per branch.
             this.next();
             const cond = this.expr(true);
-            if (this.isKw("then")) this.fail("`then` is not Mycel syntax", this.here(), { code: "E0101", why: "an `if` used as a value is written like Rust, Kotlin and Swift", suggestion: "write `if cond { a } else { b }`, or Python's `a if cond else b`" });
+            if (this.isKw("then") || (!this.isOp("{") && (cond.k === "pipe" || (cond.k === "binary" && cond.op === "??" && cond.left.k === "pipe")))) {
+              this.fail("`if ... then ...` is not Mycel syntax", this.here(), { code: "E0101", why: "an `if` used as a value is written like Rust, Kotlin and Swift", suggestion: "write `if cond { a } else { b }`, or Python's `a if cond else b`" });
+            }
             const th = this.ifBranch();
             const save = this.i;
             this.skipNl();
@@ -1423,43 +1807,64 @@ class Parser {
       case "op":
         if (t.v === "(") {
           if (this.isLambdaAhead()) return this.lambda(false);
-          const o = this.next();
-          this.skipNl();
-          if (this.isOp(")")) { this.next(); return mk({ k: "tuple", elems: [] }); }
-          const first = this.expr();
-          this.skipNl();
-          if (this.isOp(",")) {
-            const elems = [first];
-            while (this.acceptOp(",")) { this.skipNl(); if (this.isOp(")")) break; elems.push(this.expr()); this.skipNl(); }
-            this.expectOp(")", "to close the tuple", o);
-            return mk({ k: "tuple", elems });
+          const prevAllow = this.allowElseOp;
+          this.allowElseOp = true;
+          try {
+            const o = this.next();
+            this.skipNl();
+            if (this.isOp(")")) { this.next(); return mk({ k: "tuple", elems: [] }); }
+            const first = this.expr();
+            this.skipNl();
+            if (this.isOp(",")) {
+              const elems = [first];
+              while (this.acceptOp(",")) { this.skipNl(); if (this.isOp(")")) break; elems.push(this.expr()); this.skipNl(); }
+              this.expectOp(")", "to close the tuple", o);
+              return mk({ k: "tuple", elems });
+            }
+            this.expectOp(")", "to close the parenthesis", o);
+            return first;
+          } finally {
+            this.allowElseOp = prevAllow;
           }
-          this.expectOp(")", "to close the parenthesis", o);
-          return first;
         }
         if (t.v === "[") {
-          const o = this.next(); const elems: A.Expr[] = [];
-          this.skipNl();
-          // `[n * n for n in nums if n % 2 == 0]` (Python): a comprehension node, checked and run like nested for/if
-          if (!this.isOp("]")) {
-            const first = this.expr(); this.skipNl();
-            if (this.isKw("for")) {
-              const clauses = this.compClauses();
-              this.expectOp("]", "to close the list comprehension", o);
-              return mk({ k: "comp", kind: "list", elem: first, clauses });
+          const prevAllow = this.allowElseOp;
+          this.allowElseOp = true;
+          try {
+            const o = this.next(); const elems: A.Expr[] = [];
+            this.skipNl();
+            // `[n * n for n in nums if n % 2 == 0]` (Python): a comprehension node, checked and run like nested for/if
+            if (!this.isOp("]")) {
+              const first = this.expr(); this.skipNl();
+              if (this.isKw("for")) {
+                const clauses = this.compClauses();
+                this.expectOp("]", "to close the list comprehension", o);
+                return mk({ k: "comp", kind: "list", elem: first, clauses });
+              }
+              elems.push(first);
+              if (this.acceptOp(",")) { this.skipNl(); while (!this.isOp("]")) { elems.push(this.expr()); this.skipNl(); if (!this.acceptOp(",")) break; this.skipNl(); } }
             }
-            elems.push(first);
-            if (this.acceptOp(",")) { this.skipNl(); while (!this.isOp("]")) { elems.push(this.expr()); this.skipNl(); if (!this.acceptOp(",")) break; this.skipNl(); } }
+            this.expectOp("]", "to close the array", o);
+            return mk({ k: "array", elems });
+          } finally {
+            this.allowElseOp = prevAllow;
           }
-          this.expectOp("]", "to close the array", o);
-          return mk({ k: "array", elems });
         }
-        if (t.v === "#" && this.isOp("[", this.peek())) this.fail("`#[...]` is not Mycel syntax", this.here(), { code: "E0101", why: "sets are made the way Python, JavaScript and Swift make them", suggestion: "write `Set([1, 2])`" });
+        if (t.v === "#" && this.isOp("[", this.peek())) {
+          this.next();
+          this.primary(); // Parse the whole list so the edit can close Set(...) in the right place.
+          const span = this.span(t.start);
+          this.fail("`#[...]` is not Mycel syntax", span, { code: "E0101", why: "sets are made the way Python, JavaScript and Swift make them", suggestion: "write `Set([1, 2])`", fix: exactFix(span, "Set(" + this.src.text.slice(t.end, span.end) + ")") });
+        }
         if (t.v === "{" && this.braceIsClosure()) return this.closure();
         if (t.v === "{") {
           const o = this.next(); this.skipNl();
           const entries: { key: A.Expr; value: A.Expr }[] = [];
-          if (this.isOp(":")) this.fail("`{:}` is not Mycel syntax", this.here(), { code: "E0101", why: "an empty map is `{}`, as in Python and JavaScript", suggestion: "write `{}`" });
+          if (this.isOp(":")) {
+            const span = this.span(o.start, this.peek().end);
+            const fix = this.isOp("}", this.peek()) ? exactFix(span, this.src.text.slice(o.start, this.t.start) + this.src.text.slice(this.t.end, span.end)) : undefined;
+            this.fail("`{:}` is not Mycel syntax", this.here(), { code: "E0101", why: "an empty map is `{}`, as in Python and JavaScript", suggestion: "write `{}`", fix });
+          }
           if (this.isOp("}")) { this.next(); return mk({ k: "map", entries }); }
           while (!this.isOp("}")) {
             const key = this.expr();

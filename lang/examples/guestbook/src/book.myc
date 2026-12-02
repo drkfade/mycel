@@ -1,7 +1,7 @@
 import web
 
 ## The whole app: a page with the messages and a form, a JSON view, and the stylesheet from public/.
-pub fn makeApp() -> web.App {
+public fn makeApp() -> web.App {
   var messages: [String] = []
   app = web.App()
   app.get("/", req => web.html(page(messages)))

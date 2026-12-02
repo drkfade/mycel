@@ -22,6 +22,10 @@ export interface Manifest {
   npm?: Record<string, string>;
   /** Java Maven packages: group:artifact -> exact version (`ply install com.google.code.gson:gson --java`) */
   java?: Record<string, string>;
+  /** Retirement switch for legacy keywords: "warn" (default) or "error" (reject old words). */
+  legacyWords?: "warn" | "error" | boolean;
+  /** Range semantics for this package: "inclusive" (Mycel 0.4+). */
+  ranges?: "inclusive" | "exclusive";
 }
 export interface Project { root: string; manifest: Manifest; srcDir: string; main: string; packages: Record<string, string> }
 
@@ -78,6 +82,9 @@ export function validateManifest(m: any, where: string): Manifest {
   if (m.native !== undefined) {
     if (typeof m.native !== "string" || !m.native.trim()) bad('"native" must be a relative file path string');
     if (path.isAbsolute(m.native) || m.native.split(/[\\/]/).includes("..")) bad(`"native" must stay inside the package directory (got ${JSON.stringify(m.native)})`);
+  }
+  if (m.legacyWords !== undefined && m.legacyWords !== "warn" && m.legacyWords !== "error" && typeof m.legacyWords !== "boolean") {
+    bad('"legacyWords" must be "warn", "error", true, or false');
   }
   return m as Manifest;
 }
@@ -515,7 +522,7 @@ export function initProject(dir: string, name: string) {
   if (fs.existsSync(dir) && fs.readdirSync(dir).length) throw new PlyError(`${dir} already exists and is not empty`);
   fs.mkdirSync(path.join(dir, "src"), { recursive: true });
   fs.mkdirSync(path.join(dir, "tests"), { recursive: true });
-  writeManifest(dir, { name, version: "0.1.0", main: "src/main.myc", dependencies: {} });
+  writeManifest(dir, { name, version: "0.1.0", main: "src/main.myc", ranges: "inclusive", dependencies: {} });
   fs.writeFileSync(path.join(dir, "src", "main.myc"), `import ${name}.greeting\n\nfn main() {\n  print(greeting.hello("world"))\n}\n`.replace(`import ${name}.greeting`, "import greeting"));
   fs.writeFileSync(path.join(dir, "src", "greeting.myc"), `pub fn hello(name: String) -> String {\n  return f"Hello, {name}!"\n}\n`);
   fs.writeFileSync(path.join(dir, "tests", "greeting_test.myc"), `import test\nimport greeting\n\ntest "hello greets by name" {\n  test.assertEq(greeting.hello("Mycel"), "Hello, Mycel!")\n}\n`);

@@ -61,7 +61,7 @@ export function newCtx(limits: RunLimits, write: (t: string) => void, signal?: A
 // ---------- values ----------
 export class PlyObj {}
 export class PlyRange {
-  constructor(public lo: bigint | null, public hi: bigint | null, public inc: boolean) {}
+  constructor(public lo: bigint | null, public hi: bigint | null, public inc = true) {}
   get start(): bigint { return this.lo ?? 0n; }
   get length(): bigint {
     if (this.hi === null) throw new Panic("open-ended range has no length");
@@ -189,7 +189,7 @@ export function display(v: any, quote = false, depth = 0): string {
   if (Array.isArray(v)) return isTuple(v) ? `(${v.map(r).join(", ")})` : `[${v.map(r).join(", ")}]`;
   if (v instanceof Map) return `{${[...v].map(([k, x]) => `${r(k)}: ${r(x)}`).join(", ")}}`;
   if (v instanceof Set) return `#[${[...v].map(r).join(", ")}]`;
-  if (v instanceof PlyRange) return `${v.lo ?? ""}${v.inc ? "..=" : ".."}${v.hi ?? ""}`;
+  if (v instanceof PlyRange) return `${v.lo ?? ""}..${v.hi ?? ""}`;
   if (v instanceof PlyGen) return "<gen>";
   if (v instanceof Promise) return "<task>";
   const c = v.constructor;
@@ -280,6 +280,12 @@ export function createRuntime(ctx: RuntimeCtx, nativeFactory: (rt: Runtime) => R
     $live: live,
     $Obj: PlyObj, $Early: Early, $tick: tick, $w: w, $t: tup, $range: (lo: any, hi: any, inc: boolean) => new PlyRange(lo, hi, inc),
     $eq: eq, $s: (v: any) => display(v), $str: (v: any) => display(v), $fs: fstr, $fmt: fmtSpec,
+    $show(label: string, v: any) {
+      const text = `${label} = ${display(v)}\n`;
+      ctx.outputBytes += text.length;
+      if (ctx.outputBytes > L.maxOutputBytes) throw new Panic(`output limit of ${L.maxOutputBytes} bytes exceeded`, "limit", "output");
+      ctx.write(text);
+    },
     $iter: iterOf,
     $isRange: (v: any) => v instanceof PlyRange, $isGen: (v: any) => v instanceof PlyGen, $kindOf: kindOf,
     $gen: (g: Iterator<unknown>) => new PlyGen(g),
@@ -343,6 +349,10 @@ export function createRuntime(ctx: RuntimeCtx, nativeFactory: (rt: Runtime) => R
       if (b === 0n || b === 0) throw new Panic("division by zero");
       return Number(a) / Number(b);
     },
+    $pctOf(a: any, b: any) {
+      if (b === 0n || b === 0) throw new Panic("division by zero in *%");
+      return (Number(a) / Number(b)) * 100;
+    },
     $imod(a: bigint, b: bigint) { if (b === 0n) throw new Panic("remainder by zero"); const r = a % b; return r !== 0n && (r < 0n) !== (b < 0n) ? r + b : r; },
     $ipow(a: bigint, b: bigint) {
       if (b < 0n) throw new Panic("negative exponent in Int `**` (use Float for fractional results)");
@@ -358,17 +368,18 @@ export function createRuntime(ctx: RuntimeCtx, nativeFactory: (rt: Runtime) => R
       if (b && typeof b.$num === "function") b = b.$num();
       if (typeof a === "bigint" && typeof b === "bigint") {
         if (op === "/") return helpers.$div(a, b);
+        if (op === "*%") return helpers.$pctOf(a, b);
         switch (op) { case "+": return w(a + b); case "-": return w(a - b); case "*": return w(a * b); case "//": return helpers.$idiv(a, b); case "%": return helpers.$imod(a, b); }
       }
       if (typeof a === "bigint" && typeof b === "number") {
         const fa = Number(a);
-        switch (op) { case "+": return fa + b; case "-": return fa - b; case "*": return fa * b; case "/": return helpers.$div(fa, b); case "//": return helpers.$fidiv(fa, b); case "%": return helpers.$fmod(fa, b); case "**": return fa ** b; }
+        switch (op) { case "+": return fa + b; case "-": return fa - b; case "*": return fa * b; case "/": return helpers.$div(fa, b); case "*%": return helpers.$pctOf(fa, b); case "//": return helpers.$fidiv(fa, b); case "%": return helpers.$fmod(fa, b); case "**": return fa ** b; }
       }
       if (typeof a === "number" && typeof b === "bigint") {
         const fb = Number(b);
-        switch (op) { case "+": return a + fb; case "-": return a - fb; case "*": return a * fb; case "/": return helpers.$div(a, fb); case "//": return helpers.$fidiv(a, fb); case "%": return helpers.$fmod(a, fb); case "**": return a ** fb; }
+        switch (op) { case "+": return a + fb; case "-": return a - fb; case "*": return a * fb; case "/": return helpers.$div(a, fb); case "*%": return helpers.$pctOf(a, fb); case "//": return helpers.$fidiv(a, fb); case "%": return helpers.$fmod(a, fb); case "**": return a ** fb; }
       }
-      if (typeof a === "number" && typeof b === "number") switch (op) { case "+": return a + b; case "-": return a - b; case "*": return a * b; case "/": return a / b; case "//": return helpers.$fidiv(a, b); case "%": return helpers.$fmod(a, b); case "**": return a ** b; }
+      if (typeof a === "number" && typeof b === "number") switch (op) { case "+": return a + b; case "-": return a - b; case "*": return a * b; case "/": return a / b; case "*%": return helpers.$pctOf(a, b); case "//": return helpers.$fidiv(a, b); case "%": return helpers.$fmod(a, b); case "**": return a ** b; }
       if (typeof a === "string" && op === "+") return helpers.$sc(a, b);
       const names: Record<string, string> = { "+": "$op_add", "-": "$op_sub", "*": "$op_mul", "/": "$op_div", "//": "$op_floordiv", "%": "$op_mod" };
       if (a && typeof a[names[op]] === "function") return a[names[op]](b);

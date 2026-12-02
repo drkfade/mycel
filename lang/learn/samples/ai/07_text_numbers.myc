@@ -1,20 +1,21 @@
+# mycel: ranges=inclusive
 let vocab = ["free", "money", "lunch", "meeting", "prize"]
 
 fn to_vector(text: String) -> [Float] {
-    let words = text.lower().split(" ")
-    return vocab.map((v) => words.filter((w) => w == v).length.toFloat())
+  let words = text.lower().split(" ")
+  return vocab.map((v) => words.filter((w) => w == v).length.toFloat())
 }
 
 fn dot(a: [Float], b: [Float]) -> Float {
-    var total = 0.0
-    for i in 0..a.length {
-        total += a[i] * b[i]
-    }
-    return total
+  var total = 0.0
+  for i in a.indices {
+    total += a[i] * b[i]
+  }
+  return total
 }
 
 fn similarity(a: [Float], b: [Float]) -> Float {
-    return dot(a, b) / (dot(a, a).sqrt() * dot(b, b).sqrt())
+  return dot(a, b) / (dot(a, a).sqrt() * dot(b, b).sqrt())
 }
 
 let one = to_vector("free money now")

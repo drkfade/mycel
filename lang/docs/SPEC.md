@@ -12,12 +12,12 @@ File extension `.myc` (`.olx` is accepted everywhere); project manifest `ply.jso
   comments: put `#` on each line. `//` is whole-number division, so using it (or `/* */`) as a comment is an error that shows the fixed
   line; `mycel fmt --fix` rewrites old files.
 * Statements end at a newline or `;`. A newline is *ignored* inside `(...)`/`[...]`, after a binary operator or `,`,
-  and when the next line starts with `.name`, `?.`, `&&`, `||`, `??` or `|>` (so method chains and long conditions
+  and when the next line starts with `.name`, `?.`, `and`, `or` or `then` (so method chains and long conditions
   wrap naturally). A capitalised `.Variant` at the start of a line begins a new statement/arm.
-* Keywords: `let var fn class struct interface enum type extend import pub private protected static if else while for in
-  match return break continue throw try catch finally true false nil is as async await spawn gen yield init self super
-  override operator extern then`. `get`, `set` and `test` are contextual.
-* Literals: `42`, `1_000`, `0xFF`, `0b101`, `0o17` (Int); `3.14`, `1e9` (Float); `"text"`, f-strings `f"total {a + b} {x:.2f} {x=}"` (`{{`/`}}` for braces) with escapes
+* Keywords: `let var fn class record contract choice type extend import public private protected shared if else while for in
+  when return stop skip fail try catch always true false nil is as async await spawn gen give new self parent
+  replace operator extern then`. Contextual keywords (`when`, `stop`, `skip`, `fail`, `public`, `choice`, `record`, `new`, `always`, `contract`, `parent`, `shared`, `replace`, `get`, `set`, `test`, `repeat`, `times`, `show`) remain usable as identifiers where unambiguous. Old spellings (`match`, `break`, `continue`, `throw`, `raise`, `pub`, `enum`, `struct`, `init`, `finally`, `interface`, `super`, `static`, `override`, `None`, `null`) are accepted with a warning and rewritten by `mycel fmt --fix`.
+* Literals: `42`, `1_000`, `0xFF`, `0b101`, `0o17` (Int); `3.14`, `1e9`, `20%` (Float; `%` directly after a decimal number with no operand after it is shorthand for `number / 100`, e.g. `20%` is `0.2`, while `20%3` and `20 %3` are compile errors with a fix); `"text"`, f-strings `f"total {a + b} {x:.2f} {x=}"` (`{{`/`}}` for braces) with escapes
   `\n \t \r \0 \\ \" \' \$ \u{1F600}`; `"""multi-line"""` (indentation of the closing quotes is removed);
   `'c'` (Char); `true false nil`; `[1, 2]`, `{"k": v}` (empty map `{}`), `Set([1, 2])` (set), `(a, b)` (tuple).
 
@@ -31,8 +31,8 @@ File extension `.myc` (`.olx` is accepted everywhere); project manifest `ply.jso
 | `[T]`, `{K: V}`, `Set<T>`, `(A, B)` | arrays, maps, sets, tuples; map keys and set elements are `Int String Char Bool Float` |
 | `T?` | optional (nil or a `T`); nested optionals are rejected |
 | `(A, B) -> R` | function type |
-| `Result<T, E>`, `Task<T>`, `Gen<T>`, `Range` | built in (`Result` is an ordinary enum declared in the prelude) |
-| `class`, `struct`, `enum`, `interface`, `type X = ...` | declared types; generics `Box<T: Comparable>` |
+| `Result<T, E>`, `Task<T>`, `Gen<T>`, `Range` | built in (`Result` is a `choice` declared in the prelude; `.value` gives `T?`, `.error` gives `E?`) |
+| `class`, `record`, `choice`, `contract`, `type X = ...` | declared types; generics `Box<T: Comparable>` |
 
 Inference is local: `let x = 1`, lambdas get parameter types from context, generic arguments are inferred from
 arguments and the expected type. Un-annotated functions infer their return type (also across mutual recursion);
@@ -42,51 +42,63 @@ literals are that JSON value (JavaScript): `let v: json.Json = {"name": "Ada", "
 still names its kind (`.Str(name)`); the compiler suggests it. Type parameters are **invariant** and erased at
 run time. Numbers mix like Python: `Int` and `Float` arithmetic yields `Float` (`n * 1.5`), `7 / 2` is `3.5` (`/` returns Float), and whole-number division is `//` with Python's floor semantics: `7 // 2` is `3`,
 `-7 // 2` is `-4`, and with a `Float` operand the result is a floored `Float` (`7.0 // 2` is `3.0`); `//=` compounds it, and `x // 0`
-is a division-by-zero panic. `%` is the matching floor remainder (`-7 % 3` is `2`), so `(a // b) * b + a % b == a`. `round(x, digits)` rounds a Float to decimal places. `x.round()` returns an Int.
+is a division-by-zero panic. `%` is the matching floor remainder (`-7 % 3` is `2`), so `(a // b) * b + a % b == a`. `a *% b` computes what percent `a` is of `b` as a `Float` (`10 *% 200` is `5.0`, `2 *% 4` is `50.0`), panicking if `b == 0`. `round(x, digits)` rounds a Float to decimal places. `x.round()` returns an Int.
 
 ## 3. Declarations
 
 ```
 let name[: T] = expr         var name[: T] = expr         # let: binding is immutable. var of optional type may omit "= nil"
 fn name<T: Bound>(a: T, b: Int = 1, ...rest: Int) -> R { ... }      fn f(x: Int) => x * 2
-async fn / gen fn / extern fn (body supplied by the host) / pub fn
-class Name<T>: Base, Iface { var x: Int = 0   let y: Int   init(...) {}   fn m() {}   static fn s() {}
+async fn / gen fn / extern fn (body supplied by the host) / public fn
+class Name<T>: Base, Iface { var x: Int = 0   let y: Int   new(...) {}   fn m() {}   shared fn s() {}
                              get area: Float { ... }   set area(v: Float) { ... }   operator +(o: Name) -> Name { ... } }
-struct P { let x: Int, y: Int }     # immutable value type: structural ==, generated with(x: ...) copy, no inheritance
-enum E { A, B(n: Int), C(String, Int)   fn method() {}   get prop: T { ... } }
-interface I: J { get name: String   fn f() -> Int   fn g() -> String { default body } }
+record P { let x: Int, y: Int }     # immutable value type: structural ==, generated with(x: ...) copy, no inheritance
+choice E { A, B(n: Int), C(String, Int)   fn method() {}   get prop: T { ... } }
+contract I: J { get name: String   fn f() -> Int   fn g() -> String { default body } }
 type Alias<T> = ...        extend Int { fn double() -> Int { self * 2 } }      extend Int: Iface { ... }
 test "name" { ... }        import a.b      import a.b as c      from a.b import x, Y as Z     from a.b import *
 ```
 
 * **Destructuring**: `let (a, b) = pair`, `let P{x, y} = p`, `for (k, v) in map`, and in parameters:
   `fn f((a, b): (Int, Int))`, `fn g(P{x, y}: P)`, `((k, v)) => k` (one tuple argument; `(a, b) => ...` takes two).
-  Like `let`, a parameter pattern must always match (no enum variants or list patterns; use `match`) and has no default.
+  Like `let`, a parameter pattern must always match (no choice variants or list patterns; use `when`) and has no default.
 * **Overloading**: functions/methods/initializers with the same name and different parameter types or counts.
 * **Named arguments**, default values (evaluated per call), variadic last parameter.
 * **Access**: members are `public` unless `private` (declaring class only) or `protected` (class and subclasses).
-  Top-level declarations are visible to other modules only when `pub`. Checked at compile time.
-* **Classes**: single inheritance; `override` is mandatory (and checked) when replacing a base method; interfaces
-  can carry default methods; every non-optional field must be assigned in each `init` (or have a default); an
-  `init` of a subclass must call `super.init(...)` unless the base has a no-argument initializer. A class without
-  `init` gets a memberwise initializer (all fields in order, defaults optional).
+  Top-level declarations are visible to other modules only when `public`. Checked at compile time.
+* **Classes**: single inheritance; `replace` is mandatory (and checked) when replacing a base method; contracts
+  can carry default methods; every non-optional field must be assigned in each `new` (or have a default); a
+  `new` of a subclass must call `parent.new(...)` unless the base has a no-argument initializer. A class without
+  `new` gets a memberwise initializer (all fields in order, defaults optional).
 * **Operators** overloadable via `operator`: `+ - * / // % ** == < [] & | ^ << >>` and unary `-`. Defining `<` gives
   `> <= >=`; `T: Comparable` generics use `<` on class types that define it.
 * **Extensions** add methods (not stored fields) to any type, including builtins and arrays (`extend<T> [T]`), and
-  may declare conformance to an interface.
+  may declare conformance to a contract.
 
 ## 4. Expressions
 
-Precedence, low to high: assignment (`= += -= *= /= %= **= ??= <<= >>=`) · `cond ? a : b` · `|>` · `??` · `||` ·
-`&&` · `== !=` · `< <= > >= is as as?` · `.. ..=` · `|` · `^` · `&` · `<< >>` · `+ -` · `* / %` · `**` (right) · unary
-`- ! ~ await spawn try yield` · postfix `() [] . ?. ! ?`.
+Precedence, low to high: assignment (`= += -= *= /= %= **= ??= <<= >>=`) · `if c { a } else { b }` · `then` · `else` · `or` ·
+`and` · `not` · `== !=` · `< <= > >= is as as? in not in` · `..` (`..=` retired) · `|` · `^` · `&` · `<< >>` · `+ -` · `* / // % *%` · `**` (right) · unary
+`- ~ await spawn try give` · postfix `() [] . ?. ! ?`.
 
-* `a ?? b`, `a?.b`, `a?[i]`, `a!` (panics on nil), `r?` (propagates `Err`/nil to the caller). `x?` needs no space
-  before `?`; `x ? a : b` needs one. An optional chain short-circuits as a whole: `a?.b.c()` is nil if `a` is.
-* `if c { a } else { b }` is the value form of `if` (one expression per branch, `else if` chains; Rust/Kotlin/Swift), and Python's `a if c else b` works too; `match` is an expression; `try expr` turns a throwing expression
-  into `Result<T, Error>`.
-* `a |> f` calls `f(a)`; `a |> g(b)` calls `g(a, b)`. Ranges: `0..n` (excludes n), `0..=n`, usable for slicing
-  (`xs[1..3]`, `s[..2]`) and `for`.
+* `a else b` (nil-coalescing fallback), `a?.b`, `a?[i]`, `a!` (panics on nil), `r?` (propagates `Err`/nil to the caller). An optional chain short-circuits as a whole: `a?.b.c()` is nil if `a` is.
+* `if c { a } else { b }` is the value form of `if` (one expression per branch, `else if` chains; Rust/Kotlin/Swift), and Python's `a if c else b` works too; `when` is an expression; `try expr` and `try { ... }` turn a failing computation into a `Result<T, Error>`. Where a `Bool` is expected (`if saved`, `saved == true`, `while`, `and`/`or`/`not`, `let b: Bool = saved`), a `Result` means whether it succeeded (`true` for `Ok`, `false` for `Err`); `.value` holds the `T?` and `.error` holds the `Error?`.
+* `a then f` calls `f(a)`; `a then g(b)` calls `g(a, b)`. **Ranges**: `a..b` includes **both** `a` and `b` for any integers including negatives (`-2..100` is -2, -1, 0, …, 100; `1..100` is 1 through 100). If `a > b`, the range is empty (no countdown); write `(a..b).reversed()` to count down. There is no exclusive range operator; list positions use `list.indices` (`0..list.length - 1`). Ranges also work for slicing (`xs[1..2]`, `s[..2]`), `in`, and `for`. `a..=b` is accepted as an old spelling with a `W0222` warning and rewritten to `a..b` by `mycel fmt --fix`. For older files with exclusive ranges, `mycel fmt --fix` rewrites `a..b` to `a..b - 1` (or `x.indices` for `0..x.length`/`0..len(x)`) and adds `# mycel: ranges=inclusive` at the top; un-migrated files without `# mycel: ranges=inclusive` (or `"ranges": "inclusive"` in `ply.json`) emit `W0223`.
+* **Membership with `in`**. If the left value has the right collection’s item type, Mycel looks for that one value.
+  For maps the item type is the key type. Ranges look for whole numbers, and text looks for a substring.
+  If the left is a list or set of that item type, Mycel checks every item. An empty subset is true.
+  The checker chooses the meaning from the types. With `rows: [[Int]]`, `[1, 2] in rows` looks for one row,
+  and `[[1, 2], [3]] in rows` checks for both rows. A bare `[]` on the left denotes the empty subset.
+* **Option groups**. `item in (first or second or third)` checks the options in order and stops at the first match.
+  `item in (first and second)` needs a match in every option. All options must have the same collection type.
+  In a subset check, `or` lets each item come from any option, even if no single option contains the whole subset.
+  `and` requires every option to hold every item. Options are evaluated at most once and only as needed.
+* **Naming a match**. In `if item in (first or second) as found { ... }`, `found` prints the source text
+  of the first matching option and `found.value` gives that option’s collection. For a subset it names the first
+  option that supplied an item. An empty subset with `as` names the first option. The binding exists in the
+  matching `if` or `while` body. The group can also be part of an `and` condition that guarantees the match.
+  `as` on an `and` group has no single match and is a compile error. Use parentheses for options. Square brackets still build lists, such as `[true or false]`.
+  `not x in options` and `x not in options` both negate the membership test.
 * Leading-dot shorthand `.Circle(r: 1.0)` takes its enum type from context. Lambdas: `x => x + 1`, `fn(x) => x + 1`, `fn(x) { return x + 1 }`,
   `(a, b) => a + b`, `(x: Int) -> Int => { return x }` (the old forms; closures in braces below are the form to teach).
 * **Closures in braces**: a closure has a visible start and end. `nums.filter { it > 5 }`, `nums.map { it * 2 }`,
@@ -94,7 +106,7 @@ Precedence, low to high: assignment (`= += -= *= /= %= **= ??= <<= >>=`) · `con
   only exists in a closure given where a one-argument function is expected (elsewhere: "`it` can only be used inside a `{ ... }` closure").
   Several statements go on separate lines; the last expression is the result (or `return`). A closure can trail a call (`text.extract(Int) { it > 5 }`),
   or sit inside the parentheses (`nums.filter({ it > 5 })`). **Where `{` is a closure and where it is a map:** a `{` where a value is
-  expected is a *map* when it is `{}` or has a `key: value` colon directly inside it (a `:` after `?` is a ternary's); anything else (`it > 5`, `x => ...`,
+  expected is a *map* when it is `{}` or has a `key: value` colon directly inside it; anything else (`it > 5`, `x => ...`,
   `(a, b) => ...`, `let`/`return`/`if` first, or statements on separate lines) is a *closure*. After a call, member or lower-case name, `{` with a space
   before it is a trailing closure. In the head of an `if`/`while`/`for`/`match` the `{` starts the body, unless the closure's `}` (plus any
   `.member` / `(args)` chained after it) is followed by the body's own `{`: `if xs.any { it > 0 } { ... }` works, `if xs.any(x => x > 0) { ... }` too.
@@ -118,25 +130,33 @@ Precedence, low to high: assignment (`= += -= *= /= %= **= ??= <<= >>=`) · `con
 
 ## 5. Statements and control flow
 
-`if / else if / else`, `if let pat = optionalOrValue { }`, `while`, `while let`, `for pat in iterable`, `break`,
-`continue`, labeled loops (`outer: for ... { for ... { break outer } }`, also `continue outer` and `name: while`), `return`, `throw`, `try { } catch e: Type { } catch e { } finally { }`, `match` with guards.
+`if / else if / else`, `if let pat = optionalOrValue { }`, `while`, `while let`, `for pat in iterable`, `stop`,
+`skip`, labeled loops (`outer: for ... { for ... { stop outer } }`, also `skip outer` and `name: while`), `return`, `fail`, `try { } catch e: Type { } else e { } always { }`, `when` with guards.
+`repeat count times { ... }` evaluates its Int count once and runs the body that many times; zero or a negative count runs it zero times. `stop` and `skip` work inside it, and a label can name it (`outer: repeat 3 times { ... }`). `repeat` is contextual, so the existing `text.repeat(n)` method remains valid.
+`show expr` is a debug print statement that writes `<source text> = <value>` to stdout (for example, `show total` prints `total = 42` and `show a + b` prints `a + b = 7`). `show` is contextual.
+The prelude's `askInt(prompt, min: ..., max: ...)` reads and parses a whole number, retrying invalid answers and values outside its inclusive bounds. Bounds are optional; if both are given, `min` must not exceed `max`. End of input preserves `input()`'s normal runtime error.
+For lists, `counts()` returns a map from each first-seen primitive key to its frequency; `groups(n)` splits in order and may leave a shorter final group (n must be positive); `swap(i, j)` swaps two items in place with bounds checking, and `swap()` with no arguments flips the whole list in place (the same as reversing it); and `average()` returns a Float optional, nil for an empty list. Averages accept Int and Float lists, with Int values widened safely before summing. On 2-tuples, `(a, b).swap()` returns `(b, a)`.
 `for` iterates arrays, sets, maps (as `(key, value)`), ranges, strings (characters), generators and any type with
 `fn iter() -> Iterator<T>`. A function that can reach its end without returning a declared value is an error;
 unreachable code and unused variables are warnings.
 
-**Patterns**: `_`, `name`, literals (`1`, `"s"`, `nil`, `true`), ranges (`1..=9`), `(a, b)`, `[first, ..rest]`,
+**Patterns**: `_`, `name`, literals (`1`, `"s"`, `nil`, `true`), ranges (`1..9`, inclusive), `(a, b)`, `[first, ..rest]`,
 `Variant(a, b)` / `.Variant(r: x)`, `Type{field, other: pat}`, `is Type`, `name @ pattern` (bind and test).
-`match` must be exhaustive for enums, `Bool`, optionals, tuples and list patterns, else the compiler lists the
+`when` must be exhaustive for choices, `Bool`, optionals, tuples and list patterns, else the compiler lists the
 missing cases.
 
 ## 6. Errors
 
-* **Compile-time**: syntax, names, types, arity, access, overrides, interface conformance, exhaustiveness, definite
-  initialisation, missing returns. Each diagnostic has `code`, `message`, source span, `why`, `suggestion`.
+* **Compile-time**: syntax, names, types, arity, access, overrides, contract conformance, exhaustiveness, definite
+  initialisation, missing returns. A diagnostic carries a `code`, a `message` and, when available, a source span,
+  `why` and `suggestion`. An exact edit appears in `mycel check --json` as `fix`, with `file`, a half-open
+  `range` of UTF-16 offsets (`start`, `end`), the `original` text, and its `replacement`.
+  `mycel fix <file>` previews the exact fixes for that file as a diff. Use `mycel fix <file> --write` to save them.
+  The playground’s Fix button and editor quick fixes use the same edit.
   `mycel explain <code>` (Rust's `--explain`) prints a longer explanation of any code with a wrong program and its fix
   (every example is compiled by the test suite); `mycel run`/`check` end with a `help:` line naming it.
 * **Result/optional**: explicit, propagated with `?` (error types must be compatible).
-* **Exceptions**: `throw` any `Error` (class, subclasses are typed errors); `catch e: Sub`. Stack captured at `throw`.
+* **Exceptions**: `fail` any `Error` (class, subclasses are typed errors); `catch e: Sub` and catch-all `else e`. Stack captured at `fail`.
 * **Panics**: index out of range, nil force-unwrap, overflow, division by zero, failed cast, failed assert, stack
   overflow, and every limit. A panic **cannot be caught**; the host receives a typed failure with a stack trace.
 
@@ -146,7 +166,7 @@ One thread, cooperative. `async fn` returns `Task<T>`; `await` unwraps it (allow
 `spawn call()` starts it without waiting; `task` provides `sleep`, `all`, `race`, `timeout`, `Channel<T>` and
 `select(channels)` / `select(channels, timeout: ms)` (Go's select, as a function: the first channel with a value wins and
 the others keep theirs).
-`gen fn` produces a `Gen<T>` (`yield`, `yield*`). A dropped `Task` that fails is reported, never silently lost.
+`gen fn` produces a `Gen<T>` (`give`, `give*`). A dropped `Task` that fails is reported, never silently lost.
 
 ## 8. Modules and packages
 

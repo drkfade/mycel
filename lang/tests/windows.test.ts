@@ -116,7 +116,7 @@ test("both source aliases run CRLF nested mixed-extension imports with literal a
         const r = spawnSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `""${path.join(bin, command + ".cmd")}" --version"`], { cwd: dir, encoding: "utf8", windowsHide: true, windowsVerbatimArguments: true });
         // verbatim: Node would otherwise re-quote the /c string ("\"\"C:\\…\\mycel.cmd\" --version\"" is not recognized)
         assert.equal(r.status, 0, r.stderr);
-        assert.equal(r.stdout.trim(), "mycel 0.2.2-alpha");
+        assert.equal(r.stdout.trim(), "mycel 0.3.0-alpha");
       }
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

@@ -6,10 +6,14 @@ import path from "node:path";
 import vm from "node:vm";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import glossary from "../../site/public/mycel/glossary.js";
+import { appPage } from "./app-page.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const learnDir = path.resolve(here, "../../site/public/mycel/learn");
 export const pagePath = path.join(learnDir, "index.html");
+export const appPagePath = path.join(learnDir, "apps/index.html");
+export const renderAppPage = () => appPage(render, renderWorkspace, stamp);
 
 export function loadLessons() {
   const ctx = { self: {} };
@@ -31,32 +35,32 @@ export function render(lessons, levels = [], course = {}) {
   }));
 
   const pathUnitsHtml = byLevel.map(({ lv, items }) => {
+    const locked = !course.projects && lv.num > 0;
     const nodesHtml = items.map(({ l, idx }, stepIdx) => {
       return `<div class="path-row" data-node-row="${l.id}">
-  <a href="#${l.id}" class="path-node${l.challenge ? " is-challenge" : ""}${lv.num > 0 ? " is-locked" : ""}" data-node="${l.id}" data-go="${idx}" data-level="${lv.num}">
-    <span class="node-dot" aria-hidden="true">${idx + 1}</span>
+  <a href="#${l.id}" class="path-node${l.challenge ? " is-challenge" : ""}${locked ? " is-locked" : ""}" data-node="${l.id}" data-go="${idx}" data-level="${lv.num}">
+    <span class="node-dot" aria-hidden="true">${course.projects ? stepIdx + 1 : idx + 1}</span>
     <span class="node-info">
       <span class="node-title">${esc(l.title)}</span>
     </span>
-    <span class="node-pill">${lv.num === 0 && stepIdx === 0 ? "Start" : lv.num > 0 ? "Locked" : ""}</span>
+    <span class="node-pill">${lv.num === 0 && stepIdx === 0 ? "Start" : locked ? "Locked" : ""}</span>
   </a>
 </div>`;
     }).join("\n");
-    const skipBtn = lv.num > 0
+    const skipBtn = locked
       ? `<button type="button" class="skip-btn" data-unlock="${lv.num}" hidden>Skip ahead</button>`
       : "";
-    return `<section class="unit-card${lv.num > 0 ? " is-locked" : ""}" data-level="${lv.num}" aria-labelledby="unit-h-${lv.num}">
+    return `<section class="unit-card${locked ? " is-locked" : ""}" data-level="${lv.num}" aria-labelledby="unit-h-${lv.num}">
 <div class="unit-head">
   <div>
     <h2 class="unit-title" id="unit-h-${lv.num}">${course.track ? "" : `<span class="unit-kicker">Unit ${lv.num}</span> `}${esc(lv.title)}</h2>
     <p class="unit-desc">${esc(lv.desc)}</p>
   </div>
   <div class="unit-right">
-    <span class="unit-count" data-unit-count="${lv.num}">0 of ${items.length} completed</span>
-    <span class="unit-award" data-badge="${lv.num}">${esc(lv.badge)} badge</span>${skipBtn ? `\n    ${skipBtn}` : ""}
+    <span class="unit-count" data-unit-count="${lv.num}">0 of ${items.length} completed</span>${course.projects ? "" : `\n    <span class="unit-award" data-badge="${lv.num}">${esc(lv.badge)} badge</span>`}${skipBtn ? `\n    ${skipBtn}` : ""}
   </div>
 </div>
-<div class="unit-bar" aria-hidden="true"><div class="unit-fill" data-fill="${lv.num}"></div></div>
+${course.projects ? "" : `<div class="unit-bar" aria-hidden="true"><div class="unit-fill" data-fill="${lv.num}"></div></div>`}
 <div class="path-track">
 ${nodesHtml}
 </div>
@@ -77,15 +81,16 @@ ${nodesHtml}
   <span class="step-dots" aria-hidden="true">${stepDots}</span>
 </div>
 ${course.track ? "" : meta}
-<h2 id="h-${l.id}" tabindex="-1"><span class="num">${i + 1}.</span> ${esc(l.title)}</h2>
+<h2 id="h-${l.id}" tabindex="-1">${course.projects ? "" : `<span class="num">${i + 1}.</span> `}${esc(l.title)}</h2>
 ${course.renderLesson ? course.renderLesson(l, i) : `${l.text}
 <pre class="static"><code>${esc(l.code)}</code></pre>
-<p class="task"><b>${l.challenge ? "Challenge." : "Your turn."}</b> ${l.task}</p>`}
+<p class="task"><b>${l.challenge ? "Challenge." : "Your turn."}</b> ${l.task}</p>
+${l.finished ? `<p><a href="/mycel/play/#code=${Buffer.from(l.solution).toString("base64url")}">Open the finished app in the playground</a></p>` : ""}`}
 </section>`;
   }).join("\n");
 
   return `<!-- tour:start -->
-<div id="learn-hud" class="learn-hud" hidden></div>
+${course.projects ? "" : `<div id="learn-hud" class="learn-hud" hidden></div>`}
 <div id="next-hero" class="next-hero" hidden>
   <div>
     <div class="next-hero-meta" id="hero-meta">Up next${course.track ? "" : " &middot; Unit 0"}</div>
@@ -142,8 +147,24 @@ export function stamp(html) {
   // the tour runs the playground's worker; follow its build stamp so both pages load the same compiler
   const playV = (fs.readFileSync(path.join(mycelDir, "play/index.html"), "utf8").match(/worker\.js\?v=([0-9a-z]+)/) || [])[1];
   if (playV) html = html.replace(/data-worker="\/mycel\/play\/worker\.js\?v=[0-9a-z]+"/, `data-worker="/mycel/play/worker.js?v=${playV}"`);
+  const canonical = /rel="canonical" href="https?:\/\/[^/]+(\/mycel\/[^"]+)"/.exec(html)?.[1] ?? "";
+  const lessons = /^\/mycel\/(?:learn\/|for\/[^/]+\/lessons\/)/.test(canonical);
+  const reference = canonical === "/mycel/docs/";
+  const playground = canonical === "/mycel/play/";
+  if (lessons || reference || playground) {
+    const include = (name, tag) => {
+      if (!html.includes(`"/mycel/${name}`)) html = html.replace(tag[0], tag[1] + "\n" + tag[0]);
+    };
+    include("glossary.css", ["</head>", '<link rel="stylesheet" href="/mycel/glossary.css">']);
+    include("glossary.js", ["</head>", '<script defer src="/mycel/glossary.js"></script>']);
+    if (lessons || playground) include("fixes.js", ["</head>", '<script defer src="/mycel/fixes.js"></script>']);
+    if (!playground) html = html.replace(/<main\b[^>]*>[\s\S]*?<\/main>/i, glossary.markup);
+  }
   for (const a of [
     "site.css",
+    "glossary.css",
+    "glossary.js",
+    "fixes.js",
     "learn/learn.css",
     "learn/ide.css",
     "learn/ide.js",
@@ -164,6 +185,12 @@ export function stamp(html) {
 export function build() {
   const { lessons, levels } = loadLessons();
   const changed = [];
+  const apps = renderAppPage();
+  if (!fs.existsSync(appPagePath) || fs.readFileSync(appPagePath, "utf8") !== apps) {
+    fs.mkdirSync(path.dirname(appPagePath), { recursive: true });
+    fs.writeFileSync(appPagePath, apps);
+    changed.push(path.relative(mycelDir, appPagePath));
+  }
   for (const p of htmlPages()) {
     const html = fs.readFileSync(p, "utf8");
     let next = p === pagePath ? splice(html, render(lessons, levels)) : html;

@@ -173,7 +173,7 @@ test("std.test assertions fail the run with both values", async () => {
 test("std.task channels and timeouts", async () => {
   const src = `
 import task
-async fn producer(c: task.Channel<Int>) { for i in 0..3 { c.send(i)\n await task.sleep(1) }\n c.close() }
+async fn producer(c: task.Channel<Int>) { for i in 0..2 { c.send(i)\n await task.sleep(1) }\n c.close() }
 async fn main() {
   let c = task.Channel<Int>()
   spawn producer(c)

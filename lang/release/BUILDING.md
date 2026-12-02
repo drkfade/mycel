@@ -1,4 +1,4 @@
-# Mycel 0.2.2 alpha release build
+# Mycel 0.3.0 alpha release build
 
 Mycel is open source (Apache-2.0 OR MIT, see `lang/LICENSE`); the compiler source
 is published as a repository, not inside the packages. The release deliverable is
@@ -18,7 +18,7 @@ node lang/release/package.mjs
 node lang/release/verify-package.mjs
 node lang/release/regressions.mjs
 sh lang/release/package-tarball.sh
-shasum -a 256 lang/release/dist/Mycel-0.2.2-alpha.pkg lang/release/dist/mycel-0.2.2-alpha-macos-arm64.tar.gz
+shasum -a 256 lang/release/dist/Mycel-0.3.0-alpha.pkg lang/release/dist/mycel-0.3.0-alpha-macos-arm64.tar.gz
 ```
 
 `build.mjs` copies only compiler/CLI/std/LSP/bridge sources and manifests into

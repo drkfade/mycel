@@ -1,27 +1,27 @@
 # Plain runs and opev allow file access. Use --files=false to disable it or --files=read to disable writes.
 # A denied call returns Err(CapabilityError).
-pub extern fn readText(path: String) -> Result<String, Error>
-pub extern fn writeText(path: String, text: String) -> Result<Void, Error>
-pub extern fn appendText(path: String, text: String) -> Result<Void, Error>
-pub extern fn exists(path: String) -> Result<Bool, Error>
-pub extern fn isDir(path: String) -> Result<Bool, Error>
-pub extern fn list(path: String) -> Result<[String], Error>
-pub extern fn mkdirs(path: String) -> Result<Void, Error>
-pub extern fn remove(path: String) -> Result<Void, Error>
-pub extern fn size(path: String) -> Result<Int, Error>
+public extern fn readText(path: String) -> Result<String, Error>
+public extern fn writeText(path: String, text: String) -> Result<Void, Error>
+public extern fn appendText(path: String, text: String) -> Result<Void, Error>
+public extern fn exists(path: String) -> Result<Bool, Error>
+public extern fn isDir(path: String) -> Result<Bool, Error>
+public extern fn list(path: String) -> Result<[String], Error>
+public extern fn mkdirs(path: String) -> Result<Void, Error>
+public extern fn remove(path: String) -> Result<Void, Error>
+public extern fn size(path: String) -> Result<Int, Error>
 # Pure path operations use the host platform's drive/UNC/separator rules.
-pub extern fn join(a: String, b: String) -> String
-pub extern fn dirname(path: String) -> String
-pub extern fn basename(path: String) -> String
-pub fn extension(path: String) -> String {
+public extern fn join(a: String, b: String) -> String
+public extern fn dirname(path: String) -> String
+public extern fn basename(path: String) -> String
+public fn extension(path: String) -> String {
   let name = basename(path)
-  if name == "." || name == ".." { return "" }
-  if name.startsWith(".") && !name.substring(1, name.length).contains(".") {
+  if name == "." or name == ".." { return "" }
+  if name.startsWith(".") and not name.substring(1, name.length).contains(".") {
     return ""
   }
   let parts = name.split(".")
   if parts.length <= 1 { return "" }
-  let lastPart = parts.last ?? ""
+  let lastPart = parts.last else ""
   if lastPart.isEmpty { return "" }
   return "." + lastPart
 }

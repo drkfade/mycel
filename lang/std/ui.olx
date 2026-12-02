@@ -20,7 +20,7 @@ extern fn notifyChildren(id: String, children: [Element])
 extern fn closeWindow(id: String)
 extern fn registerHandler(id: String, event: String, handler: Any)
 
-pub class Element {
+public class Element {
   var id: String = ""
   var kind: String = ""
   var text: String = ""
@@ -54,14 +54,14 @@ pub class Element {
   }
 
   fn removeAt(index: Int) {
-    if index >= 0 && index < self.children.length {
+    if index >= 0 and index < self.children.length {
       self.children.removeAt(index)
       notifyChildren(self.id, self.children)
     }
   }
 }
 
-pub class Window {
+public class Window {
   var id: String = ""
   var title: String = ""
   var width: Int = 400
@@ -87,7 +87,7 @@ pub class Window {
   }
 }
 
-pub fn text(content: String = "") -> Element {
+public fn text(content: String = "") -> Element {
   let el = Element()
   el.id = newId()
   el.kind = "text"
@@ -95,7 +95,7 @@ pub fn text(content: String = "") -> Element {
   return el
 }
 
-pub fn button(label: String, onClick: (() -> Void)? = nil) -> Element {
+public fn button(label: String, onClick: (() -> Void)? = nil) -> Element {
   let el = Element()
   el.id = newId()
   el.kind = "button"
@@ -106,20 +106,20 @@ pub fn button(label: String, onClick: (() -> Void)? = nil) -> Element {
   return el
 }
 
-pub fn input(value: String = "", placeholder: String = "", onInput: ((String) -> Void)? = nil, onChange: ((String) -> Void)? = nil) -> Element {
+public fn input(value: String = "", placeholder: String = "", onInput: ((String) -> Void)? = nil, onChange: ((String) -> Void)? = nil) -> Element {
   let el = Element()
   el.id = newId()
   el.kind = "input"
   el.text = value
   el.placeholder = placeholder
-  let handler = onInput ?? onChange
+  let handler = onInput else onChange
   if handler != nil {
     registerHandler(el.id, "input", handler!)
   }
   return el
 }
 
-pub fn image(src: String, alt: String = "") -> Element {
+public fn image(src: String, alt: String = "") -> Element {
   let el = Element()
   el.id = newId()
   el.kind = "image"
@@ -128,7 +128,7 @@ pub fn image(src: String, alt: String = "") -> Element {
   return el
 }
 
-pub fn list(children: [Element] = []) -> Element {
+public fn list(children: [Element] = []) -> Element {
   let el = Element()
   el.id = newId()
   el.kind = "list"
@@ -136,7 +136,7 @@ pub fn list(children: [Element] = []) -> Element {
   return el
 }
 
-pub fn row(children: [Element] = []) -> Element {
+public fn row(children: [Element] = []) -> Element {
   let el = Element()
   el.id = newId()
   el.kind = "row"
@@ -144,7 +144,7 @@ pub fn row(children: [Element] = []) -> Element {
   return el
 }
 
-pub fn column(children: [Element] = []) -> Element {
+public fn column(children: [Element] = []) -> Element {
   let el = Element()
   el.id = newId()
   el.kind = "column"
@@ -152,7 +152,7 @@ pub fn column(children: [Element] = []) -> Element {
   return el
 }
 
-pub fn window(title: String, children: [Element]) -> Window {
+public fn window(title: String, children: [Element]) -> Window {
   let win = Window()
   win.id = newId()
   win.title = title
@@ -162,7 +162,7 @@ pub fn window(title: String, children: [Element]) -> Window {
   return win
 }
 
-pub fn window(title: String, content: Element) -> Window {
+public fn window(title: String, content: Element) -> Window {
   let win = Window()
   win.id = newId()
   win.title = title
@@ -171,7 +171,7 @@ pub fn window(title: String, content: Element) -> Window {
   return win
 }
 
-pub fn window(title: String) -> Window {
+public fn window(title: String) -> Window {
   let win = Window()
   win.id = newId()
   win.title = title

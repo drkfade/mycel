@@ -1,62 +1,63 @@
+# mycel: ranges=inclusive
 # A tiny character-starting version of byte pair encoding, just for ASCII words.
 fn symbols(word: String) -> [String] {
-    return word.chars().map((c) => f"{c}")
+  return word.chars().map((c) => f"{c}")
 }
 
 fn merge_pair(parts: [String], left: String, right: String) -> [String] {
-    var merged: [String] = []
-    var i = 0
-    while i < parts.length {
-        if i + 1 < parts.length && parts[i] == left && parts[i + 1] == right {
-            merged.push(left + right)
-            i += 2
-        } else {
-            merged.push(parts[i])
-            i += 1
-        }
+  var merged: [String] = []
+  var i = 0
+  while i < parts.length {
+    if i + 1 < parts.length and parts[i] == left and parts[i + 1] == right {
+      merged.push(left + right)
+      i += 2
+    } else {
+      merged.push(parts[i])
+      i += 1
     }
-    return merged
+  }
+  return merged
 }
 
 fn best_pair(words: [[String]]) -> (String, String) {
-    var counts: {String: Int} = {}
-    for parts in words {
-        for i in 0..max(0, parts.length - 1) {
-            let key = parts[i] + " " + parts[i + 1]
-            counts[key] = (counts[key] ?? 0) + 1
-        }
+  var counts: {String: Int} = {}
+  for parts in words {
+    for i in 0..max(0, parts.length - 1) - 1 {
+      let key = parts[i] + " " + parts[i + 1]
+      counts[key] = (counts[key] else 0) + 1
     }
-    var best_count = 0
-    var best = ("", "")
-    # Scan in input order so the first pair wins a tie.
-    for parts in words {
-        for i in 0..max(0, parts.length - 1) {
-            let left = parts[i]
-            let right = parts[i + 1]
-            let count = counts[left + " " + right] ?? 0
-            if count > best_count {
-                best_count = count
-                best = (left, right)
-            }
-        }
+  }
+  var best_count = 0
+  var best = ("", "")
+  # Scan in input order so the first pair wins a tie.
+  for parts in words {
+    for i in 0..max(0, parts.length - 1) - 1 {
+      let left = parts[i]
+      let right = parts[i + 1]
+      let count = counts[left + " " + right] else 0
+      if count > best_count {
+        best_count = count
+        best = (left, right)
+      }
     }
-    return best
+  }
+  return best
 }
 
 fn main() {
-    let rounds = 3
-    var words = ["low", "low", "low", "lowest", "lowest", "lower", "newer"].map(symbols)
-    let held = "lowercase"
-    var encoded = symbols(held)
-    for round in 0..rounds {
-        let (left, right) = best_pair(words)
-        if left == "" {
-            break
-        }
-        words = words.map((parts) => merge_pair(parts, left, right))
-        encoded = merge_pair(encoded, left, right)
-        print(f"merge {left} + {right}")
+  let rounds = 3
+  var words = ["low", "low", "low", "lowest", "lowest", "lower", "newer"].map(symbols)
+  let held = "lowercase"
+  var encoded = symbols(held)
+  for round in 0..rounds - 1 {
+    let (left, right) = best_pair(words)
+    if left == "" {
+      stop
     }
-    print(f"{held}: {encoded.join(" | ")} ({encoded.length} tokens)")
-    print(f"decoded: {encoded.join("")}")
+    words = words.map((parts) => merge_pair(parts, left, right))
+    encoded = merge_pair(encoded, left, right)
+    print(f"merge {left} + {right}")
+  }
+  print(f"{held}: {encoded.join(" | ")} ({encoded.length} tokens)")
+  print(f"decoded: {encoded.join("")}")
 }

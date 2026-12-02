@@ -1,2 +1,2 @@
-let value = None
-print(value)
+let flag = True
+print(flag)

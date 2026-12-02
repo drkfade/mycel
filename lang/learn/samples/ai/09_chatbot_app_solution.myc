@@ -22,11 +22,11 @@ async fn main() {
     while true {
         let line = await io.readLine()
         if line == nil {
-            break
+            stop
         }
         let message = line!
         if message == "bye" {
-            break
+            stop
         }
         print("you:", message)
         print("bot:", reply(message))

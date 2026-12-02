@@ -12,10 +12,10 @@ fn run(args: [String]) -> Result<Void, Error> {
   var todos = store.load(path)?
   if args.isEmpty { usage()
     return Ok(()) }
-  match args[0] {
+  when args[0] {
     "add" => {
       if args.length < 2 { return Err(Error("add needs a title")) }
-      let id = (todos.map((t) => t.id).sorted().last ?? 0) + 1
+      let id = (todos.map((t) => t.id).sorted().last else 0) + 1
       todos.push(Todo(id: id, title: args.slice(1, args.length).join(" "), done: false))
       store.save(path, todos)?
       print(f"added #{id}")
@@ -25,8 +25,8 @@ fn run(args: [String]) -> Result<Void, Error> {
       for t in todos { print(f"{"[x]" if t.done else "[ ]"} #{t.id} {t.title}") }
     }
     "done" | "rm" => {
-      let id = Int.parse(args.at(1) ?? "") ?? -1
-      match todos.findIndex((t) => t.id == id) {
+      let id = Int.parse(args.at(1) else "") else -1
+      when todos.findIndex((t) => t.id == id) {
         nil => return Err(Error(f"no todo #{id}"))
         i => {
           if args[0] == "done" { todos[i!] = todos[i!].with(done: true) } else { todos.removeAt(i!) }
@@ -42,7 +42,7 @@ fn run(args: [String]) -> Result<Void, Error> {
 }
 
 fn main() {
-  match run(env.args()) {
+  when run(env.args()) {
       .Ok(_) => {}
       .Err(e) => print(f"error: {e.message}")
   }

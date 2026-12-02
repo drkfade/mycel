@@ -6,7 +6,7 @@ search: for (r, row) in grid.enumerate() {
   for (c, value) in row.enumerate() {
     if value < 0 {
       where = f"row {r}, column {c}"
-      break search # stops both loops
+      stop search # stops both loops
     }
   }
 }
@@ -15,7 +15,7 @@ print(f"first negative at {where}")
 # `continue outer` skips the rest of this row and moves to the next one
 rows: for row in grid {
   for value in row {
-    if value == 0 { continue rows }
+    if value == 0 { skip rows }
   }
   print(f"no zero in {row}")
 }

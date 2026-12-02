@@ -49,7 +49,7 @@ For a Linux machine or a T4 notebook, place the tarball and its reviewed
 `.sha256` sidecar together and run from a checkout:
 
 ```sh
-sh lang/release/smoke-linux.sh /path/to/mycel-0.2.2-alpha-linux-x64.tar.gz
+sh lang/release/smoke-linux.sh /path/to/mycel-0.3.0-alpha-linux-x64.tar.gz
 ```
 
 Use the matching arm64 archive when appropriate. On a notebook host that

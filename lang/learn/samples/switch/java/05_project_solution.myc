@@ -12,7 +12,7 @@ fn analyzeLog(line: String) -> Result<String, String> {
 
 let args = env.args()
 let line = if len(args) > 0 { args.join(" ") } else { "GET 12ms POST 140ms ping 4ms search 65ms" }
-match analyzeLog(line) {
+when analyzeLog(line) {
   .Ok(report) => print(report)
   .Err(msg) => print(f"error: {msg}")
 }

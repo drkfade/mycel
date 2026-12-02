@@ -6,7 +6,7 @@ file = "data.txt"
 fs.writeText(file, "Hello from Mycel files!\nLine 2")
 
 # Read text back
-match fs.readText(file) {
+when fs.readText(file) {
   .Ok(content) => {
     print("Read successfully:")
     print(content)

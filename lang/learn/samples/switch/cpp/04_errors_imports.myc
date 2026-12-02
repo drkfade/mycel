@@ -11,7 +11,7 @@ fn parseReading(raw: String) -> Result<Int, String> {
 }
 
 let fallback: Int? = nil
-print(fallback ?? -1)
+print(fallback else -1)
 print(parseReading("42"), parseReading("err"))
 
 let res = http.text("ok", status: 200)
