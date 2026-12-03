@@ -440,3 +440,12 @@ print(a, b, c)
   assert.equal(fc.diagnostics.length, 0, fc.text);
   assert.equal(await out(fixed), "guest 2 true");
 });
+
+test("F2: std warnings are hidden for Windows-style backslash paths too (CI run 46997467379)", async () => {
+  const { isStdWarning } = await import("../src/host");
+  const mk = (name: string, severity: "warning" | "error" = "warning") => ({ severity, code: "W0103", message: "m", span: { src: { name, text: "" }, start: 0, end: 0 } }) as any;
+  assert.equal(isStdWarning(mk("/opt/mycel/lang/std/prelude.olx")), true);
+  assert.equal(isStdWarning(mk("D:\\a\\mycel\\mycel\\lang\\std\\prelude.olx")), true);
+  assert.equal(isStdWarning(mk("D:\\proj\\src\\main.myc")), false);
+  assert.equal(isStdWarning(mk("D:\\a\\std\\prelude.olx", "error")), false);
+});

@@ -32,7 +32,11 @@ test("isv cannot write the package stores that ply runs outside the sandbox", { 
 const fs = require("node:fs"), path = require("node:path");
 const env = process.argv[2];
 const out = {};
+// A recursive mkdir on a read-only mount reports ENOENT (Node masks the EROFS of the first missing parent), so the exact denial code is taken from
+// plain, non-recursive calls; the recursive attempt only has to leave nothing behind.
 const tryWrite = (rel) => { const p = path.join(env, rel); try { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, "import os\\n"); out[rel] = "written"; } catch (e) { out[rel] = e.code; } };
+const tryMkdir = (rel) => { try { fs.mkdirSync(path.join(env, rel)); out["mkdir " + rel] = "created"; } catch (e) { out["mkdir " + rel] = e.code; } };
+for (const rel of [".ply", "ply_modules/evil"]) tryMkdir(rel);
 for (const rel of [".ply/python/venv/lib/python3.12/site-packages/evil.pth", ".ply/node/.npmrc", "ply_modules/evil/ply.json", "ply.json", "cache/fine"]) tryWrite(rel);
 fs.writeFileSync(path.join(env, "cache", "result.json"), JSON.stringify(out));
 `);
@@ -40,7 +44,11 @@ fs.writeFileSync(path.join(env, "cache", "result.json"), JSON.stringify(out));
   assert.equal(code, 0);
   const out = JSON.parse(fs.readFileSync(path.join(envDir, "cache", "result.json"), "utf8"));
   assert.equal(out["cache/fine"], "written");
-  for (const rel of [".ply/python/venv/lib/python3.12/site-packages/evil.pth", ".ply/node/.npmrc", "ply_modules/evil/ply.json", "ply.json"])
+  for (const rel of ["mkdir .ply", "mkdir ply_modules/evil", "ply.json"])
     assert.match(out[rel], /^(EPERM|EACCES|EROFS)$/, `${rel}: ${JSON.stringify(out)}`);
+  for (const rel of [".ply/python/venv/lib/python3.12/site-packages/evil.pth", ".ply/node/.npmrc", "ply_modules/evil/ply.json"]) {
+    assert.match(out[rel], /^(ENOENT|EPERM|EACCES|EROFS)$/, `${rel}: ${JSON.stringify(out)}`);
+    assert.equal(fs.existsSync(path.join(envDir, rel)), false, `${rel} was planted: ${JSON.stringify(out)}`);
+  }
   assert.equal(fs.existsSync(path.join(envDir, ".ply")), false);
 });

@@ -162,7 +162,7 @@ class Parser {
   habitWord(): void {
     const t = this.t;
     if (t.k === "id" && t.v === "public" && this.peek().k === "kw" && this.peek().v === "static" && this.peek(2).k === "id" && this.peek(2).v === "void") {
-      this.fail("`public` is Java — Mycel writes `pub` (and no `static void main` is needed: just write statements)", this.here(), {
+      this.fail("`public static void main` is Java — Mycel needs no class or `main`: just write statements", this.here(), {
         why: "this word comes from another language",
         suggestion: "see `mycel help habits`",
         code: "E0101",

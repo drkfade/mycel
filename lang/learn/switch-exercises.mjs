@@ -66,7 +66,7 @@ const variants = {
     ["fn highPorts", "function highPorts", '`function` is JavaScript', "JavaScript function", "Use fn highPorts(...) and put the Result return type after ->."],
   ],
   java: [
-    ['print("Hello, Ada!")', 'public static void main(String[] args) {\n  print("Hello, Ada!")\n}', 'no `static void main` is needed', "Java main method", "Write print at the top level. There is no class or public static void main wrapper to add."],
+    ['print("Hello, Ada!")', 'public static void main(String[] args) {\n  print("Hello, Ada!")\n}', 'Mycel needs no class or `main`', "Java main method", "Write print at the top level. There is no class or public static void main wrapper to add."],
     ["fn repeatLabel", "int repeatLabel", '`int` is Java/C', "Java type-first declaration", "Start the function with fn. Put the return type after -> and each parameter type after a colon."],
     ["hits += 1", "hits++", '`x++`', "Java increment", "Use hits += 1 to add to the mutable counter."],
     ["Float?", "Double?", '`Double` is', "Java Double", "Use Float? for an optional decimal reading."],

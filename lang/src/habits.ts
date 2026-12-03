@@ -167,7 +167,7 @@ export const STATEMENT_WORDS: Record<string, string> = {
   guard: "`guard` is Swift — Mycel writes `if x == nil { return }` or `if let v = x { ... }`",
   impl: "`impl` is Rust — Mycel puts methods inside the class, or in `extend Name { ... }`",
   extension: "`extension` is Swift — Mycel writes `extend Name { ... }`",
-  export: "`export` is JavaScript/TypeScript — Mycel writes `pub` before the declaration (`pub fn f() { ... }`)",
+  export: "`export` is JavaScript/TypeScript — Mycel writes `public` before the declaration (`public fn f() { ... }`)",
   foreach: "`foreach` — Mycel writes `for item in items { ... }`",
   echo: "`echo` is PHP/shell — Mycel writes `print(...)`",
   puts: "`puts` is Ruby — Mycel writes `print(...)`",

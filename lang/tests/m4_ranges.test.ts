@@ -120,7 +120,7 @@ test("M4 7: un-migrated file emits W0223; marker or ply.json ranges=inclusive si
   assert.equal(pkgMarked.warnings, 0, pkgMarked.text);
 });
 
-test("M4 8: native C backend matches JS for -2..100, 1..100, list.indices, empty range, and reversed()", async () => {
+test("M4 8: native C backend matches JS for -2..100, 1..100, list.indices, empty range, and reversed()", { skip: process.platform === "win32" ? "native C backend targets macOS/Linux" : false }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mycel-m4-native-"));
   try {
     const file = path.join(dir, "m4.myc");

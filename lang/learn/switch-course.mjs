@@ -238,7 +238,7 @@ export const SWITCH_LANGS = [
           {
             label: "public static void main",
             file: "05_habit_1.myc",
-            diag: "error [E0101]: `public` is Java — Mycel writes `pub` (and no `static void main` is needed: just write statements)\n  --> 05_habit_1.myc:1:1\n  |\n1 | public static void main(String[] args) {\n  | ^^^^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0101` explains this error with an example"
+            diag: "error [E0101]: `public static void main` is Java — Mycel needs no class or `main`: just write statements\n  --> 05_habit_1.myc:1:1\n  |\n1 | public static void main(String[] args) {\n  | ^^^^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0101` explains this error with an example"
           },
           {
             label: "type before variable name (int count = 5)",

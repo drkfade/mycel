@@ -298,7 +298,9 @@ export function check(opts: RunOptions): { ok: boolean; diagnostics: DiagnosticJ
   const ds = c.program.diagnostics.filter((d) => !isStd(d));
   return { ok: !ds.some((d) => d.severity === "error"), diagnostics: ds.map(toJson), text: renderDiagnostics(ds), errors: ds.filter((d) => d.severity === "error").length, warnings: ds.filter((d) => d.severity === "warning").length };
 }
-const isStd = (d: Diagnostic) => !!d.span && /(^|\/)std\/[^/]+\.(olx|myc)$/.test(d.span.src.name) && d.severity === "warning";
+/** Windows file names use `\`; the bundled std warnings must be hidden there too (CI run 46997467379 showed prelude W0103 on Windows). */
+export const isStdWarning = (d: Diagnostic) => !!d.span && /(^|[\\/])std[\\/][^\\/]+\.(olx|myc)$/.test(d.span.src.name) && d.severity === "warning";
+const isStd = isStdWarning;
 
 export async function run(opts: RunOptions): Promise<RunResult> {
   return execute(compile(opts), opts);

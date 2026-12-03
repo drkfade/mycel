@@ -289,14 +289,11 @@ fn main() {
     const r = await runComputer(src, { control: true, screen: true, clipboard: true }, { onNotice: (t) => notices.push(t) });
     assert.equal(r.ok, true, r.error?.human);
     assert.equal(notices.length, 1);
-    assert.ok(lines.some((l) => l.includes("[DRY-RUN]") && l.includes("CGPointMake(50, 60)")), lines.join("\n"));
-    assert.ok(lines.some((l) => l.includes("[DRY-RUN]") && l.includes("kCGEventLeftMouseDown")));
-    assert.ok(lines.some((l) => l.includes("[DRY-RUN]") && l.includes("CGEventSetFlags")));
-    assert.ok(lines.some((l) => l.includes("[DRY-RUN]") && l.includes("screencapture -x -t png")));
-    assert.ok(lines.some((l) => l.includes("[DRY-RUN]") && l.includes("NSPasteboard")));
-    assert.ok(lines.some((l) => l.includes("[DRY-RUN]") && l.includes("open -g -a Calculator")));
-    assert.ok(lines.some((l) => l.includes("[DRY-RUN]") && l.includes("displayNotification")));
-    assert.ok(lines.some((l) => l.includes("[DRY-RUN]") && l.includes("pmset -g batt")));
+    // The dry-run backend prints the calls of the OS it runs on (Windows → PowerShell, otherwise the macOS spellings).
+    const expected = process.platform === "win32"
+      ? ["SetCursorPos(50, 60)", "MouseClick('left', 1)", "SendHotkey(", "CopyFromScreen", "Clipboard]::SetText('abc')", "Start-Process -FilePath 'Calculator'", "NotifyIcon", "Win32_Battery"]
+      : ["CGPointMake(50, 60)", "kCGEventLeftMouseDown", "CGEventSetFlags", "screencapture -x -t png", "NSPasteboard", "open -g -a Calculator", "displayNotification", "pmset -g batt"];
+    for (const piece of expected) assert.ok(lines.some((l) => l.includes("[DRY-RUN]") && l.includes(piece)), `missing ${piece}:\n${lines.join("\n")}`);
   } finally {
     process.stdout.write = origWrite;
     if (prev === undefined) delete process.env.MYCEL_COMPUTER_BACKEND; else process.env.MYCEL_COMPUTER_BACKEND = prev;

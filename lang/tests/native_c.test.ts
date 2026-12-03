@@ -7,9 +7,11 @@ import * as path from "node:path";
 
 const LANG_ROOT = path.resolve(__dirname, "..", "..");
 const MYCEL = path.join(LANG_ROOT, "bin", "mycel");
+// The C backend uses POSIX getline/ssize_t and builds extensionless binaries; it targets macOS/Linux (the JS backend is the Windows path).
+const NO_NATIVE = process.platform === "win32" ? "native C backend targets macOS/Linux" : false;
 const COMPILER = path.join(LANG_ROOT, "native", "compiler.cjs");
 
-test("native: differential test suite (examples + learn samples) matches mycel run", () => {
+test("native: differential test suite (examples + learn samples) matches mycel run", { skip: NO_NATIVE }, () => {
   const res = cp.spawnSync(process.execPath, [path.join(LANG_ROOT, "native", "test.cjs")], {
     cwd: LANG_ROOT,
     encoding: "utf8",
@@ -18,7 +20,7 @@ test("native: differential test suite (examples + learn samples) matches mycel r
   assert.equal(res.status, 0, res.stdout + res.stderr);
 });
 
-test("native: CLI mycel build --native and mycel run --native work", () => {
+test("native: CLI mycel build --native and mycel run --native work", { skip: NO_NATIVE }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mycel-cli-native-"));
   try {
     const src = path.join(dir, "hi.myc");
@@ -38,7 +40,7 @@ test("native: CLI mycel build --native and mycel run --native work", () => {
   }
 });
 
-test("native: panic messages match JS runtime on division by zero and out-of-range", () => {
+test("native: panic messages match JS runtime on division by zero and out-of-range", { skip: NO_NATIVE }, () => {
   const { build } = require(COMPILER);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mycel-panic-native-"));
   try {
