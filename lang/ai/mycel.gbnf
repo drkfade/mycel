@@ -1,4 +1,4 @@
-# mycel.gbnf — GBNF grammar for CURRENT Mycel syntax (0.4.0-alpha), for grammar-constrained decoding (llama.cpp
+# mycel.gbnf — GBNF grammar for CURRENT Mycel syntax (0.4.1-alpha), for grammar-constrained decoding (llama.cpp
 # `--grammar-file`, MLX/outlines-style engines that read GBNF).
 #
 # What it is: a character-level recognizer derived from src/parser.ts + src/lexer.ts. It over-approximates (precedence is

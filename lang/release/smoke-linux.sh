@@ -78,6 +78,9 @@ if myc env new locked --isv > "$scratch/isv.log" 2>&1; then
   myc env use locked
   hello="$(myc hello.myc)"
   [ "$hello" = 'hello linux' ]
+  hello_run="$(myc run hello.myc)"
+  [ "$hello_run" = 'hello linux' ]
+  myc env off
 else
   cat "$scratch/isv.log" >&2
   [ ! -e locked ]

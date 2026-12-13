@@ -40,8 +40,16 @@ function sandboxLauncher(): string {
     : "No OS sandbox backend is available on this platform.");
 }
 
+function handoverIsvIfLite(): void {
+  const liteFallback = (globalThis as any).__liteFallback as ((reason: string, opts?: { isv?: boolean; throwOnMissing?: boolean }) => string | void) | undefined;
+  if (!liteFallback) return;
+  const err = liteFallback("this run uses an isv environment", { isv: true, throwOnMissing: true });
+  throw new PlyError(err || "E0703: this isv requires OS isolation. The full runtime (mycel-node) is unavailable (see mycel explain E0703)");
+}
+
 // Probe the same namespace and seccomp setup before creating a persistent Linux isv.
 export function checkIsvCreation(): void {
+  handoverIsvIfLite();
   if (process.platform !== "linux") return;
   const command = sandboxLauncher();
   const args = linuxBaseArgs();
@@ -163,6 +171,7 @@ function linuxArgs(run: SandboxRun, executable: string, launcher: string[], cwd:
 
 /** Run both the compiler and program inside the sandbox. Parent handles only setup and checked HTTP. */
 export async function startIsv(run: SandboxRun, invocation?: { script: string; args: string[] }): Promise<number> {
+  handoverIsvIfLite();
   const command = sandboxLauncher();
   const { root, env, policy } = run;
   if (root === path.parse(root).root || withinPath(root, realIfExists(os.homedir())))

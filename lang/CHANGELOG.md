@@ -1,3 +1,9 @@
+# Mycel 0.4.1-alpha
+
+- **Fix light runtime crash in active `isv` environments.** Running a file (`myc file.myc` or `myc run file.myc`) when an `isv` environment is active in the project now hands over to `mycel-node` on all platforms before touching `isv` sandbox setup (fixing the Linux `linuxFilter` `TypeError` crash on 0.4.0-alpha). If `mycel-node` is missing, `mycel` refuses with `E0703` instead of falling back to an unsandboxed run.
+
+---
+
 # Mycel 0.4.0-alpha
 
 ## New since 0.3.0-alpha

@@ -25,15 +25,35 @@ function nodeCommand() {
   return null;
 }
 function require_fs() { return __builtin('fs'); }
-function fallback(reason) {
+function isIsvArgs(args) {
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--') break;
+    if (a === '--isv' || a.startsWith('--isv=')) return true;
+  }
+  return false;
+}
+function fallback(reason, opts) {
   const cmd = nodeCommand();
+  const isv = !!(opts?.isv || argv[0] === '__mycel-isv-worker' || isIsvArgs(argv));
   if (!cmd) {
-    process.stderr.write(`mycel: ${reason}, and the full runtime (mycel-node) is not installed next to ${os.exePath()}\n`);
+    if (isv) {
+      const msg = `E0703: this isv requires OS isolation. The full runtime (mycel-node) is not installed next to ${os.exePath()} (see mycel explain E0703)`;
+      if (opts?.throwOnMissing) return msg;
+      process.stderr.write(`mycel: ${msg}\n`);
+      process.exit(1);
+    }
+    process.stderr.write(reason
+      ? `mycel: ${reason}, and the full runtime (mycel-node) is not installed next to ${os.exePath()}\n`
+      : `mycel: this command requires the full runtime, and mycel-node is not installed next to ${os.exePath()}\n`);
     process.exit(70);
   }
   if (reason && process.env.MYCEL_LITE_QUIET !== '1') process.stderr.write(`note: ${reason}; running it on the full runtime (Node)\n`);
   std.out.flush(); std.err.flush();
   const e = __h.exec([...cmd, ...argv]);
+  if (isv && opts?.throwOnMissing) {
+    return `E0703: this isv requires OS isolation. Could not start the full runtime ${cmd[0]}: ${__h.strerror(e)} (see mycel explain E0703)`;
+  }
   process.stderr.write(`mycel: cannot start the full runtime ${cmd[0]}: ${__h.strerror(e)}\n`);
   process.exit(70);
 }
@@ -142,7 +162,8 @@ function supportedNatives() {
   lightKeys = new Set([...Object.keys(preludeNatives(rt)), ...Object.keys(stdNatives(rt, {}, []))].filter((k) => !DENY.has(k) && !k.startsWith('std.sqlite.')));
   return lightKeys;
 }
-function needsNode(c) {
+function needsNode(c, opts) {
+  if (opts?.policy?.kind === 'isv') return 'this run uses an isv environment';
   if (c.packageNatives?.length) return `this program uses package ${c.packageNatives.map((p) => p.pkg).join(', ')} with native code`;
   if (Object.keys(c.hostNative ?? {}).length) return 'this program uses host modules';
   if (!c.code) return '';
@@ -223,6 +244,7 @@ const T0 = os.now();
 if (PROFILE) process.on('exit', () => process.stderr.write(`lite modules: ${Object.keys(cache).map((m) => m.replace('dist/src/', '')).join(' ')}\n`));
 host.run = async (opts) => {
   const t1 = os.now();
+  if (opts?.policy?.kind === 'isv') fallback('this run uses an isv environment', { isv: true });
   const key = cacheKey(opts);
   let c = key && cacheLoad(key);
   const hit = !!c;
@@ -230,8 +252,8 @@ host.run = async (opts) => {
     fsLog = [];
     try { c = compile(opts); } finally { var log = fsLog; fsLog = null; }
     if (c.program.ok) {
-      const why = needsNode(c);
-      if (why) fallback(why);
+      const why = needsNode(c, opts);
+      if (why) fallback(why, { isv: opts?.policy?.kind === 'isv' });
       if (key && !log.uncacheable && c.code && c.spans) cacheStore(key, c, log);
     }
   }

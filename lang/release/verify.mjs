@@ -108,6 +108,24 @@ try {
   run('isolated hello', ['run', 'hello.myc', '--isolated'], { output: 'hi\n' });
   source('endless.myc', 'while true {}\n');
   run('isolated time limit', ['run', 'endless.myc', '--isolated', '--max-seconds=0.1'], { status: 1, error: /time limit/ });
+  const canSeatbelt = process.platform === 'darwin' &&
+    spawnSync('/usr/bin/sandbox-exec', ['-p', '(version 1)(allow default)', '/usr/bin/true']).status === 0;
+  if (canSeatbelt) {
+    run('isv env create', ['env', 'new', 'locked', '--isv'], { command: myc, output: /Created isv locked/ });
+    run('isv env use', ['env', 'use', 'locked'], { command: myc, output: /Using locked \(isv\)/ });
+    run('active isv shorthand run', ['hello.myc'], { command: myc, output: 'hi\n', error: /this run uses an isv environment/ });
+    run('active isv explicit run', ['run', 'hello.myc'], { command: myc, output: 'hi\n', error: /this run uses an isv environment/ });
+    // Missing mycel-node must refuse with E0703 and never run unsandboxed.
+    const noNodeBin = path.join(root, 'no-node-bin');
+    fs.mkdirSync(noNodeBin);
+    fs.copyFileSync(mycel, path.join(noNodeBin, 'mycel'));
+    fs.chmodSync(path.join(noNodeBin, 'mycel'), 0o755);
+    fs.symlinkSync('mycel', path.join(noNodeBin, 'myc'));
+    const noNodeMyc = path.join(noNodeBin, 'myc');
+    run('active isv missing mycel-node refuses E0703', ['hello.myc'], { command: noNodeMyc, status: 1, output: '', error: /E0703: this isv requires OS isolation/ });
+    run('--isv flag missing mycel-node refuses E0703', ['hello.myc', '--isv'], { command: noNodeMyc, status: 1, output: '', error: /E0703: this isv requires OS isolation/ });
+    run('isv env off', ['env', 'off'], { command: myc, output: /No active environment/ });
+  }
   run('formatter', ['fmt', 'hello.myc']);
   run('documentation', ['doc', 'salutes.olx'], { output: /salute/ });
   run('REPL', ['repl'], { stdin: 'print("from repl")\n:quit\n', output: /from repl/ });

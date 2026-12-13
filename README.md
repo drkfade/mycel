@@ -15,7 +15,7 @@ That is a whole program.
 
 ## Install
 
-Mycel 0.4.0 alpha for macOS (Apple Silicon) and Linux (x64 and arm64) installs into `~/.mycel/bin` without sudo:
+Mycel 0.4.1 alpha for macOS (Apple Silicon) and Linux (x64 and arm64) installs into `~/.mycel/bin` without sudo:
 
 ```sh
 curl -fsSL https://ol1x.xyz/mycel/install.sh | sh

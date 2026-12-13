@@ -39,7 +39,7 @@ function nativeCompiler(): { build(file: string, out: string, opts: { roots?: an
   }
 }
 
-export const VERSION = "0.4.0-alpha";
+export const VERSION = "0.4.1-alpha";
 
 const WELCOME = `Welcome to Mycel ${VERSION} — a friendly language for your first program and your hundredth.
 

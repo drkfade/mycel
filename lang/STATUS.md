@@ -1,6 +1,6 @@
 # Mycel — implementation status
 
-Last updated 2026-12-12. `cd lang && npm test` passes across the compiler, standard library, CLI, formatter, and examples.
+Last updated 2026-12-13. `cd lang && npm test` passes across the compiler, standard library, CLI, formatter, and examples.
 
 ## Implemented and tested
 | Area | State |

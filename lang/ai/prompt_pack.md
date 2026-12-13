@@ -1,6 +1,6 @@
 # Mycel prompt pack (5 worked examples)
 
-Paste this whole file before a coding request. It is for a language you have probably never seen: Mycel (`.myc`, 0.4.0-alpha).
+Paste this whole file before a coding request. It is for a language you have probably never seen: Mycel (`.myc`, 0.4.1-alpha).
 Study the examples, copy their shapes, and do not borrow syntax from Python, JavaScript or Rust where the examples differ.
 
 Every example below was run with the repo's `mycel` CLI by `lang/ai/check-ai-pack.mjs`: `mycel check` reports no problems and

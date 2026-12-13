@@ -31,7 +31,7 @@ test("init → run → test → fmt --check → build works end to end", () => {
   assert.equal(ply(p, ["build"]).code, 0);
   const built = spawnSync("node", [path.join(p, "build", "app.js")], { encoding: "utf8" });
   assert.equal(built.stdout, "Hello, world!\n");
-  assert.equal(ply(p, ["--version"]).out.trim(), "mycel 0.4.0-alpha");
+  assert.equal(ply(p, ["--version"]).out.trim(), "mycel 0.4.1-alpha");
 });
 
 test("multi-file project: nested modules, imports, visibility, cycles", () => {
