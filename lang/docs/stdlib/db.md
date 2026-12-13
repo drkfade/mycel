@@ -3,7 +3,7 @@
 ## KV
 
 ```mycel
-pub class KV
+public class KV
 ```
 
 #### set
@@ -63,7 +63,7 @@ fn close()
 ## Table
 
 ```mycel
-pub class Table
+public class Table
 ```
 
 #### insert
@@ -111,7 +111,7 @@ fn count(where: {String: Any} = {}) -> Result<Int, Error>
 ## Database
 
 ```mycel
-pub class Database
+public class Database
 ```
 
 #### table
@@ -141,11 +141,11 @@ fn close()
 ## open
 
 ```mycel
-pub fn open(path: String = ":memory:") -> Result<Database, Error>
+public fn open(path: String = ":memory:") -> Result<Database, Error>
 ```
 
 ## openKV
 
 ```mycel
-pub fn openKV(path: String = ":memory:") -> Result<KV, Error>
+public fn openKV(path: String = ":memory:") -> Result<KV, Error>
 ```

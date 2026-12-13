@@ -36,7 +36,7 @@ export const STD_MODULES = new Set([
 ]);
 
 /** Resolver for a project: src root, std library, installed packages, host-supplied virtual modules. */
-export function makeResolver(opts: { roots: string[]; packages?: Record<string, string>; virtual?: Record<string, string>; stdDir?: string; foreign?: ForeignInfo; packageDenials?: Record<string, string>; codeRoots?: string[] }) {
+export function makeResolver(opts: { roots: string[]; packages?: Record<string, string>; globalPackages?: Record<string, string>; virtual?: Record<string, string>; stdDir?: string; foreign?: ForeignInfo; packageDenials?: Record<string, string>; globalDenials?: Record<string, string>; codeRoots?: string[] }) {
   const stdDir = opts.stdDir ?? STD_DIR;
   const readCode = (file: string) => {
     if (opts.codeRoots && !opts.codeRoots.some((root) => withinPath(root, fs.realpathSync(file))))
@@ -54,19 +54,24 @@ export function makeResolver(opts: { roots: string[]; packages?: Record<string, 
       if (f) return { file: f, text: fs.readFileSync(f, "utf8"), isStd: true };
       return undefined;
     }
-    if (opts.packages && Object.hasOwn(opts.packages, parts[0])) {
-      const denial = opts.packageDenials?.[parts[0]];
+    const fromPackage = (packages: Record<string, string> | undefined, denials: Record<string, string> | undefined): ResolvedModule | undefined => {
+      if (!packages || !Object.hasOwn(packages, parts[0])) return undefined;
+      const denial = denials?.[parts[0]];
       if (denial) throw new PlyError(denial);
-      const root = opts.packages[parts[0]];
+      const root = packages[parts[0]];
       const rest = parts.slice(1);
       const cand = rest.length ? [path.join(root, "src", ...rest)] : [path.join(root, "src", "lib"), path.join(root, "src", parts[0])];
       for (const b of cand) { const f = withExt(b, fs.existsSync); if (f) return { file: f, text: readCode(f), isStd: false }; }
-    }
+      return undefined;
+    };
+    const own = fromPackage(opts.packages, opts.packageDenials);
+    if (own) return own;
     for (const root of opts.roots) {
       const f = withExt(path.join(root, ...parts), fs.existsSync);
       if (f) return { file: f, text: readCode(f), isStd: false };
     }
-    return undefined;
+    // M8: the user's global packages come LAST, so a project's own packages and files always win.
+    return fromPackage(opts.globalPackages, opts.globalDenials);
   };
   (resolve as any).shadowOf = (modName: string): string | undefined => {
     const p = modName.split(".");

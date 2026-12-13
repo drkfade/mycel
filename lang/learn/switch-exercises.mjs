@@ -82,7 +82,7 @@ const variants = {
   rust: [
     ["print(", "println!(", '`println`', "Rust println! macro", "Call print as a regular function without the exclamation mark."],
     ["count: Int", "count: i32", '`i32` is Rust', "Rust i32", "Mycel spells its whole-number type Int."],
-    ["let scores =", "let scores: Vec<Int> =", "`Vec<T>` is Rust", "Rust Vec type", "Write the Mycel list type as [Int], or let the compiler infer it from [2, 5, 2]."],
+    ["let scores =", "let scores: Vec<Int> =", "`Vec<Int>` is another language's list type", "Rust Vec type", "Write the Mycel list type as [Int], or let the compiler infer it from [2, 5, 2]."],
     ["Float?", "f64?", '`f64` is Rust', "Rust f64", "Use Float? for an optional decimal reading."],
     ["let nums", "let mut nums", '`let mut` is Rust', "Rust let mut", "Use var for reassignment. This list is computed once, so let is enough."],
   ],

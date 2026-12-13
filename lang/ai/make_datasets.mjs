@@ -96,7 +96,7 @@ function getHabitFix(h) {
     case 'lambda x: x + 1':
       return 'let f = (x: Int) => x + 1\nprint(f(5))';
     case 'raise':
-      return 'try {\n  throw Error("x")\n} catch e {\n  print(e.message)\n}';
+      return 'try {\n  fail Error("x")\n} catch e {\n  print(e.message)\n}';
     case 'except':
       return 'try {\n  print(1)\n} catch e {\n  print(e.message)\n}';
     case '=== and !==':
@@ -114,7 +114,7 @@ function getHabitFix(h) {
     case 'new Foo()':
       return 'class Foo { let n: Int = 10 }\nlet f = Foo()\nprint(f.n)';
     case 'switch (x) { case 1: }':
-      return 'let x = 1\nlet res = match x {\n  1 => "one"\n  _ => "other"\n}\nprint(res)';
+      return 'let x = 1\nlet res = when x {\n  1 => "one"\n  _ => "other"\n}\nprint(res)';
     case 'x++':
       return 'var i = 0\ni += 1\nprint(i)';
     case '`template ${x}`':
@@ -138,7 +138,7 @@ function getHabitFix(h) {
     case 'string[]':
       return 'let x: [String] = ["hello"]\nprint(x[0])';
     case 'export function':
-      return 'pub fn f() -> Int { return 1 }\nprint(f())';
+      return 'public fn f() -> Int { return 1 }\nprint(f())';
     case 'System.out.println(x)':
       return 'print("hi")';
     case 'public static void main':
@@ -154,7 +154,7 @@ function getHabitFix(h) {
     case 'i++':
       return 'var i = 0\ni += 1\nprint(i)';
     case 'for (int i = 0; ...; i++)':
-      return 'for i in 0..3 {\n  print(i)\n}';
+      return '# mycel: ranges=inclusive\nfor i in 0..2 {\n  print(i)\n}';
     case 'extends / implements':
       return 'class A { fn f() -> Int => 1 }\nclass B: A { }\nprint(B().f())';
     case 'x := 5':
@@ -166,11 +166,11 @@ function getHabitFix(h) {
     case 'var x int':
       return 'var x: Int = 1\nprint(x)';
     case 'switch x { case 1: }':
-      return 'let x = 1\nlet res = match x { 1 => "one", _ => "other" }\nprint(res)';
+      return 'let x = 1\nlet res = when x { 1 => "one", _ => "other" }\nprint(res)';
     case 'go f()':
       return 'async fn f() -> Int { return 1 }\nspawn f()\nprint("spawned")';
     case 'defer f()':
-      return 'fn f() { print("cleanup") }\ntry {\n  print("working")\n} finally {\n  f()\n}';
+      return 'fn f() { print("cleanup") }\ntry {\n  print("working")\n} always {\n  f()\n}';
     case 'package main':
       return 'print("No package line needed in Mycel")';
     case 'int / string / float64 / bool types':
@@ -186,9 +186,9 @@ function getHabitFix(h) {
     case 'vec![1, 2]':
       return 'let v = [1, 2]\nprint(v)';
     case 'Type::method':
-      return 'class MathUtils {\n  static fn double(x: Int) -> Int => x * 2\n}\nprint(MathUtils.double(5))';
+      return 'class MathUtils {\n  shared fn double(x: Int) -> Int => x * 2\n}\nprint(MathUtils.double(5))';
     case 'loop { }':
-      return 'var count = 0\nwhile true {\n  count += 1\n  if count >= 3 { break }\n}\nprint(count)';
+      return 'var count = 0\nwhile true {\n  count += 1\n  if count >= 3 { stop }\n}\nprint(count)';
     case 'let x: &str':
       return 'let x: String = "a"\nprint(x)';
     case 'func f() -> Int':
@@ -198,13 +198,13 @@ function getHabitFix(h) {
     case 'guard let x = y else { return }':
       return 'let x: Int? = 10\nif let v = x {\n  print(v)\n}';
     case 'switch x { case .a: }':
-      return 'enum State { A, B }\nlet x = State.A\nlet res = match x { .A => "a", .B => "b" }\nprint(res)';
+      return 'choice State { A, B }\nlet x = State.A\nlet res = when x { .A => "a", .B => "b" }\nprint(res)';
     case 'for i in 0..<n':
-      return 'for i in 0..3 {\n  write(f"{i} ")\n}\nprint("")';
+      return '# mycel: ranges=inclusive\nfor i in 0..2 {\n  write(f"{i} ")\n}\nprint("")';
     case 'extension Foo { }':
       return 'extend Int {\n  fn double() -> Int => self * 2\n}\nprint(5.double())';
     case 'defer':
-      return 'try {\n  print("running")\n} finally {\n  print("deferred cleanup")\n}';
+      return 'try {\n  print("running")\n} always {\n  print("deferred cleanup")\n}';
     case 'Character':
       return 'let c: Char = \'a\'\nprint(c)';
     case 'Double / String as types':
@@ -242,21 +242,21 @@ const EXTRA_FIXES = [
   },
   {
     lang: 'Mycel',
-    habit: 'non-exhaustive enum match',
-    probe: 'enum Mode { Fast, Safe, Balanced }\nlet m = Mode.Fast\nlet res = match m {\n  .Fast => "quick"\n  .Safe => "secure"\n}\nprint(res)',
-    fix: 'enum Mode { Fast, Safe, Balanced }\nlet m = Mode.Fast\nlet res = match m {\n  .Fast => "quick"\n  .Safe => "secure"\n  .Balanced => "normal"\n}\nprint(res)'
+    habit: 'non-exhaustive choice match',
+    probe: 'choice Mode { Fast, Safe, Balanced }\nlet m = Mode.Fast\nlet res = when m {\n  .Fast => "quick"\n  .Safe => "secure"\n}\nprint(res)',
+    fix: 'choice Mode { Fast, Safe, Balanced }\nlet m = Mode.Fast\nlet res = when m {\n  .Fast => "quick"\n  .Safe => "secure"\n  .Balanced => "normal"\n}\nprint(res)'
   },
   {
     lang: 'Mycel',
     habit: 'missing override keyword on subclass method',
     probe: 'class Base { fn greet() -> String => "hello" }\nclass Sub: Base { fn greet() -> String => "hi" }\nprint(Sub().greet())',
-    fix: 'class Base { fn greet() -> String => "hello" }\nclass Sub: Base { override fn greet() -> String => "hi" }\nprint(Sub().greet())'
+    fix: 'class Base { fn greet() -> String => "hello" }\nclass Sub: Base { replace fn greet() -> String => "hi" }\nprint(Sub().greet())'
   },
   {
     lang: 'Mycel',
     habit: 'attempting to mutate immutable struct property',
-    probe: 'struct Point { let x: Int, y: Int }\nvar p = Point(x: 1, y: 2)\np.x = 10\nprint(p.x)',
-    fix: 'struct Point { let x: Int, y: Int }\nvar p = Point(x: 1, y: 2)\np = p.with(x: 10)\nprint(p.x)'
+    probe: 'record Point { let x: Int, y: Int }\nvar p = Point(x: 1, y: 2)\np.x = 10\nprint(p.x)',
+    fix: 'record Point { let x: Int, y: Int }\nvar p = Point(x: 1, y: 2)\np = p.with(x: 10)\nprint(p.x)'
   },
   {
     lang: 'Mycel',
@@ -275,6 +275,30 @@ const EXTRA_FIXES = [
     habit: 'missing arrow => in lambda parameter list',
     probe: 'let sq = (x: Int) { x * x }\nprint(sq(5))',
     fix: 'let sq = (x: Int) => x * x\nprint(sq(5))'
+  },
+  {
+    lang: 'Mycel',
+    habit: 'typo in a built-in name (mycel run -aac fixes it)',
+    probe: 'let name = "Ada"\nprnt(name)',
+    fix: 'let name = "Ada"\nprint(name)'
+  },
+  {
+    lang: 'JavaScript',
+    habit: '// comment (mycel run -ac fixes it)',
+    probe: '// the answer\nlet a = 42\nprint(a)',
+    fix: '# the answer\nlet a = 42\nprint(a)'
+  },
+  {
+    lang: 'Java',
+    habit: 'new before a Java class (classes are called like functions)',
+    probe: 'from java.util import ArrayList --java\nlet xs = new ArrayList()\nprint(xs.size())',
+    fix: 'from java.util import ArrayList --java\nlet xs = ArrayList()\nprint(xs.size())'
+  },
+  {
+    lang: 'Python',
+    habit: 'List[T] type (mycel run -aac rewrites it to [T])',
+    probe: 'fn count(xs: List[Int]) -> Int {\n  return xs.length\n}\nprint(count([1, 2]))',
+    fix: 'fn count(xs: [Int]) -> Int {\n  return xs.length\n}\nprint(count([1, 2]))'
   }
 ];
 
@@ -462,7 +486,7 @@ const datasetCard = `# Mycel Fine-Tuning Datasets
 
 Downloadable instruction-tuning, error-correction, and translation datasets for fine-tuning local open-weights language models on the Mycel programming language.
 
-Runnable examples and fixes were executed with \`mycel\` v${version} on Node 24. Broken examples were checked for compiler diagnostics.
+Runnable examples and fixes were executed with \`mycel\` v${version}. Every Mycel program in every row is checked with \`mycel check\`: no errors and no warnings (\`lang/ai/check_rows.mjs\`). Broken examples must produce a compiler diagnostic.
 
 ## Files & Checksums
 
@@ -475,11 +499,11 @@ Runnable examples and fixes were executed with \`mycel\` v${version} on Node 24.
 ## How It Was Made & Verified
 
 1. **mycel-instruct.jsonl**:
-   - Covers 20+ language domains: primitives, 64-bit Int division (\`/\` vs \`.div()\`), strings, f-strings (\`{x:.2f}\`, \`{x=}\`), boolean logic, while/for loops, ranges, arrays/lists, comprehensions, maps, sets, tuples (\`.0\`, \`.1\`), functions (variadic, named args, defaults, closures), classes & inheritance, structs with \`.with(...)\`, enums with payload and exhaustive \`match\`, interfaces, extensions (\`extend Int\`), optionals (\`T?\`, \`nil\`, \`??\`, \`!=\`), Result error propagation (\`?\`), and standard libraries (\`json\`, \`math\`, \`time\`, \`crypto\`, \`re\`, \`env\`, \`fs\`).
+   - Covers 20+ language domains: primitives, whole-number division (\`//\`) and float division (\`/\`), strings, f-strings (\`{x:.2f}\`, \`{x=}\`), boolean words (\`and\`, \`or\`, \`not\`), while/for loops, ranges (both ends included), \`stop\`/\`skip\`, \`repeat\`, \`show\`, arrays/lists, comprehensions, maps, sets, tuples (\`.0\`, \`.1\`), functions (variadic, named args, defaults, closures), classes with \`new(...)\` and \`parent.new(...)\`, records with \`.with(...)\`, choices with payload and exhaustive \`when\`, contracts, extensions (\`extend Int\`), optionals (\`T?\`, \`nil\`, \`else\` fallback, \`!=\`), errors (\`fail\`, \`catch\`, \`always\`, \`Result\` with \`?\`), generators (\`gen fn\`, \`give\`), Java classes called like functions, and standard libraries (\`json\`, \`math\`, \`time\`, \`crypto\`, \`re\`, \`env\`, \`fs\`).
    - Every program was executed using \`lang/bin/myc file.myc\`. Only programs that exited with code 0 were retained, and their actual standard output is stored in \`meta.output\`. Programs reading interactive input have their inputs recorded in \`meta.inputs\`.
 
 2. **mycel-fix.jsonl**:
-   - Covers newcomer habits from Python, JavaScript, TypeScript, Java, Go, Rust, and Swift (from \`lang/src/habits.ts\`), plus common type errors, non-exhaustive matches, immutable let reassignments, and syntax mistakes.
+   - Covers newcomer habits from Python, JavaScript, TypeScript, Java, Go, Rust, and Swift (from \`lang/src/habits.ts\`), plus common type errors, non-exhaustive \`when\`, immutable let reassignments, syntax mistakes, and the fixes the correction flags apply (\`-ac\`, \`-aac\`): a typo, a \`//\` comment, \`new\` before a Java class, and \`List[T]\`.
    - Broken programs were verified by running \`lang/bin/mycel check --json\` to capture the real compiler diagnostic object (including \`code\`, \`message\`, \`why\`, \`suggestion\`).
    - Fixed programs were verified by compiling and running with \`lang/bin/mycel run\`.
 
@@ -666,7 +690,7 @@ footer a{color:var(--text-2)}
 <section><div class="wrap">
 
  <h2>Verified dataset files</h2>
- <p>Runnable examples and fixes were executed with <code>mycel</code> v${version} on Node 24. Broken examples were checked for compiler diagnostics.</p>
+ <p>Runnable examples and fixes were executed with <code>mycel</code> v${version}. Every Mycel program is checked with <code>mycel check</code>: no errors and no warnings. Broken examples must produce a compiler diagnostic.</p>
 
  <div class="tblwrap"><table>
   <thead>

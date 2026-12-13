@@ -2,30 +2,36 @@
 
 ## assertEq
 
-```ply
-pub extern fn assertEq(actual: Any, expected: Any, message: String = "")
+```mycel
+public extern fn assertEq(actual: Any, expected: Any, message: String = "")
 ```
 
 ## assertNe
 
-```ply
-pub extern fn assertNe(actual: Any, unexpected: Any, message: String = "")
+```mycel
+public extern fn assertNe(actual: Any, unexpected: Any, message: String = "")
+```
+
+## assert
+
+```mycel
+public fn assert(condition: Bool, message: String = "assertion failed")
 ```
 
 ## assertTrue
 
-```ply
-pub fn assertTrue(condition: Bool, message: String = "expected true")
+```mycel
+public fn assertTrue(condition: Bool, message: String = "expected true")
 ```
 
 ## assertFalse
 
-```ply
-pub fn assertFalse(condition: Bool, message: String = "expected false")
+```mycel
+public fn assertFalse(condition: Bool, message: String = "expected false")
 ```
 
 ## fail
 
-```ply
-pub fn fail(message: String) -> Never
+```mycel
+public fn fail(message: String) -> Never
 ```

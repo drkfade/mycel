@@ -65,7 +65,7 @@ test("explain: the CLI prints the explanation, lists codes, and check/run errors
   for (const cmd of ["check", "run"]) {
     const c = spawnCli(bin, [cmd, f], { encoding: "utf8" });
     assert.equal(c.status, 1);
-    assert.match(c.stderr, /\n\nhelp: `mycel explain E0300` explains this error with an example\n?$/, `${cmd}: ${c.stderr}`);
+    assert.doesNotMatch(c.stderr, /help: `mycel explain/, `${cmd}: ${c.stderr}`); // owner 10 Dec: no tips by default
   }
   fs.rmSync(dir, { recursive: true, force: true });
 });

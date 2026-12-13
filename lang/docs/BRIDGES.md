@@ -30,6 +30,45 @@ names, such as `import math`.
 Install scripts are disabled for npm packages. Rust, Go and Swift runtime flags
 are recognised, and installation and imports for those runtimes are unavailable.
 
+## Java -> Mycel
+
+Java classes are called like functions. There is no `new` and no type on a variable. These rows were checked with
+`mycel check` and `mycel run` on a local JDK (the GUI row is checked only; it needs a display to run).
+
+| Java | Mycel | Notes |
+| --- | --- | --- |
+| `import java.util.ArrayList;` | `from java.util import ArrayList --java` | JDK classes need no install. Import several at once: `from java.util import ArrayList, HashMap --java`. |
+| `new ArrayList<>()` | `let xs = ArrayList()` | `new ArrayList()` is an error (E0101): `new` is JavaScript/Java. |
+| `xs.add("a")`, `xs.get(0)`, `xs.size()` | `xs.add("a")`, `xs.get(0)`, `xs.size()` | Methods use the same dot. Overloads are picked by a scoring rule, not full Java rules: simple overloads work. |
+| `LocalDate.of(2024, 2, 29)` (static) | `LocalDate.of(2024, 2, 29)` | Static methods are called on the class name. |
+| `d.isLeapYear()` (instance) | `d.isLeapYear()` | Instance methods are called on the object. |
+| `JFrame frame = new JFrame("Hi");` | `from javax.swing import JFrame --java` then `let frame = JFrame("Hi")` | Checked, not run here. Swing listeners are a known gap: a callback can race the main program's input. |
+| `import com.example.lib.Thing;` (Maven) | `ply install group:artifact --java`, then `from pkg import Class --java` | Maven jars need install consent in a project. Not checked end to end here. See [Run permissions](#run-permissions). |
+
+```mycel
+from java.util import ArrayList, HashMap --java
+from java.time import LocalDate --java
+
+let xs = ArrayList()
+xs.add("a")
+print(xs.get(0), xs.size())
+
+let m = HashMap()
+m.put("k", 3)
+print(m.get("k"))
+
+let d = LocalDate.of(2024, 2, 29)
+print(d.isLeapYear())
+```
+
+Output of that program:
+
+```text
+a 1
+3
+true
+```
+
 ## Run permissions
 
 Third-party installs require consent. Plain runs and opev enable bridges by default,

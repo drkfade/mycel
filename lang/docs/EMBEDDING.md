@@ -12,7 +12,7 @@ const r = await run({
   onOutput: (t) => process.stdout.write(t),
   signal: abortController.signal,
   args: ["--flag"],
-  hostModules: { app: { source: "pub extern fn read_file(path: String) -> Result<String, Error>", natives: { read_file: (p: string) => /* … */ } } },
+  hostModules: { app: { source: "public extern fn read_file(path: String) -> Result<String, Error>", natives: { read_file: (p: string) => /* … */ } } },
 });
 // r: { ok, output, error?: { kind: "compile"|"panic"|"uncaught"|"limit"|"abort", message, trace: [{fn,file,line,col}], human, limit? },
 //      diagnostics: [{severity, code, message, file, line, col, why, suggestion}], warnings, steps, millis, taskErrors, tests? }
@@ -29,7 +29,7 @@ const r = await run({
   `net.hosts`: host names or `true`; `net.listen`: allow a localhost server; `process.run`: command names or `true`
   (spawned without a shell, minimal environment); `env.read`: variable names or `true`. A denied call returns
   `Err(CapabilityError)` whose message names the operation, the target and the reason.
-* **Host modules** let the embedder expose native functions: `source` is Mycel declarations (`pub extern fn …`, classes
+* **Host modules** let the embedder expose native functions: `source` is Mycel declarations (`public extern fn …`, classes
   with `extern`), `natives` maps `"fn"` / `"Class.method"` / `"Class.get_prop"` to implementations. Values cross as:
   `Int` = `bigint`, `Float` = `number`, `String`/`Char` = `string`, `Bool` = `boolean`, `[T]` = `Array`,
   `{K: V}` = `Map`, `T?` = `null`, `Result` via `ctx.M.prelude.Result$Ok.of(v)` / `Result$Err.of(e)`.
@@ -42,7 +42,7 @@ Mycel is designed to be embedded as the language models write when they need to 
 1. **`run_code` integration**: call `check()` first; on errors return `diagnostics` (already actionable: `suggestion`
    is a concrete fix) instead of running; on success `runIsolated({ capabilities, limits, maxMemoryMb: 256 })`.
    Capabilities derive from the host's existing approval state (default none; a granted folder becomes `fs.read/write`).
-2. **Host tools as a module**: generate a `hostModules.app` module from the tool registry — one `pub extern fn <tool>(args) ->
+2. **Host tools as a module**: generate a `hostModules.app` module from the tool registry — one `public extern fn <tool>(args) ->
    Result<String, Error>` per read-only tool; mutating tools stay behind the host's existing exact single-use approval
    (the native calls the approval gate, so a script cannot bypass it). Automations then read like
    `let notes = app.search_notes("budget")?`.

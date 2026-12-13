@@ -117,7 +117,7 @@ prnt("done") # keep this comment
     const c = call("check", file, "--json");
     assert.equal(c.status, 1);
     const [diag] = JSON.parse(c.stdout);
-    assert.deepEqual(diag.fix, { file: diag.file, range: { start: source.indexOf("[cart1"), end: source.indexOf("] as") + 1 }, original: "[cart1 or cart2]", replacement: "(cart1 or cart2)" });
+    assert.deepEqual(diag.fix, { file: diag.file, range: { start: source.indexOf("[cart1"), end: source.indexOf("] as") + 1 }, original: "[cart1 or cart2]", replacement: "(cart1 or cart2)", risk: "safe" });
     const preview = call("fix", file);
     assert.equal(preview.status, 0, preview.stderr);
     assert.match(preview.stdout, /-if "🍎" in \[cart1 or cart2\]/);

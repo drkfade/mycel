@@ -1,0 +1,3 @@
+onenat plain 65.2 | +corrector-own 68.2 (Δ 3.0) | plain+1 recheck 79.3 (Δ 14.1) | rules -ac 65.7 | model -aac 68.0 (Δ vs rules 2.3, vs plain 2.8)
+one1k plain 81.2 | +corrector-own 89.3 (Δ 8.1) | plain+1 recheck 87.8 (Δ 6.6) | rules -ac 100.3 | model -aac 101.0 (Δ vs rules .7, vs plain 19.8)
+one5k plain 96.4 | +corrector-own 108.7 (Δ 12.3) | plain+1 recheck 125.4 (Δ 29.0) | rules -ac 96.6 | model -aac 98.6 (Δ vs rules 2.0, vs plain 2.2)

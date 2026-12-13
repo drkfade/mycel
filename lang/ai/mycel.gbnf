@@ -1,0 +1,193 @@
+# mycel.gbnf — GBNF grammar for CURRENT Mycel syntax (0.4.0-alpha), for grammar-constrained decoding (llama.cpp
+# `--grammar-file`, MLX/outlines-style engines that read GBNF).
+#
+# What it is: a character-level recognizer derived from src/parser.ts + src/lexer.ts. It over-approximates (precedence is
+# not encoded; the compiler still type-checks) but it is shaped so the common wrong-language habits cannot be written:
+#   - blocks are `{ ... }`, never `:`/indentation  (no `def f(x):`, no `if x:`)
+#   - statements need a newline or `;` between them  (no `def add a b`, no `elif x`)
+#   - `for ... in`, `when ... { pat => }`, `fn name(...)`, `let`/`var`, `and`/`or`/`not`, `else` fallback, `then` pipes
+# Limits (GBNF has no negative lookahead): reserved/old words (`match`, `None`, `break`) still lex as plain names; the
+# compiler's W02xx warnings and `mycel fmt --fix` catch those. See lang/ai/README.md.
+# Checked by lang/ai/check-ai-pack.mjs against every parseable sample in lang/ + the docs and the 5 known-bad snippets.
+
+root ::= w (top-brace w | stmt term)* (stmt sp w)?
+
+# ---------------------------------------------------------------- lexical
+comment ::= "#" [^\n]*
+sp   ::= [ \t\r]*
+sp1  ::= [ \t\r]+
+w    ::= ([ \t\r\n] | comment)*
+eol  ::= sp comment? "\n"
+term ::= sp ";" w | eol w
+# whitespace before a continuation operator: same line, or a newline when the next line starts with the operator
+wsep ::= [ \t\r]+ | sp "\n" w
+
+ident ::= [A-Za-z_\u0080-￿] [A-Za-z0-9_\u0080-￿]*
+digits ::= [0-9] [0-9_]*
+int ::= digits | "0x" [0-9a-fA-F_]+ | "0b" [01_]+ | "0o" [0-7_]+
+float ::= digits "." digits ([eE] [+\-]? digits)? | digits [eE] [+\-]? digits
+number ::= float | int
+percent ::= number "%"
+char ::= "'" ([^'\\\n] | "\\" [^\n] [^'\n]*) "'"
+
+esc ::= "\\" [^\n]
+string ::= "\"\"\"" tchar* "\"\"\"" | "\"" schar* "\""
+schar ::= [^"\\\n] | esc
+tchar ::= [^"\\] | esc | "\"" [^"] | "\"\"" [^"]
+fstring ::= "f\"\"\"" ftchar* "\"\"\"" | "f\"" fchar* "\""
+fchar ::= [^"\\\n{] | esc | "{{" | interp
+ftchar ::= [^"\\{] | esc | "\"" [^"] | "\"\"" [^"] | "{{" | interp
+interp ::= "{" w expr w ("=" w)? (":" [^{}"\n]*)? "}"
+
+# ---------------------------------------------------------------- types
+type ::= tyatom "?"*
+tyatom ::= "[" w type w "]"
+         | "{" w type w ":" w type w "}"
+         | "(" w (type (w "," w type)* (w ",")?)? w ")" (sp "->" sp type)?
+         | tname
+tname ::= ident ("." ident)* tyargs?
+tyargs ::= "<" w type (w "," w type)* w ">"
+tparams ::= "<" w tparam (w "," w tparam)* w ">"
+tparam ::= ident (sp ":" sp type (sp "&" sp type)*)?
+
+# ---------------------------------------------------------------- patterns
+pattern ::= patatom (sp "|" sp patatom)*
+patatom ::= "is" sp1 type
+          | "(" w (pattern (w "," w pattern)* (w ",")?)? w ")"
+          | "[" w (patlist)? w "]"
+          | "." ident patargs?
+          | patlit (sp ".." sp patlit?)?
+          | ".." sp patlit
+          | ident ("." ident)* (patargs | patfields | sp "@" sp patatom)?
+patlist ::= patelem (w "," w patelem)* (w ",")?
+patelem ::= ".." ident? | pattern
+patargs ::= "(" w (patarg (w "," w patarg)* (w ",")?)? w ")"
+patarg ::= (ident sp ":" sp)? pattern
+patfields ::= "{" w (patfield (w "," w patfield)* (w ",")?)? w "}"
+patfield ::= ident (sp ":" sp pattern)?
+patlit ::= "-"? (number | char | string) | "true" | "false" | "nil"
+
+# ---------------------------------------------------------------- expressions
+expr ::= tern (sp aop w expr)?
+aop ::= "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" | "**=" | "<<=" | ">>="
+tern ::= bin (sp1 "if" sp1 bin sp1 "else" sp1 tern)?
+bin ::= un binsuf*
+binsuf ::= sp bsym w un
+         | wsep ("and" | "or" | "then") sp1 un
+         | sp1 "else" sp1 un
+         | sp1 "is" sp1 type
+         | sp1 "as" "?"? sp1 type
+         | sp1 "not"? (sp1)? "in" sp1 un
+         | sp ".." sp
+bsym ::= "+" | "-" | "*" | "/" | "//" | "%" | "*%" | "**" | "==" | "!=" | "<=" | ">=" | "<<" | ">>" | "<" | ">" | "..=" | ".." | "|" | "^" | "&"
+un ::= ("-" | "~") un
+     | ("not" | "await" | "spawn" | "try" | "give") sp1 un
+     | ".." sp un
+     | "try" sp block
+     | postfix
+postfix ::= primary psuf*
+psuf ::= tyargs? "(" w args w ")"
+       | "[" w expr w "]"
+       | wsep? ("." | "?.") (ident | int)
+       | wsep? "?." "[" w expr w "]"
+       | sp1 closure
+       | "!"
+       | "?"
+args ::= (arg (w "," w arg)* (w ",")?)?
+arg ::= (ident sp ":" sp)? expr
+primary ::= number | percent | char | string | fstring
+          | "(" w (expr (w "," w expr)* (w ",")?)? w ")"
+          | "[" w (expr (w "," w expr)* (w ",")?)? w "]"
+          | "[" w expr (w compfor)+ w "]"
+          | "{" w mapentries? w "}"
+          | "{" w expr sp ":" w expr (w compfor)+ w "}"
+          | closure
+          | lambda
+          | ifexpr
+          | whenexpr
+          | "." ident ("(" w args w ")")?
+          | ident
+mapentries ::= mapentry (w "," w mapentry)* (w ",")?
+mapentry ::= expr sp ":" w expr
+compfor ::= "for" sp1 pattern (sp "," sp pattern)* sp1 "in" sp1 bin | "if" sp1 bin
+lambda ::= ident sp "=>" w (block | expr)
+         | "(" w lparams w ")" (sp "->" sp type)? sp "=>" w (block | expr)
+         | "fn" sp "(" w lparams w ")" (sp "->" sp type)? sp ("=>" w expr | block)
+lparams ::= (param (w "," w param)* (w ",")?)?
+closure ::= "{" w (cparams)? body "}"
+cparams ::= ident sp "=>" w | "(" w lparams w ")" (sp "->" sp type)? sp "=>" w
+ifexpr ::= "if" sp1 cond sp "{" w expr w "}" w "else" sp1 (ifexpr | "{" w expr w "}")
+whenexpr ::= "when" sp1 expr sp "{" arms "}"
+arms ::= w (arm (armsep arm)*)? sp ","? w
+armsep ::= sp "," w | eol w
+arm ::= pattern (sp1 "if" sp1 expr)? sp "=>" w (block | stmt)
+cond ::= "let" sp1 pattern sp "=" sp expr | expr
+
+# ---------------------------------------------------------------- statements
+body ::= w (stmt term)* (stmt sp w)?
+block ::= "{" body "}"
+stmt ::= letstmt | ifstmt | whilestmt | forstmt | repeatstmt | returnstmt | failstmt | jumpstmt | showstmt | trystmt
+       | label | fnstmt | externfn | block | importstmt | fromstmt | aliasstmt | exprstmt
+label ::= ident sp ":" sp (forstmt | whilestmt | repeatstmt)
+letstmt ::= mods? ("let" | "var") sp1 pattern (sp ":" sp type)? (sp "=" w expr)?
+ifstmt ::= "if" sp1 cond sp block (w "else" sp1 (ifstmt | block))?
+whilestmt ::= "while" sp1 cond sp block
+forstmt ::= "for" sp1 pattern (sp "," sp pattern)* sp1 "in" sp1 expr sp block
+repeatstmt ::= "repeat" sp1 expr sp1 "times" sp block
+returnstmt ::= "return" (sp1 expr)?
+failstmt ::= "fail" sp1 expr
+jumpstmt ::= ("stop" | "skip") (sp1 ident)?
+showstmt ::= "show" sp1 expr
+trystmt ::= "try" sp block (w tclause)+
+tclause ::= "catch" (sp1 ident (sp ":" sp type)?)? sp block
+          | "else" (sp1 ident)? sp block
+          | "always" sp block
+fnstmt ::= mods? "fn" sp1 ident tparams? sp "(" w params w ")" (sp "->" sp type)? (sp block | sp "=>" w expr)
+externfn ::= emods fnsig
+exprstmt ::= expr (sp "," sp tern)* (sp "=" w tern (sp "," sp tern)*)?
+
+params ::= (param (w "," w param)* (w ",")?)?
+param ::= "..."? ident (sp ":" sp type)? (sp "=" sp expr)?
+mods ::= (("public" | "private" | "protected" | "shared" | "replace" | "async" | "gen" | "extern") sp1)+
+# `extern` declarations (stdlib signatures, bridges) have no body
+emods ::= (mod1 sp1)* "extern" sp1 (mod1 sp1)*
+mod1 ::= "public" | "private" | "protected" | "shared" | "replace" | "async" | "gen"
+fnsig ::= "fn" sp1 ident tparams? sp "(" w params w ")" (sp "->" sp type)?
+
+# ---------------------------------------------------------------- declarations
+top-brace ::= mods? (classdecl | contractdecl | choicedecl | extenddecl | testdecl | fnblock)
+fnblock ::= "fn" sp1 ident tparams? sp "(" w params w ")" (sp "->" sp type)? sp block
+
+classdecl ::= ("class" | "record") sp1 ident tparams? (sp ":" sp type (sp "," sp type)*)? sp "{" w (member mend)* "}"
+member ::= mods? (field | method | ctor | operator | accessor) | emember
+mend ::= w | sp ";" w
+# members of an `extern` class/extend have no bodies
+emember ::= mods? (fnsig | field | "get" sp1 ident sp ":" sp type | "set" sp1 ident sp "(" w params w ")" | "new" sp "(" w params w ")" | "operator" sp1 ("[]" | bsym | "!") sp "(" w params w ")" (sp "->" sp type)?)
+field ::= ("let" | "var") sp1 fdecl (sp "," sp fdecl)*
+fdecl ::= ident (sp ":" sp type)? (sp "=" sp expr)?
+method ::= "fn" sp1 ident tparams? sp "(" w params w ")" (sp "->" sp type)? (sp block | sp "=>" w expr)
+ctor ::= "new" sp "(" w params w ")" sp block
+operator ::= "operator" sp1 ("[]" | bsym | "!") sp "(" w params w ")" (sp "->" sp type)? (sp block | sp "=>" w expr)
+accessor ::= "get" sp1 ident (sp ":" sp type)? sp (block | "=>" w expr)
+           | "set" sp1 ident sp "(" w params w ")" sp block
+
+contractdecl ::= "contract" sp1 ident tparams? (sp ":" sp type (sp "," sp type)*)? sp "{" w (cmember mend)* "}"
+cmember ::= mods? ("get" sp1 ident sp ":" sp type | "fn" sp1 ident tparams? sp "(" w params w ")" (sp "->" sp type)?)
+
+choicedecl ::= "choice" sp1 ident tparams? (sp ":" sp type (sp "," sp type)*)? sp "{" w (chmember mend)* "}"
+chmember ::= variant | member
+variant ::= [A-Z] [A-Za-z0-9_]* ("(" w (vfield (w "," w vfield)* (w ",")?)? w ")")? (sp ",")?
+vfield ::= (ident sp ":" sp)? type
+
+extenddecl ::= "extend" tparams? sp1 type (sp ":" sp type (sp "," sp type)*)? sp "{" w (extmember mend)* "}"
+extmember ::= mods? (method | operator)
+testdecl ::= "test" sp1 string sp block
+
+# statement-level declarations (need a separator after them)
+importstmt ::= "import" sp1 (impflag sp1)? mpath impflag? (sp1 "as" sp1 ident impflag?)?
+fromstmt ::= "from" sp1 (impflag sp1)? mpath impflag? sp1 "import" sp1 (impflag sp1)? iname (sp "," sp iname)* impflag?
+           | "from" sp1 mpath sp1 "import" sp "(" w iname (w "," w iname)* (w ",")? w ")"
+mpath ::= string | ident ("." ident)* ("." "{" w iname (w "," w iname)* (w ",")? w "}")?
+iname ::= ident (sp1 "as" sp1 ident)?
+impflag ::= sp1? "--" ident
+aliasstmt ::= mods? "type" sp1 ident tparams? sp "=" sp type

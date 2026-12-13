@@ -83,3 +83,8 @@ The complete list is also available with `mycel help run`.
 | `--isolated` | Run in a worker with a hard heap cap | — |
 | `--max-memory-mb=<n>` | Set the worker heap cap | — |
 | `--json` | Print errors as JSON | — |
+| `--apply-correction` | (short: `-ac`) Apply only the first suggested correction in memory, then run | Off; the file is never touched |
+| `--apply-correction-save` | (short: `-acs`) Apply only the first correction, run, then save it (never saves a declined one) | Off |
+| `--apply-all-corrections` | (short: `-aac`) Apply every suggested correction in memory, then run | Off |
+| `--apply-all-corrections-save` | (short: `-aacs`) Apply all, run, then save the file (declined corrections are never saved) | Off |
+| `--dangerously-skip-confirmation` | (short: `-dsc`) Answer yes to every confirmation menu and print a warning | Off; with no terminal a risky correction is listed, not applied (exit 3) |

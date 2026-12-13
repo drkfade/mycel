@@ -299,6 +299,13 @@ export function createRuntime(ctx: RuntimeCtx, nativeFactory: (rt: Runtime) => R
         $init(...a: any[]) { fieldJs.forEach((f, i) => { (this as any)[f] = a[i]; }); return this; }
         static of(...a: any[]) { return new V().$init(...a); }
       };
+      // Fixed-arity $init/of for 0-2 fields (every Json value, Option, Result): the same assignments without a rest
+      // array and a forEach closure per value, which dominated std.json.parse on the light runtime (no JIT).
+      const [f0, f1] = fieldJs, n = fieldJs.length;
+      const method = (o: any, k: string, value: Function) => Object.defineProperty(o, k, { value, writable: true, configurable: true, enumerable: false });
+      if (n === 0) { method(V.prototype, "$init", function (this: any) { return this; }); method(V, "of", () => new V()); }
+      else if (n === 1) { method(V.prototype, "$init", function (this: any, a: any) { this[f0] = a; return this; }); method(V, "of", (a: any) => { const v: any = new V(); v[f0] = a; return v; }); }
+      else if (n === 2) { method(V.prototype, "$init", function (this: any, a: any, b: any) { this[f0] = a; this[f1] = b; return this; }); method(V, "of", (a: any, b: any) => { const v: any = new V(); v[f0] = a; v[f1] = b; return v; }); }
       Object.defineProperty(V.prototype, "$t", { value: index });
       Object.defineProperty(V, "name", { value: `${Base.$name}.${name}` });
       Object.assign(V, { $tag: name, $fields: fieldJs, $fieldNames: fieldNames, $kind: "enum", $ename: Base.$name, $name: Base.$name, $ifaces: Base.$ifaces });
@@ -437,7 +444,7 @@ export function createRuntime(ctx: RuntimeCtx, nativeFactory: (rt: Runtime) => R
   const rt: Runtime = { helpers, natives: {}, ctx, extReg };
   const natives = nativeFactory(rt);
   rt.natives = natives;
-  helpers.$n = new Proxy(natives, {
+  const missing = new Proxy(natives, {
     get(target: Record<string, Function>, prop: string) {
       if (prop in target) return target[prop];
       return (...args: any[]) => {
@@ -445,6 +452,10 @@ export function createRuntime(ctx: RuntimeCtx, nativeFactory: (rt: Runtime) => R
       };
     },
   });
+  // Generated code calls $n["Map.get"](...) for every native. Own properties answer directly and only a name natives
+  // lacks reaches the Proxy (same answers as before; a get trap on every call was a large share of run time on the
+  // light runtime, which has no JIT).
+  helpers.$n = Object.assign(Object.create(missing), natives);
   return rt;
 }
 

@@ -11,6 +11,12 @@ export interface ResolvedJavaBridge {
   target: string;
 }
 
+/** The JVM's own warnings go to STDOUT by default (`-Xlog` default output). In a Linux container (Colab, Docker, some
+ *  cgroup v2 hosts) it prints `[0.001s][warning][os,container] Cgroup ...` there, and the bridge read it as a protocol
+ *  line: "Java bridge sent invalid JSON ... at position 6". Stdout carries only the protocol; JVM logs go to stderr.
+ *  (`-Xlog` is Java 9+; Bridge.java already needs 16+ for records.) */
+export const JVM_LOG_TO_STDERR = ["-Xlog:disable", "-Xlog:all=warning:stderr"];
+
 /** Extract embedded Bridge.java to a SHA-keyed cache dir (~/.mycel/cache/bridges/<sha>/) and compile once with javac when available. */
 export function extractJavaBridge(text: string, javaBin?: string): ResolvedJavaBridge {
   const sha = crypto.createHash("sha256").update(text).digest("hex").slice(0, 16);
@@ -86,7 +92,7 @@ export class JavaBridge {
     const jarDir = path.join(this.options.projectDir, ".ply", "java");
     const jars = fs.existsSync(jarDir) ? fs.readdirSync(jarDir).filter(x => x.endsWith(".jar")).sort().map(x => path.join(jarDir, x)) : [];
     const bridge = resolveJavaBridge({ source: this.options.source, java: this.options.java });
-    const args = [...(this.options.headless ? ["-Djava.awt.headless=true"] : []), "-cp", [...bridge.classpath, ".", ...jars].join(path.delimiter), bridge.target];
+    const args = [...JVM_LOG_TO_STDERR, ...(this.options.headless ? ["-Djava.awt.headless=true"] : []), "-cp", [...bridge.classpath, ".", ...jars].join(path.delimiter), bridge.target];
     const child = spawn(this.options.java ?? "java", args, { stdio: "pipe" }); this.child = child;
     child.stderr.on("data", () => {});
     readline.createInterface({ input: child.stdout }).on("line", line => { try { void this.onMessage(JSON.parse(line)); } catch (e) { this.fail(new Error(`Java bridge sent invalid JSON: ${String(e)}`)); } });

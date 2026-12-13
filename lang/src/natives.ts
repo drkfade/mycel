@@ -239,7 +239,8 @@ export function preludeNatives(rt: Runtime): Record<string, Fn> {
     "Map.has": (m: Map<any, any>, k: any) => m.has(k),
     "Map.contains": (m: Map<any, any>, k: any) => m.has(k),
     // get(key) -> V?, and Python's get(key, default) -> V (both call here; overloads share one native)
-    "Map.get": (m: Map<any, any>, k: any, ...d: any[]) => { if (d.length) return m.has(k) ? m.get(k) : d[0]; const v = m.get(k); return v === undefined ? null : v; },
+    // arguments.length, not a rest array: this runs once per map read (light runtime has no JIT to remove the array)
+    "Map.get": function (m: Map<any, any>, k: any, d?: any) { if (arguments.length > 2) return m.has(k) ? m.get(k) : d; const v = m.get(k); return v === undefined ? null : v; },
     "Map.getOr": (m: Map<any, any>, k: any, d: any) => (m.has(k) ? m.get(k) : d),
     "Map.set": (m: Map<any, any>, k: any, v: any) => { if (!m.has(k)) need(m.size + 1, "map"); m.set(k, v); },
     "Map.remove": (m: Map<any, any>, k: any) => { const v = m.get(k); m.delete(k); return v === undefined ? null : v; },

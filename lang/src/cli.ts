@@ -16,11 +16,14 @@ import { migrateSource } from "./migrate";
 import { Capabilities } from "./stdlib";
 import { PlyError, Project, addDependency, coversCapabilities, findProject, initProject, install, installedPackages, integrity, listFilesRec, publish, readLock, readManifest, removeDependency, verifyLock, writeManifest } from "./project";
 import { startRepl } from "./repl";
+import { displayDir, ensureGlobal, globalDir, globalPackages } from "./globalstore";
 import { documentModule } from "./doc";
+import { applyCorrections, Count } from "./corrections";
+import { Confirmer, Prompter, terminalPrompter } from "./confirm";
 
 import * as os from "node:os";
 import { spawnSync } from "node:child_process";
-import { activeEnvironment, capabilitiesForRun, Environment, envCache, environmentCommand, initializeEnvironment, makeRunPolicy, noteOnce, requestedKind, RunPolicy, scopeRoot, switches } from "./environments";
+import { activeEnvironment, capabilitiesForRun, Environment, envCache, environmentCommand, initializeEnvironment, makeRunPolicy, requestedKind, RunPolicy, scopeRoot, switches } from "./environments";
 import { checkIsvCreation, ISV_ENTRY, receiveIsv, SandboxRun, startIsv } from "./isv";
 import type { HttpTransport } from "./isv-http";
 
@@ -36,7 +39,7 @@ function nativeCompiler(): { build(file: string, out: string, opts: { roots?: an
   }
 }
 
-export const VERSION = "0.3.0-alpha";
+export const VERSION = "0.4.0-alpha";
 
 const WELCOME = `Welcome to Mycel ${VERSION} — a friendly language for your first program and your hundredth.
 
@@ -75,6 +78,8 @@ packages (ply = the package manager; same CLI):
   ply install <pkg>      add a package after permission review (--yes for non-interactive use)   (ply install --py requests for another language: \`ply help install\`)
   ply install            install everything in ply.json (writes ply.lock)
   ply remove|update|why  remove / re-resolve / explain a dependency (same flags as install)
+  ply list               show installed packages (uninstall = remove, upgrade = update)
+  outside a project, ply installs for your user (~/.mycel/global) like pip; --global (-g) forces that
   ply publish            publish this package to the local registry
 
 Run mycel help run for run flags and permission switches.
@@ -101,6 +106,16 @@ Plain runs and opev enable every capability. Use them for code you trust.
   --max-memory-mb=<n>      set the worker heap cap
   --json                   print errors as JSON
 
+Corrections (applied in memory, shown one line each before the program runs; short forms in brackets):
+  --apply-correction                apply only the first suggested correction   (-ac)
+  --apply-correction-save           apply only the first, run, then save it     (-acs)
+  --apply-all-corrections           apply every suggested correction            (-aac)
+  --apply-all-corrections-save      apply all, run, then save the file; declined ones are never saved   (-aacs)
+  --dangerously-skip-confirmation   answer yes to every confirmation menu and print a warning   (-dsc)
+  A risky correction (changes behaviour, has 2+ candidates, deletes code) asks first: Apply "..."? [y/N].
+  With no terminal (CI, a pipe) a risky correction is not applied, it is listed and the exit code is 3.
+  \`mycel explain corrections\` has the full table.
+
 Without --isv or --opev, the active project environment applies.
 Old --allow-* flags are still accepted. Only env.json grants extra isv access.
 Put run flags after the file. Put dashed program arguments after --.
@@ -110,8 +125,14 @@ interface Parsed { cmd: string; pos: string[]; flags: Map<string, string | true>
 const runFlags = new Set<string>([
   ...switches, "native", "isv", "opev", "isolated", "json", "max-memory-mb", "max-steps", "max-seconds", "max-output", "max-string",
   "allow-all", "allow-read", "allow-write", "allow-net", "allow-listen", "allow-run",
+  "apply-correction", "apply-correction-save", "apply-all-corrections", "apply-all-corrections-save", "dangerously-skip-confirmation",
   "allow-env", "allow-pkg", "allow-java", "allow-control", "allow-screen", "allow-clipboard",
 ]);
+
+/** Short forms of the correction flags (the course teaches the full forms first). */
+const SHORT_FLAGS: Record<string, string> = {
+  "-ac": "apply-correction", "-acs": "apply-correction-save", "-aac": "apply-all-corrections", "-aacs": "apply-all-corrections-save", "-dsc": "dangerously-skip-confirmation",
+};
 
 function parseArgs(argv: string[]): Parsed {
   const flags = new Map<string, string | true>();
@@ -122,6 +143,7 @@ function parseArgs(argv: string[]): Parsed {
     const a = argv[i];
     if (a === "--") { rest = argv.slice(i + 1); break; }
     if (a === "-A") flags.set("allow-all", true);
+    else if (SHORT_FLAGS[a]) flags.set(SHORT_FLAGS[a], true);
     else if (a === "-o" && i + 1 < argv.length) flags.set("out", argv[++i]);
     else if (a.startsWith("--")) { const eq = a.indexOf("="); if (eq > 0) flags.set(a.slice(2, eq), a.slice(eq + 1)); else flags.set(a.slice(2), true); }
     else pos.push(a);
@@ -162,7 +184,7 @@ function limitsFromFlags(f: Map<string, string | true>) {
   return { maxSteps: num("max-steps") ?? Infinity, maxMillis: secs ? secs * 1000 : Infinity, maxOutputBytes: num("max-output") ?? Infinity, ...(num("max-string") ? { maxStringLength: num("max-string") } : {}) };
 }
 
-interface Target { file: string; text: string; opts: Pick<RunOptions, "file" | "roots" | "packages" | "entryName" | "foreign" | "codeRoots" | "packageDenials" | "legacyWords" | "inclusiveRanges">; project?: Project }
+interface Target { file: string; text: string; opts: Pick<RunOptions, "file" | "roots" | "packages" | "globalPackages" | "globalDenials" | "entryName" | "foreign" | "codeRoots" | "packageDenials" | "legacyWords" | "inclusiveRanges">; project?: Project }
 function target(file: string | undefined, env?: Environment, policy?: RunPolicy, root?: string): Target {
   const project = findProject(file ? path.dirname(path.resolve(file)) : process.cwd());
   const f = file ? path.resolve(file) : project?.main;
@@ -187,8 +209,13 @@ function target(file: string | undefined, env?: Environment, policy?: RunPolicy,
   const foreign = readForeign(store ?? path.dirname(f), !store);
   if (env) foreign.cacheDir = path.join(envCache(env.dir), "bindings");
   foreign.policy = policy;
+  // M8: user-global packages resolve after the project/env (modules.ts); an isv stays isolated from them.
+  const gdir = globalDir();
+  const globals = policy?.kind === "isv" ? {} : globalPackages(gdir);
+  const global = Object.keys(globals).length ? { globalPackages: globals,
+    ...(policy ? { globalDenials: packageDenials(gdir, globals, policy, codeRoots) } : {}) } : {};
   return { file: f, text: fs.readFileSync(f, "utf8"), project,
-    opts: { file: rel.startsWith("..") ? f : rel, roots, packages, entryName, foreign, codeRoots,
+    opts: { file: rel.startsWith("..") ? f : rel, roots, packages, ...global, entryName, foreign, codeRoots,
       legacyWords: project?.manifest.legacyWords,
       inclusiveRanges: project?.manifest.ranges === "inclusive",
       packageDenials: policy && store ? packageDenials(store, packages ?? {}, policy, codeRoots) : undefined } };
@@ -218,8 +245,30 @@ function packageDenials(store: string, packages: Record<string, string>, policy:
   return Object.fromEntries(denials);
 }
 
+/** `-ac` first only, `-acs` first and save, `-aac` all, `-aacs` all and save; the strongest one given wins. */
+function correctionMode(f: Map<string, string | true>): { count: Count; save: boolean } | undefined {
+  if (f.has("apply-all-corrections-save")) return { count: "all", save: true };
+  if (f.has("apply-all-corrections")) return { count: "all", save: false };
+  if (f.has("apply-correction-save")) return { count: "first", save: true };
+  if (f.has("apply-correction")) return { count: "first", save: false };
+  return undefined;
+}
+
 /** After compiler errors: one line naming `mycel explain <code>` (Rust's "try rustc --explain"). */
+/** The retired `translate` command. Name the package runtime that matches the file's language, so the
+ *  person copies a command that works. Java packages are Maven `group:artifact` names, not a file's class names. */
+function translatorRetiredMessage(file: string): string {
+  const head = "The file translator was removed.";
+  const ext = path.extname(file).toLowerCase();
+  if (ext === ".java") return `${head} Use Maven packages instead: \`ply install group:artifact --java\` (e.g. \`ply install com.google.code.gson:gson --java\`).`;
+  if ([".js", ".mjs", ".cjs", ".ts"].includes(ext)) return `${head} Use npm packages instead: \`ply install <pkg> --npm\` (e.g. \`ply install lodash --npm\`).`;
+  if (ext === ".py") return `${head} Use Python packages directly with \`ply install <pkg> --python\`.`;
+  return `${head} Use \`ply install <pkg> --python\`, \`--npm\` or \`group:artifact --java\` for the package's language.`;
+}
+
 function printHint(ds: { code: string; severity: string }[]) {
+  // Owner 10 Dec: tips are annoying. The "help: mycel explain <code>" footer shows only with MYCEL_HINTS=1.
+  if (process.env.MYCEL_HINTS !== "1") return;
   const h = explainHint(ds.filter((d) => d.severity === "error").map((d) => d.code));
   if (h) console.error("\n" + h);
 }
@@ -264,13 +313,13 @@ const stdinReader = () => {
 };
 
 // A packaged host may omit the source SDK used by JavaScript exports.
-export async function main(argv: string[], options: { buildRuntime?: string | null } = {}, sandbox?: { run: SandboxRun; http: HttpTransport }): Promise<number> {
+export async function main(argv: string[], options: { buildRuntime?: string | null; prompter?: Prompter } = {}, sandbox?: { run: SandboxRun; http: HttpTransport }): Promise<number> {
   // `mycel hello.myc [args]` runs the file, like `python hello.py` (no `run` needed)
   if (argv[0] && isSrc(argv[0])) {
     const tail = argv.slice(1);
     const split = tail.indexOf("--");
     const before = split < 0 ? tail : tail.slice(0, split);
-    const isFlag = (v: string) => v === "-A" || (v.startsWith("--") && (v.includes("=") || runFlags.has(v.slice(2))));
+    const isFlag = (v: string) => v === "-A" || !!SHORT_FLAGS[v] || (v.startsWith("--") && (v.includes("=") || runFlags.has(v.slice(2))));
     const args = before.filter((v) => !isFlag(v)).concat(split < 0 ? [] : tail.slice(split + 1));
     argv = ["run", argv[0], ...before.filter(isFlag), "--", ...args];
   }
@@ -319,13 +368,34 @@ export async function main(argv: string[], options: { buildRuntime?: string | nu
           }
           const policy = sandbox?.run.policy ?? makeRunPolicy(a.flags, selected);
           if (!sandbox) {
-            if (!selected) noteOnce("env-tip-v1", "Tip: create a Mycel environment with myc env new <name> --isv or --opev.");
-            if ([...a.flags.keys()].some((k) => k.startsWith("allow-")))
-              noteOnce("legacy-allow-tip-v1", "Note: --allow-* flags are accepted for compatibility and are no longer needed. isv grants come from env.json.");
+            // Owner 10 Dec: no tips. The env tip and the legacy --allow-* note are gone; old flags stay accepted silently.
+            if (selected?.kind === "isv" && correctionMode(a.flags)) throw new PlyError("corrections (-ac, -aac, -aacs) rewrite source, which an isv run may not do; use a plain or opev run");
             if (selected?.kind === "isv")
               return await startIsv({ root, cwd: fs.realpathSync(process.cwd()), env: selected, policy, argv: ["run", ...(a.pos[0] ? [path.resolve(a.pos[0])] : []), ...[...a.flags].map(([key, val]) => "--" + key + (val === true ? "" : "=" + val)), "--", ...a.rest] });
           }
           const t = target(a.pos[0], selected, policy, root);
+          const corrections = correctionMode(a.flags);
+          let saveCorrected: (() => void) | undefined;
+          if (corrections) {
+            if (a.flags.has("native")) throw new PlyError("corrections (-ac, -aac, -aacs) need the JavaScript run; leave out --native");
+            const confirm = new Confirmer(options.prompter ?? terminalPrompter(), a.flags.has("dangerously-skip-confirmation"));
+            confirm.warnIfSkipping();
+            const cr = await applyCorrections({ text: t.text, file: t.opts.file!, count: corrections.count, confirm, say: (l) => console.error(l),
+              check: (text) => check({ source: text, ...t.opts }).diagnostics });
+            if (!cr.applied.length && !cr.declined.length && !cr.refused.length) console.error("no corrections to apply");
+            if (cr.refused.length) {
+              console.error(`${cr.refused.length} risky correction(s) were NOT applied (no terminal to ask; add -dsc to apply without asking):`);
+              for (const c of cr.refused) console.error(`  line ${c.line}: ${c.from.replace(/\s+/g, " ").trim()} -> ${c.to.replace(/\s+/g, " ").trim()} (${c.label}, risky)`);
+              console.error("nothing was run");
+              return 3;
+            }
+            if (cr.text !== t.text) {
+              const original = t.text;
+              t.text = cr.text;
+              if (corrections.save) saveCorrected = () => { writeFixedFile(t.file, original, cr.text); console.error(`saved ${t.opts.file} (${cr.applied.length} correction(s))`); };
+            }
+          }
+          try {
           if (a.flags.has("native")) {
             const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "mycel-run-native-"));
             try {
@@ -368,6 +438,7 @@ export async function main(argv: string[], options: { buildRuntime?: string | nu
           if (!r.ok) printFailure(r, json);
           else for (const w of r.taskErrors) console.error("unobserved task error:\n" + w);
           return r.ok ? 0 : 1;
+          } finally { saveCorrected?.(); }
         } finally { if (disposable) fs.rmSync(disposable, { recursive: true, force: true }); }
       }
       case "check": {
@@ -478,9 +549,10 @@ export async function main(argv: string[], options: { buildRuntime?: string | nu
         console.log(`created ${a.pos[0]}/ — try:\n  cd ${a.pos[0]} && mycel run && mycel test`);
         return 0;
       }
-      case "add": case "install": case "remove": case "update": case "why": return await pkgCommand(a.cmd, argv.slice(1));
+      case "add": case "install": case "remove": case "update": case "why":
+      case "uninstall": case "upgrade": case "list": return await pkgCommand(a.cmd, argv.slice(1));
       case "translate":
-        console.error("The file translator was removed. Use Python packages directly with `ply install <pkg> --python`.");
+        console.error(translatorRetiredMessage(a.pos[0] ?? ""));
         return 2;
       case "publish": {
         const root = findProject(process.cwd())?.root;
@@ -492,7 +564,7 @@ export async function main(argv: string[], options: { buildRuntime?: string | nu
         return 0;
       }
       default:
-        { const near = closest(a.cmd, ["run", "env", "check", "test", "build", "migrate", "fix", "fmt", "repl", "new", "init", "doc", "emit", "explain", "help", "install", "remove", "update", "why", "publish"]); console.error(`mycel: unknown command "${a.cmd}"${near ? ` — did you mean \`${near}\`?` : ""} (see \`mycel help\`)`); }
+        { const near = closest(a.cmd, ["run", "env", "check", "test", "build", "migrate", "fix", "fmt", "repl", "new", "init", "doc", "emit", "explain", "help", "install", "remove", "update", "why", "publish", "list", "uninstall", "upgrade"]); console.error(`mycel: unknown command "${a.cmd}"${near ? ` — did you mean \`${near}\`?` : ""} (see \`mycel help\`)`); }
         return 2;
     }
   } catch (e) {
@@ -504,18 +576,12 @@ export async function main(argv: string[], options: { buildRuntime?: string | nu
 
 /** Type-check every module under src/ (libraries have no main file). */
 /** `ply install|remove|update|why [--<lang>] [packages]` (WO111 item 9; table in pkgflags.ts). */
-async function approveInstall(name: string, caps: Capabilities, yes: boolean): Promise<void> {
+async function approveInstall(name: string, caps: Capabilities, yes: boolean, confirm: Confirmer): Promise<void> {
   console.log(`${name} declares capabilities: ${JSON.stringify(caps)}`);
   if (yes) return;
-  if (!process.stdin.isTTY) throw new PlyError("E0704: package install needs consent; review these capabilities and repeat with --yes");
-  const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    const answer = await new Promise<string>((resolve) => {
-      prompt.once("close", () => resolve(""));
-      prompt.question(`Allow ${name} to use these capabilities? [y/N] `, resolve);
-    });
-    if (!/^y(?:es)?$/i.test(answer.trim())) throw new PlyError("E0704: package install was declined");
-  } finally { prompt.close(); }
+  const answer = await confirm.yesNo(`Allow ${name} to use these capabilities?`);
+  if (answer === "unavailable") throw new PlyError("E0704: package install needs consent; review these capabilities and repeat with --yes");
+  if (answer === "no") throw new PlyError("E0704: package install was declined");
 }
 
 const opaqueCapabilities: Capabilities = {
@@ -524,13 +590,24 @@ const opaqueCapabilities: Capabilities = {
 };
 
 async function pkgCommand(cmd: string, args: string[]): Promise<number> {
+  cmd = cmd === "uninstall" ? "remove" : cmd === "upgrade" ? "update" : cmd;
+  args = args.map((x) => (x === "-dsc" ? "--dangerously-skip-confirmation" : x));
+  // M8: --global / -g forces the user's global store even inside a project
+  const forceGlobal = args.some((x) => x === "--global" || x === "-g");
+  args = args.filter((x) => x !== "--global" && x !== "-g");
   const req: PkgRequest = parsePkgArgs(cmd === "add" ? "install" : cmd, args);
   if (cmd === "add" && !req.packages.length) throw new PlyError("usage: ply install <package>  (or ply install --<lang> <package>, see `ply help install`)");
-  const root = findProject(process.cwd())?.root;
-  if (!root) throw new PlyError("no ply.json found: run this inside a project (`mycel new <name>` makes one)");
-  const env = activeEnvironment(fs.realpathSync(root));
+  let root = forceGlobal ? undefined : findProject(process.cwd())?.root;
+  let env = root ? activeEnvironment(fs.realpathSync(root)) : undefined;
+  if (!root && !forceGlobal) {
+    // an environment selected in a folder with no ply.json is still an environment: install into it, not globally
+    env = activeEnvironment(scopeRoot());
+    if (env) { root = env.dir; if (!fs.existsSync(path.join(root, "ply.json"))) writeManifest(root, { name: "environment", version: "0.0.0" }); }
+  }
+  const confirm = new Confirmer(terminalPrompter(), args.includes("--dangerously-skip-confirmation") || args.includes("-dsc"));
+  const approve = (name: string, caps: Capabilities) => approveInstall(name, caps, args.includes("--yes"), confirm);
+  if (!root) return await globalCommand(cmd, req, { offline: args.includes("--offline"), approve });
   const store = env?.dir ?? root;
-  const approve = (name: string, caps: Capabilities) => approveInstall(name, caps, args.includes("--yes"));
   if (req.runtime) return await foreignCommand(cmd, req, store, approve);
   const installOptions = { offline: args.includes("--offline"), store, approve };
   const withHint = async (f: () => Promise<void>) => { try { await f(); } catch (e) { if (e instanceof PlyError && /not found in the registry/.test(e.message)) throw new PlyError(`${e.message}\n  ${FOREIGN_HINT}`); throw e; } };
@@ -567,20 +644,110 @@ async function pkgCommand(cmd: string, args: string[]): Promise<number> {
       console.log(`updated: ${Object.entries(lock.packages).map(([n, e]) => `${n} ${e.version}`).join(", ") || "no packages"}`);
       return 0;
     }
-    default: { // why
-      if (!req.packages.length) throw new PlyError("usage: ply why <package>");
+    case "list": {
       const m = readManifest(root);
-      const lf = path.join(store, "ply.lock");
-      const lock = fs.existsSync(lf) ? JSON.parse(fs.readFileSync(lf, "utf8")) as { packages: Record<string, { version: string; dependencies?: Record<string, string> }> } : { packages: {} };
+      const lines = listLines(m, readLock(store));
+      console.log(lines.length ? `${m.name} packages:\n${lines.join("\n")}` : `no packages in ${m.name}`);
+      const g = Object.keys(globalPackages()).length;
+      if (g) console.log(`(${g} more installed for your user: ply list --global; this project does not see one it also installs)`);
+      return 0;
+    }
+    default: whyLines(root, store, req, readManifest(root).name); return 0;
+  }
+}
+
+/** `ply why`: which packages (or the manifest) need each named package. */
+function whyLines(root: string, store: string, req: PkgRequest, label: string): void {
+  if (!req.packages.length) throw new PlyError("usage: ply why <package>");
+  const m = readManifest(root);
+  const lf = path.join(store, "ply.lock");
+  const lock = fs.existsSync(lf) ? JSON.parse(fs.readFileSync(lf, "utf8")) as { packages: Record<string, { version: string; dependencies?: Record<string, string> }> } : { packages: {} };
+  for (const p of req.packages) {
+    const e = lock.packages[p.name];
+    if (!e) throw new PlyError(`"${p.name}" is not installed in ${label}`);
+    const by = Object.entries(lock.packages).filter(([, x]) => x.dependencies && p.name in x.dependencies).map(([n, x]) => `${n}@${x.version}`);
+    const direct = m.dependencies && p.name in m.dependencies ? [`${m.name} (ply.json: ${m.dependencies[p.name]})`] : [];
+    console.log(`${p.name}@${e.version} is needed by: ${[...direct, ...by].join(", ")}`);
+  }
+}
+
+/** `ply list` rows: Mycel packages from ply.lock (marking the ones ply.json asks for), then foreign ones from ply.json. */
+function listLines(m: ReturnType<typeof readManifest>, lock: ReturnType<typeof readLock>): string[] {
+  const rows = Object.entries(lock.packages ?? {}).sort(([a], [b]) => a.localeCompare(b))
+    .map(([n, e]) => `  ${n} ${e.version}${m.dependencies && n in m.dependencies ? "" : " (needed by another package)"}`);
+  for (const [rt, label] of [["python", "Python"], ["npm", "npm"], ["java", "Java"]] as const)
+    for (const [n, v] of Object.entries(m[rt] ?? {})) rows.push(`  ${n} ${v} (${label})`);
+  return rows;
+}
+
+/**
+ * M8: `ply install|remove|update|list|why` outside a project (or with --global) use the user's global store
+ * (globalstore.ts), the way `pip install` works for a beginner, minus pip's traps: no system directories, one
+ * version per package with a note when one is replaced, and foreign packages are refused here because they need a
+ * per-project toolchain (a venv / node_modules) — ply never installs into the system pip or npm.
+ */
+async function globalCommand(cmd: string, req: PkgRequest, opts: { offline: boolean; approve: (name: string, caps: Capabilities) => Promise<void> }): Promise<number> {
+  const dir = globalDir(), shown = displayDir(dir);
+  const where = `for your user (${shown})`;
+  if (req.runtime) {
+    const names = req.packages.map((p) => p.spec).join(" ") || "<package>";
+    throw new PlyError(`${runtimeLabel(req.runtime)} packages need a project of their own (ply keeps them in its own toolchain folder and never installs into the system ${req.runtime === "python" ? "pip" : req.runtime === "java" ? "Java" : "npm"}): run \`mycel new <name>\`, cd into it, then \`ply ${cmd === "add" ? "install" : cmd} --${req.flag} ${names}\`. Nothing was installed.`);
+  }
+  const exists = fs.existsSync(path.join(dir, "ply.json"));
+  const options = { offline: opts.offline, store: dir, approve: opts.approve };
+  const oneVersion = (e: unknown) => {
+    if (e instanceof PlyError && /conflicting requirements/.test(e.message))
+      throw new PlyError(`${e.message}\n  your user's global packages keep one version of each package; install these in separate projects (\`mycel new <name>\`) to pin different versions`);
+    throw e;
+  };
+  switch (cmd) {
+    case "add": case "install": {
+      if (!req.packages.length) {
+        if (!exists) throw new PlyError(`nothing to install: no ply.json here. \`ply install <package>\` installs one ${where}; \`mycel new <name>\` makes a project`);
+        const lock = await install(dir, options).catch(oneVersion);
+        console.log(`installed ${Object.keys(lock.packages).length} package(s) ${where}`);
+        return 0;
+      }
+      ensureGlobal(dir);
       for (const p of req.packages) {
-        const e = lock.packages[p.name];
-        if (!e) throw new PlyError(`"${p.name}" is not installed in ${m.name}`);
-        const by = Object.entries(lock.packages).filter(([, x]) => x.dependencies && p.name in x.dependencies).map(([n, x]) => `${n}@${x.version}`);
-        const direct = m.dependencies && p.name in m.dependencies ? [`${m.name} (ply.json: ${m.dependencies[p.name]})`] : [];
-        console.log(`${p.name}@${e.version} is needed by: ${[...direct, ...by].join(", ")}`);
+        const before = readLock(dir).packages?.[p.name]?.version;
+        try { await addDependency(dir, p.version ? `${p.name}@${p.version}` : p.name, options); }
+        catch (e) {
+          if (e instanceof PlyError && /not found in the registry/.test(e.message)) throw new PlyError(`${e.message}\n  ${FOREIGN_HINT}`);
+          oneVersion(e);
+        }
+        const after = readLock(dir).packages[p.name].version;
+        if (before && before !== after) console.log(`note: replaced ${p.name} ${before} with ${after}: your user keeps one version of each package (a project can pin its own)`);
+        console.log(`installed ${p.name} ${after} ${where}. In a project, run ply install there to pin it.`);
       }
       return 0;
     }
+    case "remove": {
+      if (!req.packages.length) throw new PlyError("usage: ply uninstall <package>");
+      const deps = exists ? readManifest(dir).dependencies ?? {} : {};
+      for (const p of req.packages) {
+        if (!(p.name in deps)) throw new PlyError(`"${p.name}" is not installed ${where} (installed: ${Object.keys(deps).join(", ") || "none"})`);
+        await removeDependency(dir, p.name, options);
+        delete deps[p.name];
+        console.log(`removed ${p.name} ${where}`);
+      }
+      return 0;
+    }
+    case "update": {
+      if (!exists) { console.log(`no packages installed ${where}`); return 0; }
+      const lock = await install(dir, options).catch(oneVersion);
+      console.log(`updated ${where}: ${Object.entries(lock.packages).map(([n, e]) => `${n} ${e.version}`).join(", ") || "no packages"}`);
+      return 0;
+    }
+    case "list": {
+      const lines = exists ? listLines(readManifest(dir), readLock(dir)) : [];
+      console.log(lines.length ? `installed ${where}:\n${lines.join("\n")}` : `no packages installed ${where}`);
+      return 0;
+    }
+    default:
+      if (!exists) throw new PlyError(`"${req.packages[0]?.name ?? ""}" is not installed ${where}`);
+      whyLines(dir, dir, req, `your user's packages (${shown})`);
+      return 0;
   }
 }
 

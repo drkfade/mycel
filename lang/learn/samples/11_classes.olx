@@ -1,4 +1,4 @@
-# A struct is an immutable value form
+# A record is an immutable value type
 record Point { let x: Int, y: Int }
 
 p1 = Point(x: 10, y: 20)

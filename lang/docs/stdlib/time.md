@@ -3,7 +3,7 @@
 ## nowMs
 
 ```mycel
-pub extern fn nowMs() -> Int
+public extern fn nowMs() -> Int
 ```
 
 Milliseconds since 1970-01-01 UTC.
@@ -11,7 +11,7 @@ Milliseconds since 1970-01-01 UTC.
 ## now
 
 ```mycel
-pub fn now() -> Float
+public fn now() -> Float
 ```
 
 Seconds since 1970-01-01 UTC, with fractions.
@@ -19,7 +19,7 @@ Seconds since 1970-01-01 UTC, with fractions.
 ## monotonicMs
 
 ```mycel
-pub extern fn monotonicMs() -> Float
+public extern fn monotonicMs() -> Float
 ```
 
 A monotonic clock in milliseconds, for measuring durations.
@@ -27,7 +27,7 @@ A monotonic clock in milliseconds, for measuring durations.
 ## iso
 
 ```mycel
-pub extern fn iso(ms: Int) -> String
+public extern fn iso(ms: Int) -> String
 ```
 
 ISO-8601 UTC text for a timestamp in milliseconds, e.g. 2026-11-01T12:00:00.000Z.
@@ -35,13 +35,13 @@ ISO-8601 UTC text for a timestamp in milliseconds, e.g. 2026-11-01T12:00:00.000Z
 ## parseIso
 
 ```mycel
-pub extern fn parseIso(text: String) -> Int?
+public extern fn parseIso(text: String) -> Int?
 ```
 
 ## Parts
 
 ```mycel
-pub struct Parts
+public record Parts
 ```
 
 year, month (1-12), day, hour, minute, second, weekday (0 = Sunday) in UTC.
@@ -49,13 +49,13 @@ year, month (1-12), day, hour, minute, second, weekday (0 = Sunday) in UTC.
 ## parts
 
 ```mycel
-pub extern fn parts(ms: Int) -> Parts
+public extern fn parts(ms: Int) -> Parts
 ```
 
 ## today
 
 ```mycel
-pub fn today() -> String
+public fn today() -> String
 ```
 
 Current UTC date as "YYYY-MM-DD", like Python's date.today().
@@ -63,7 +63,7 @@ Current UTC date as "YYYY-MM-DD", like Python's date.today().
 ## sleep
 
 ```mycel
-pub async fn sleep(seconds: Float)
+public async fn sleep(seconds: Float)
 ```
 
 Pause execution for the given seconds, like Python's time.sleep().
@@ -71,13 +71,13 @@ Pause execution for the given seconds, like Python's time.sleep().
 ## sleep
 
 ```mycel
-pub async fn sleep(seconds: Int)
+public async fn sleep(seconds: Int)
 ```
 
 ## Duration
 
 ```mycel
-pub struct Duration
+public record Duration: Comparable, Equatable
 ```
 
 A duration of time, like Python's datetime.timedelta.
@@ -112,64 +112,124 @@ fn toHours() -> Float
 fn toDays() -> Float
 ```
 
+#### +
+
+```mycel
+operator +(other: Duration) -> Duration
+```
+
+#### -
+
+```mycel
+operator -(other: Duration) -> Duration
+```
+
+#### <
+
+```mycel
+operator <(other: Duration) -> Bool => self.ms < other.ms
+```
+
+#### ==
+
+```mycel
+operator ==(other: Duration) -> Bool
+```
+
+#### *
+
+```mycel
+operator *(factor: Int) -> Duration
+```
+
+#### *
+
+```mycel
+operator *(factor: Float) -> Duration
+```
+
+#### /
+
+```mycel
+operator /(factor: Int) -> Duration
+```
+
+#### /
+
+```mycel
+operator /(factor: Float) -> Duration
+```
+
+#### /
+
+```mycel
+operator /(other: Duration) -> Float
+```
+
+## parse
+
+```mycel
+public fn parse(text: String) -> Int?
+```
+
 ## milliseconds
 
 ```mycel
-pub fn milliseconds(n: Int) -> Duration
+public fn milliseconds(n: Int) -> Duration
 ```
 
 ## seconds
 
 ```mycel
-pub fn seconds(n: Float) -> Duration
+public fn seconds(n: Float) -> Duration
 ```
 
 ## seconds
 
 ```mycel
-pub fn seconds(n: Int) -> Duration
+public fn seconds(n: Int) -> Duration
 ```
 
 ## minutes
 
 ```mycel
-pub fn minutes(n: Float) -> Duration
+public fn minutes(n: Float) -> Duration
 ```
 
 ## minutes
 
 ```mycel
-pub fn minutes(n: Int) -> Duration
+public fn minutes(n: Int) -> Duration
 ```
 
 ## hours
 
 ```mycel
-pub fn hours(n: Float) -> Duration
+public fn hours(n: Float) -> Duration
 ```
 
 ## hours
 
 ```mycel
-pub fn hours(n: Int) -> Duration
+public fn hours(n: Int) -> Duration
 ```
 
 ## days
 
 ```mycel
-pub fn days(n: Float) -> Duration
+public fn days(n: Float) -> Duration
 ```
 
 ## days
 
 ```mycel
-pub fn days(n: Int) -> Duration
+public fn days(n: Int) -> Duration
 ```
 
 ## format
 
 ```mycel
-pub fn format(ms: Int, formatStr: String) -> String
+public fn format(ms: Int, formatStr: String) -> String
 ```
 
 Format a millisecond timestamp using Python-style format tokens: %Y, %m, %d, %H, %M, %S, %F, %T.
@@ -177,7 +237,7 @@ Format a millisecond timestamp using Python-style format tokens: %Y, %m, %d, %H,
 ## format
 
 ```mycel
-pub fn format(formatStr: String = "%Y-%m-%d %H:%M:%S") -> String
+public fn format(formatStr: String = "%Y-%m-%d %H:%M:%S") -> String
 ```
 
 Format the current time with the given format string (defaults to "%Y-%m-%d %H:%M:%S").

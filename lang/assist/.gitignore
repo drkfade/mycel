@@ -1,0 +1,4 @@
+# M7: regenerable data and the optional weights stay out of git and out of any npm publish (owner: weights not bundled
+# until OK). Rebuild: node assist/build_corpus.mjs; node assist/build_gist.mjs; weights: assist/train.py. Hashes: the M7 report.
+data/*.jsonl
+weights/

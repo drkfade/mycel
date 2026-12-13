@@ -70,6 +70,10 @@ const OPS = [
 
 const ESC: Record<string, string> = { n: "\n", t: "\t", r: "\r", "0": "\0", "\\": "\\", '"': '"', "'": "'", $: "$", b: "\b" };
 
+// OPS grouped by first character, each group in OPS order (so the first match is the same one): the lexer tried every
+// operator at every operator position, which showed up in light-runtime profiles.
+const OPS_BY_FIRST = new Map<string, string[]>();
+for (const op of OPS) { const g = OPS_BY_FIRST.get(op[0]); if (g) g.push(op); else OPS_BY_FIRST.set(op[0], [op]); }
 const OPERAND_END_OPS = new Set([")", "]", "}"]);
 const OPERAND_KW = new Set(["true", "false", "nil", "self"]);
 const operandEnd = (k: Token) => k.k === "id" || k.k === "int" || k.k === "float" || k.k === "str" || k.k === "char" || (k.k === "op" && OPERAND_END_OPS.has(k.v)) || (k.k === "kw" && OPERAND_KW.has(k.v));
@@ -354,7 +358,7 @@ export function lex(src: Source, from = 0, to = src.text.length): Token[] {
     }
     if (c === "`") err(i, i + 1, "backtick strings are JavaScript — Mycel writes f\"...{x}...\" (an f before the quote)", "Mycel strings use double quotes", 'write f"a {x}"');
     let matched: string | undefined;
-    for (const op of OPS) if (t.startsWith(op, i)) { matched = op; break; }
+    for (const op of OPS_BY_FIRST.get(c) ?? []) if (t.startsWith(op, i)) { matched = op; break; }
     if (!matched) {
       err(i, i + 1, `unexpected character \`${c}\``, "this character is not part of Mycel syntax", /[“”‘’]/.test(c) ? "replace the typographic quote with a plain \" or '" : "remove it");
     }

@@ -2,36 +2,48 @@
 
 ## Level
 
-```ply
+```mycel
 enum Level { Debug, Info, Warn, Error }
+```
+
+## threshold
+
+```mycel
+var threshold = 1
 ```
 
 ## setLevel
 
-```ply
-pub fn setLevel(level: Level)
+```mycel
+public fn setLevel(level: Level)
+```
+
+## emit
+
+```mycel
+fn emit(rank: Int, tag: String, message: String)
 ```
 
 ## debug
 
-```ply
-pub fn debug(message: String)
+```mycel
+public fn debug(message: String)
 ```
 
 ## info
 
-```ply
-pub fn info(message: String)
+```mycel
+public fn info(message: String)
 ```
 
 ## warn
 
-```ply
-pub fn warn(message: String)
+```mycel
+public fn warn(message: String)
 ```
 
 ## error
 
-```ply
-pub fn error(message: String)
+```mycel
+public fn error(message: String)
 ```

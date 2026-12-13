@@ -22,7 +22,7 @@ export const datasets = [
     licence: "Made by a seeded script (lang/examples/tensor/tiny_gpt/make_names.py) for this project. No real person's name, free to use.",
   },
   {
-    id: "mycel_code", file: "mycel_code.txt", title: "Mycel programs", bytes: 55645, chars: 55645,
+    id: "mycel_code", file: "mycel_code.txt", title: "Mycel programs", bytes: 69234, chars: 69234,
     what: "The Mycel programs in this repository's lang/examples and lang/learn/samples folders, joined in order. Identical files are kept once. It has no // comments: the programs use # for comments.",
     produces: "Code-shaped lines with Mycel punctuation (let, fn, braces, f-strings). At 600 steps the samples are not yet valid programs.",
     licence: "The Mycel project's own example programs. Same licence as the example code in the repository (see lang/LICENSE). Owner to confirm before publishing.",

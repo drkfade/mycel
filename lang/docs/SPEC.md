@@ -159,6 +159,15 @@ missing cases.
 * **Exceptions**: `fail` any `Error` (class, subclasses are typed errors); `catch e: Sub` and catch-all `else e`. Stack captured at `fail`.
 * **Panics**: index out of range, nil force-unwrap, overflow, division by zero, failed cast, failed assert, stack
   overflow, and every limit. A panic **cannot be caught**; the host receives a typed failure with a stack trace.
+* **Fixing a program in place (corrections).** `mycel run app.myc -ac` applies the first suggested fix in memory, prints one line
+  for it (`line 3: prnt -> print (did you mean)`), and runs. `-aac` applies every suggested fix. `-acs` and `-aacs` also save the file;
+  a declined fix is never saved. A fix that changes behaviour is **risky**: a rewritten range, a choice between two or more names, or
+  deleted code. A terminal asks `Apply "..."? [y/N]`; with 2+ candidates you pick a number, or `s` to skip. With no terminal a risky fix
+  is listed, not applied, and the run exits with status 3. `-dsc` (`--dangerously-skip-confirmation`) answers yes to every menu and
+  prints a warning. Corrections are refused with `--isv` and `--native`. `mycel explain corrections` prints the table.
+  An optional correction model can rank the candidates when its weights are installed at `~/.mycel/models/m7-corrector.bin` (or
+  the path in `MYCEL_CORRECTOR`). The weights are not bundled and the model is off by default. Without them the rules decide. On its
+  held-out test set it did not reach its 85% target (84.78% on natural programs, 64.82% on the cluster split), so treat it as a preview.
 
 ## 7. Concurrency
 
@@ -177,6 +186,15 @@ A file is a module named by its path under `src/` (`src/models/user.olx` → `mo
 or `path:../dir`, installed flat into `ply_modules/` with `ply.lock` (SHA-256 integrity and capability consent).
 `ply publish` copies a package to the local registry (`$PLY_REGISTRY`, default `~/.ply/registry`); versions are immutable.
 
+**Installing for your user (no project)**: outside a project or environment, `ply install leftpad` installs for your user, the
+way `pip install` does, with no admin rights: `~/.mycel/global` on Mac and Linux (`$XDG_DATA_HOME/mycel/global` on Linux when
+set), `%LOCALAPPDATA%\Mycel\global` on Windows. `ply list`, `ply uninstall` (= `remove`) and `ply upgrade` (= `update`) work
+there too; `--global` / `-g` picks the user's packages from inside a project. Imports look in the project or environment first
+(its packages, then its own files), and only then in the user's packages, so a project's pinned version always wins. The
+user's packages keep one version each (installing another version replaces it and says so); for two versions, use two
+projects. Python, npm and Java packages are never installed for the user: they need a project, and ply never touches the
+system pip or npm.
+
 **Python, npm and Java packages**: `ply install requests --python` / `ply install lodash --npm` / `ply install group:artifact --java` (the runtime flag may
 stand anywhere among the arguments; two runtimes in one command are refused with both commands to type; Rust,
 Go and Swift flags are recognised and refused as "not supported yet"). ply.json lists exact versions under `python` /
@@ -184,6 +202,8 @@ Go and Swift flags are recognised and refused as "not supported yet"). ply.json 
 Imports use the module's real name: `import requests --python`, `import numpy as np --python`, `from requests import get --python`,
 `from java.util import ArrayList --java`, `import "@scope/pkg" as pkg --npm` (a name that is not an identifier is quoted and needs `as`).
 JDK classes (`java.*`, `javax.*`) and the Python standard library need no package install. Maven jars go in `.ply/java/`.
+Java classes are called like functions, with no `new`: `from java.util import ArrayList --java`, then `let xs = ArrayList()`,
+`LocalDate.of(2024, 2, 29)` for a static method, and `d.isLeapYear()` for an instance method. `new ArrayList()` is error E0101.
 Third-party bridge packages require install consent because they can run with the full power of the user's account. An isv also requires named bridge grants. Both the compiler's binding discovery and the runtime check bridge permission. Import errors are
 E0207 with the fix (installed under another name, wrong runtime, not installed). Each foreign module becomes a
 generated Mycel module whose functions return `Result<foreign.Value, Error>` (`foreign`).
@@ -231,3 +251,15 @@ An isv reads only the project and its own folder by default and writes inside it
 macOS uses Seatbelt through `sandbox-exec`. Linux uses bubblewrap with user, PID and network namespaces, selective file mounts and seccomp filtering of child process creation. Linux requires a compatible bubblewrap on x64 or arm64 with user namespaces enabled. Named executable and listener grants currently require macOS. Windows and other platforms without a backend refuse isv runs. Mycel will report an error if the sandbox fails to start.
 
 `ply install` displays new package capabilities and asks for consent. Non-interactive installs require `--yes` when consent is needed. Mycel packages declare capabilities in `ply.json` and additions need fresh approval. Foreign packages without a Mycel capability manifest are presented as account-level code. The active environment has its own `ply.lock`. Imports of older installs without consent ask you to reinstall.
+
+## 12. Runtime
+
+`mycel run file.myc` (and `mycel file.myc`) runs on a **light runtime** on macOS and Linux: QuickJS-ng with a small host shim, a
+few megabytes in size. It uses less memory than the Node build. Compiled programs are cached in `~/.mycel/cache/lite` (set
+`MYCEL_CACHE_DIR` to move it, or `MYCEL_LITE_CACHE=0` to turn the cache off). On Windows, and for any command other than `run`
+(`build`, `test`, `--npm`, the REPL, the language server), Mycel uses the Node build.
+
+A program the light runtime cannot run in full (for example, an HTTP client call or SQLite) is handed to the Node build before it
+starts. Mycel prints one note line first. `MYCEL_LITE_QUIET=1` hides the note; `MYCEL_LITE=0` forces the Node build for every run.
+The two runtimes gave the same stdout, stderr and exit code on 156 sample programs in the differential test (`lang/lite/difftest.mjs`).
+

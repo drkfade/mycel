@@ -263,7 +263,7 @@ const EXTRA_GUIDES = {
     sampleFile: "03_collections.myc",
     sampleOut: "big=[6, 9, 8], doubled=[12, 18, 16], total=23\npens: 12\npads: 4\n0 true\n[12, 8]",
     habitFile: "05_habit_1.myc",
-    habitDiag: "error [E0101]: `foreach` — Mycel writes `for item in items { ... }`\n  --> 05_habit_1.myc:1:1\n  |\n1 | foreach x in [1, 2, 3] {\n  | ^^^^^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0101` explains this error with an example",
+    habitDiag: "error [E0101]: `foreach` — Mycel writes `for item in items { ... }`\n  --> 05_habit_1.myc:1:1\n  |\n1 | foreach x in [1, 2, 3] {\n  | ^^^^^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings",
     rows: [
       ["foreach x in items", "`foreach` — Mycel writes `for item in items { ... }`"],
       ["string / bool / double", "`string` — Mycel writes `String`; `bool` is `Bool`; `double` is `Float`"],
@@ -289,7 +289,7 @@ const EXTRA_GUIDES = {
     sampleFile: "02_basics.myc",
     sampleOut: "1 5.0",
     habitFile: "05_habit_1.myc",
-    habitDiag: "error [E0100]: `::` is Rust/C++ — Mycel writes `.` (`String.from`, `Color.Red`)\n  --> 05_habit_1.myc:1:4\n  |\n1 | std::cout << \"hi\"\n  |    ^\n  why: statements are separated by a newline or `;`\n  fix: put the next statement on its own line\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0100` explains this error with an example",
+    habitDiag: "error [E0100]: `::` is Rust/C++ — Mycel writes `.` (`String.from`, `Color.Red`)\n  --> 05_habit_1.myc:1:4\n  |\n1 | std::cout << \"hi\"\n  |    ^\n  why: statements are separated by a newline or `;`\n  fix: put the next statement on its own line\n\n1 error, 0 warnings",
     rows: [
       ["std::cout / Color::Red", "`::` is Rust/C++ — Mycel writes `.` (`String.from`, `Color.Red`)"],
       ["int x = 5; / double", "`int` is Java/C — Mycel writes `let x: Int = 5`; `double` is `Float`"],

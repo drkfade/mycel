@@ -1,0 +1,35 @@
+# Realistic script 2 (M9): 10k records in lists and maps: group, count, sort, top-k, string building.
+fn main() {
+  var people: [{String: Int}] = []
+  var seed = 12345
+  for i in 0..9999 {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    people.push({"id": i, "age": 18 + seed % 60, "city": seed % 37, "score": seed % 1000})
+  }
+  var byCity: {Int: [Int]} = {}
+  for p in people {
+    let c = p.get("city", 0)
+    var list = byCity.get(c, [])
+    list.push(p.get("score", 0))
+    byCity[c] = list
+  }
+  var best: [Int] = []
+  for (city, scores) in byCity {
+    var total = 0
+    for s in scores { total += s }
+    best.push((total // scores.length) * 100 + city)
+  }
+  let ranked = best.sorted().reversed()
+  var out: [String] = []
+  for k in ranked.take(5) { out.push(f"city {k % 100}: avg {k // 100}") }
+  print(out.join("\n"))
+  let adults = people.filter(p => p.get("age", 0) >= 30).map(p => p.get("score", 0))
+  var asum = 0
+  for a in adults { asum += a }
+  var words: {String: Int} = {}
+  for i in 0..9999 {
+    let w = f"w{i % 97}"
+    words[w] = words.get(w, 0) + 1
+  }
+  print(f"adults {adults.length}, sum {asum}, words {words.length}, w5 {words.get("w5", 0)}")
+}

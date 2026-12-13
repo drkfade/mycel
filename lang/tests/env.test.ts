@@ -109,15 +109,24 @@ test("unknown run flag assignments fail before executing, and -- passes them thr
   }
 });
 
-test("the retired file translator points both CLI names to the Python bridge", (t) => {
+test("the retired file translator names the package runtime for the file's language", (t) => {
   const f = fixture(t);
+  const cases: [string, RegExp][] = [
+    ["x.py", /file translator was removed.*ply install <pkg> --python/],
+    ["Main.java", /file translator was removed.*ply install group:artifact --java.*ply install com\.google\.code\.gson:gson --java/],
+    ["app.js", /file translator was removed.*ply install <pkg> --npm/],
+    ["app.ts", /file translator was removed.*ply install <pkg> --npm/],
+    ["data.txt", /file translator was removed.*--python.*--npm.*group:artifact --java/],
+  ];
   for (const name of ["mycel", "ply"]) {
-    const r = spawnCli(path.join(path.dirname(CLI), name), ["translate", "x.py"], {
-      cwd: f.root, encoding: "utf8", timeout: 10_000,
-    });
-    assert.equal(r.status, 2, r.stderr);
-    assert.equal(r.stdout, "");
-    assert.match(r.stderr, /file translator was removed.*ply install <pkg> --python/);
+    for (const [file, want] of cases) {
+      const r = spawnCli(path.join(path.dirname(CLI), name), ["translate", file], {
+        cwd: f.root, encoding: "utf8", timeout: 10_000,
+      });
+      assert.equal(r.status, 2, r.stderr);
+      assert.equal(r.stdout, "");
+      assert.match(r.stderr, want, `${name} translate ${file}`);
+    }
   }
   assert.doesNotMatch(f.ok("help"), /translate/);
 });
@@ -135,8 +144,8 @@ print(env.args())`);
   const first = f.call("main.myc", "--allow-all", "positional", "--", "--env=false");
   assert.equal(first.status, 0, first.stderr);
   assert.match(first.stdout, /synthetic secret[\s\S]*synthetic env[\s\S]*true[\s\S]*positional[\s\S]*--env=false/);
-  assert.match(first.stderr, /myc env new/);
-  assert.match(first.stderr, /--allow-\* flags are accepted/);
+  // Owner 10 Dec: no tips. Neither the env tip nor the legacy --allow-* note is printed, even the first time.
+  assert.doesNotMatch(first.stderr, /myc env new|flags are accepted|Tip:/);
   const second = f.call("main.myc", "--allow-all");
   assert.doesNotMatch(second.stderr, /myc env new|flags are accepted/);
   f.ok("env", "new", "trusted", "--opev");

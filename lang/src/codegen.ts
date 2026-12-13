@@ -95,7 +95,9 @@ class ModuleGen {
         if (!g) continue;
         body.push(this.mark(d.span) + `${g.mutable ? "let" : "const"} ${g.js} = ${d.stmt.init ? this.ex(d.stmt.init) : "null"};` + (this.live && d.stmt.init ? `\n$live(${this.lineOf(d.span)}, ${q(g.name)}, ${g.js});` : ""));
         getters.push(`get ${g.js}() { return ${g.js}; }`);
-        if (g.mutable) getters.push(`set ${g.js}(v) { ${g.js} = v; }`);
+        // the parameter must not be named like the global: `set v(v) { v = v; }` assigned the parameter to itself, so
+        // writes from another module (`import { v }` then `v = 2`, every REPL input) were silently lost
+        if (g.mutable) getters.push(`set ${g.js}($new) { ${g.js} = $new; }`);
       } else if (d.k === "test") {
         this.frames.push({ temps: 0, async: true, gen: false, selfJs: "this" });
         const bodyCode = this.block(d.body);
@@ -636,7 +638,9 @@ class ModuleGen {
       case "super": return "super";
       case "array": return `[${e.elems.map((x) => this.ex(x)).join(", ")}]`;
       case "set": return `new Set([${e.elems.map((x) => this.ex(x)).join(", ")}])`;
-      case "map": return `new Map([${e.entries.map((x) => `[${this.ex(x.key)}, ${this.ex(x.value)}]`).join(", ")}])`;
+      // new Map().set(k, v)...: the same entries in the same order as new Map([[k, v], ...]) without building pair
+      // arrays and iterating them (twice as fast on QuickJS, the light runtime)
+      case "map": return `new Map()${e.entries.map((x) => `.set(${this.ex(x.key)}, ${this.ex(x.value)})`).join("")}`;
       case "tuple": return e.elems.length ? `$t(${e.elems.map((x) => this.ex(x)).join(", ")})` : "undefined";
       case "unary": return this.unary(e);
       case "binary": return this.binary(e);

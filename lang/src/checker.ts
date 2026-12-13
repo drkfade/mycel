@@ -1,6 +1,6 @@
 import { VALUE_WORDS, TYPE_WORDS, MODULE_WORDS, VALUE_FIXES, TYPE_FIXES } from "./habits";
 import * as A from "./ast";
-import { Diagnostic, Span, closest, exactFix, tokenFix } from "./diag";
+import { Diagnostic, Span, closest, closestAll, exactFix, tokenFix } from "./diag";
 import { EXTRACT_KINDS } from "./extract";
 const EXTRACT_KINDS_ALL = new Set<string>(EXTRACT_KINDS);
 import {
@@ -31,8 +31,13 @@ export interface Ctx {
 export const JS_RESERVED = new Set(("break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof new null return super switch this throw true try typeof var void while with yield let static implements interface package private protected public await async arguments eval undefined NaN Infinity Object Array Map Set Promise Symbol BigInt Number String Boolean Error Math JSON Date RegExp Function globalThis process require module exports console constructor prototype __proto__ toString valueOf hasOwnProperty Reflect Proxy WeakMap WeakSet Atomics Buffer").split(" "));
 export const jsId = (n: string) => (JS_RESERVED.has(n) ? n + "_" : n);
 
-function nameFix(span: Span | undefined, current: string, replacement: string | undefined) {
-  return span && replacement !== undefined ? tokenFix(span.src, span.start, current, replacement) : undefined;
+/** "Did you mean" fix. `pool` is what `replacement` was picked from: every tied candidate is kept so a fix with 2+ is classed risky (diag.ts). */
+function nameFix(span: Span | undefined, current: string, replacement: string | undefined, pool?: Iterable<string>) {
+  const fix = span && replacement !== undefined ? tokenFix(span.src, span.start, current, replacement) : undefined;
+  if (!fix) return fix;
+  fix.kind = "name";
+  fix.alternatives = [replacement!, ...closestAll(current, pool ?? []).filter((c) => c !== replacement)];
+  return fix;
 }
 
 const PRIMS: Record<string, Ty> = { Int: T.Int, Float: T.Float, Bool: T.Bool, String: T.String, Char: T.Char, Void: T.Void, Never: T.Never, Any: T.Any };
@@ -175,7 +180,7 @@ export class Checker {
         if (phase === 2 && t) return true;                  // types were bound in phase 1
         if (!t && !f && !g) {
           const near = closest(member, [...mod.types.keys(), ...mod.fns.keys(), ...mod.globals.keys()]);
-          this.err(span, "E0202", `module ${modName} has no member \`${member}\``, { fix: nameFix(span, member, near), suggestion: near ? `did you mean \`${near}\`?` : `members of ${modName}: ${[...mod.types.keys(), ...mod.fns.keys(), ...mod.globals.keys()].filter((k) => this.isPub(mod, k)).join(", ") || "(none exported)"}` });
+          this.err(span, "E0202", `module ${modName} has no member \`${member}\``, { fix: nameFix(span, member, near, [...mod.types.keys(), ...mod.fns.keys(), ...mod.globals.keys()]), suggestion: near ? `did you mean \`${near}\`?` : `members of ${modName}: ${[...mod.types.keys(), ...mod.fns.keys(), ...mod.globals.keys()].filter((k) => this.isPub(mod, k)).join(", ") || "(none exported)"}` });
           return true;
         }
         if (!this.isPub(mod, member)) {
@@ -253,8 +258,9 @@ export class Checker {
           if (imp?.kind === "module" && te.path.length === 2) {
             const d = imp.mod.types.get(te.name);
             if (!d) {
-              const near = closest(te.name, [...imp.mod.types.keys()].filter((name) => this.isPub(imp.mod, name)));
-              return this.err(te.span, "E0211", `module ${imp.mod.name} has no type \`${te.name}\``, { suggestion: near ? `did you mean \`${near}\`?` : undefined, fix: nameFix(te.nameSpan, te.name, near) });
+              const pool = [...imp.mod.types.keys()].filter((name) => this.isPub(imp.mod, name));
+              const near = closest(te.name, pool);
+              return this.err(te.span, "E0211", `module ${imp.mod.name} has no type \`${te.name}\``, { suggestion: near ? `did you mean \`${near}\`?` : undefined, fix: nameFix(te.nameSpan, te.name, near, pool) });
             }
             if (!d.pub && imp.mod !== cx.mod) this.err(te.span, "E0203", `type \`${te.name}\` is private to module ${imp.mod.name}`, { suggestion: "mark it `pub`" });
             return this.instantiateDeclType(d, te, cx);
@@ -270,7 +276,7 @@ export class Checker {
           const cands = [...cx.tparams.keys(), ...Object.keys(PRIMS), ...cx.mod.types.keys(), ...[...cx.mod.imports].filter(([, b]) => b.kind === "type").map(([k]) => k), ...(this.prelude?.types.keys() ?? [])];
           const near = closest(te.name, cands);
           if (Object.prototype.hasOwnProperty.call(TYPE_WORDS, te.name)) return this.err(te.span, "E0211", TYPE_WORDS[te.name], { why: `no type named \`${te.name}\` exists in Mycel`, suggestion: "see `mycel help habits`", fix: nameFix(te.nameSpan, te.name, TYPE_FIXES.get(te.name)) });
-          return this.err(te.span, "E0211", `unknown type \`${te.name}\``, { why: "no type with this name is declared or imported in this module", fix: nameFix(te.nameSpan, te.name, near), suggestion: near ? `did you mean \`${near}\`?` : "declare it with class/struct/enum/interface, or import it" });
+          return this.err(te.span, "E0211", `unknown type \`${te.name}\``, { why: "no type with this name is declared or imported in this module", fix: nameFix(te.nameSpan, te.name, near, cands), suggestion: near ? `did you mean \`${near}\`?` : "declare it with class/struct/enum/interface, or import it" });
         }
         return this.instantiateDeclType(d, te, cx);
       }
@@ -1707,7 +1713,7 @@ export class Checker {
     if (this.innerImplicit.has(name)) return this.err(e.span, "E0352", `cannot find \`${name}\` here`, { why: `\`${name}\` was first set inside a \`{ ... }\` block, so it only exists inside that block`, suggestion: `set it before the block (e.g. \`${name} = 0\`), then change it inside` });
     if (name === "parent" && cx.cls?.base && !cx.inStatic) return this.err(e.span, "E0313", "`parent` must be followed by a member: `parent.method(...)` or `parent.new(...)`");
     if (name === "it") return this.err(e.span, "E0352", "`it` can only be used inside a `{ ... }` closure that takes one argument", { why: "`it` is the single argument of a closure written in braces, like `nums.map { it * 2 }`", suggestion: "put the code in braces where a function is expected, or name the argument: `{ x => x * 2 }`" });
-    return this.err(e.span, "E0352", `cannot find \`${name}\` in this scope`, { why: "no variable, function, type or import has this name here", fix: nameFix(e.span, name, near), suggestion: near ? `did you mean \`${near}\`?` : `declare it with \`let ${name} = ...\`${cx.mod.imports.size ? "" : ", or import it"}` });
+    return this.err(e.span, "E0352", `cannot find \`${name}\` in this scope`, { why: "no variable, function, type or import has this name here", fix: nameFix(e.span, name, near, [...cands, "true", "false", "nil"]), suggestion: near ? `did you mean \`${near}\`?` : `declare it with \`let ${name} = ...\`${cx.mod.imports.size ? "" : ", or import it"}` });
   }
 
   bareVariant(name: string): { decl: TypeDecl; v: VariantInfo } | undefined {
@@ -2306,7 +2312,7 @@ export class Checker {
     if (mod.types.has(n)) return this.err(e.span, "E0351", `\`${mod.name}.${n}\` is a type, not a value`, { suggestion: `construct it: ${mod.name}.${n}(...)` });
     const all = [...mod.fns.keys(), ...mod.globals.keys(), ...mod.types.keys()].filter((k) => this.isPub(mod, k));
     const near = closest(n, all);
-    return this.err(e.span, "E0202", `module ${mod.name} has no member \`${n}\``, { fix: nameFix(e.nameSpan, n, near), suggestion: near ? `did you mean \`${near}\`?` : `available: ${all.join(", ") || "(nothing exported)"}` });
+    return this.err(e.span, "E0202", `module ${mod.name} has no member \`${n}\``, { fix: nameFix(e.nameSpan, n, near, all), suggestion: near ? `did you mean \`${near}\`?` : `available: ${all.join(", ") || "(nothing exported)"}` });
   }
 
   private staticMember(decl: TypeDecl, e: Extract<A.Expr, { k: "member" }>, cx: Ctx): Ty {
@@ -2331,7 +2337,7 @@ export class Checker {
     const inst = decl.methods.has(n) || decl.fields.has(n);
     return this.err(e.span, "E0390", `${decl.name} has no static member \`${n}\``, {
       why: inst ? `\`${n}\` is an instance member; it needs a ${decl.name} value` : undefined,
-      fix: nameFix(e.nameSpan, n, near), suggestion: near ? `did you mean \`${decl.name}.${near}\`?` : cands.length ? `static members: ${cands.join(", ")}` : undefined,
+      fix: nameFix(e.nameSpan, n, near, cands), suggestion: near ? `did you mean \`${decl.name}.${near}\`?` : cands.length ? `static members: ${cands.join(", ")}` : undefined,
     });
   }
 
@@ -2397,7 +2403,7 @@ export class Checker {
     const near = closest(n, names);
     const hints: Record<string, string> = { size: "length", count: "length", len: "length", append: "push", add: "push", toUpperCase: "upper", toLowerCase: "lower", contains: "contains", keys: "keys", substr: "substring", includes: "contains", forEach: "forEach", strip: "trim", lstrip: "trimStart", rstrip: "trimEnd", startswith: "startsWith", endswith: "endsWith", items: "entries", sort: "sorted", extend: "append", find: "indexOf", splitlines: "lines", slice: "substring", padStart: "padLeft", padEnd: "padRight" };
     const alias = hints[n] && names.has(hints[n]) ? hints[n] : undefined;
-    return { why: `${show(ot)} does not have a field, property or method named \`${n}\``, fix: nameFix(e.nameSpan, n, near ?? alias), suggestion: near || alias ? `did you mean \`${near ?? alias}\`?` : names.size ? `available: ${[...names].slice(0, 14).join(", ")}${names.size > 14 ? ", ..." : ""}` : undefined };
+    return { why: `${show(ot)} does not have a field, property or method named \`${n}\``, fix: nameFix(e.nameSpan, n, near ?? alias, names), suggestion: near || alias ? `did you mean \`${near ?? alias}\`?` : names.size ? `available: ${[...names].slice(0, 14).join(", ")}${names.size > 14 ? ", ..." : ""}` : undefined };
   }
 
   private inferImplicit(e: Extract<A.Expr, { k: "implicit" }>, cx: Ctx, exp?: Ty): Ty {
@@ -2632,7 +2638,7 @@ export class Checker {
         if (i < 0) {
           if (isForeignKw) { extraKw.push(a); continue; }
           const near = closest(a.name, params.map((p) => p.name));
-          this.err(a.span, "E0402", `\`${name}\` has no parameter named \`${a.name}\``, { fix: nameFix(a.span, a.name, near), suggestion: near ? `did you mean \`${near}\`?` : `parameters: ${params.map((p) => p.name).join(", ")}` }); bad = true; continue;
+          this.err(a.span, "E0402", `\`${name}\` has no parameter named \`${a.name}\``, { fix: nameFix(a.span, a.name, near, params.map((p) => p.name)), suggestion: near ? `did you mean \`${near}\`?` : `parameters: ${params.map((p) => p.name).join(", ")}` }); bad = true; continue;
         }
         if (list[i]) { this.err(a.span, "E0403", `argument \`${a.name}\` is given twice`); bad = true; continue; }
         list[i] = a;
@@ -2813,7 +2819,7 @@ export class Checker {
       return this.resolveCall(e, e.args, cx, ctors.map((fn) => ({ fn, map: m })), undefined, exp, `${base.decl.name}.init`, "super-init", { decl: base.decl });
     }
     const cands = this.findMethods(base, c.name);
-    if (!cands.length) { e.args.forEach((a) => this.infer(a.value, cx)); return this.err(c.span, "E0390", `${base.decl.name} has no method \`${c.name}\``, { fix: nameFix(c.nameSpan, c.name, closest(c.name, base.decl.methods.keys())), suggestion: closest(c.name, [...base.decl.methods.keys()]) ? `did you mean \`${closest(c.name, [...base.decl.methods.keys()])}\`?` : undefined }); }
+    if (!cands.length) { e.args.forEach((a) => this.infer(a.value, cx)); return this.err(c.span, "E0390", `${base.decl.name} has no method \`${c.name}\``, { fix: nameFix(c.nameSpan, c.name, closest(c.name, base.decl.methods.keys()), base.decl.methods.keys()), suggestion: closest(c.name, [...base.decl.methods.keys()]) ? `did you mean \`${closest(c.name, [...base.decl.methods.keys()])}\`?` : undefined }); }
     return this.resolveCall(e, e.args, cx, cands, undefined, exp, c.name, "super-method", { decl: base.decl });
   }
 

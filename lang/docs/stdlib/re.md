@@ -2,48 +2,84 @@
 
 ## Match
 
-```ply
-pub struct Match
+```mycel
+public record Match
 ```
 
 ## Regex
 
-```ply
-pub extern class Regex
+```mycel
+public extern class Regex
 ```
 
 #### compile
 
-```ply
-static fn compile(pattern: String, flags: String = "") -> Result<Regex, Error>
+```mycel
+shared fn compile(pattern: String, flags: String = "") -> Result<Regex, Error>
 ```
 
 #### isMatch
 
-```ply
+```mycel
 fn isMatch(text: String) -> Bool
 ```
 
 #### find
 
-```ply
+```mycel
 fn find(text: String) -> Match?
 ```
 
 #### findAll
 
-```ply
+```mycel
 fn findAll(text: String) -> [Match]
 ```
 
 #### replace
 
-```ply
+```mycel
 fn replace(text: String, with: String) -> String
 ```
 
 #### split
 
-```ply
+```mycel
 fn split(text: String) -> [String]
+```
+
+## compile
+
+```mycel
+public fn compile(pattern: String, flags: String = "") -> Result<Regex, Error>
+```
+
+## isMatch
+
+```mycel
+public fn isMatch(pattern: String, text: String, flags: String = "") -> Bool
+```
+
+## find
+
+```mycel
+public fn find(pattern: String, text: String, flags: String = "") -> Match?
+```
+
+## findAll
+
+```mycel
+public fn findAll(pattern: String, text: String, flags: String = "") -> [Match]
+```
+
+## replace
+
+```mycel
+public fn replace(pattern: String, text: String, with: String, flags: String = "") -> String
+```
+
+## split
+
+```mycel
+public fn split(pattern: String, text: String, flags: String = "") -> [String]
 ```

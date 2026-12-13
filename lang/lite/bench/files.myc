@@ -1,0 +1,34 @@
+# Realistic script 1 (M9): read a JSON file, aggregate, write a JSON report and a text summary, read it back.
+import fs
+import json
+
+fn main() {
+  let text = fs.readText("orders.json").unwrap()
+  let data = json.parse(text).unwrap()
+  var totals: {String: Float} = {}
+  var counts: {String: Int} = {}
+  var items = 0
+  for order in data["orders"].asArray else [] {
+    let who = order["customer"].asString else "?"
+    var sum = 0.0
+    for it in order["items"].asArray else [] {
+      sum += (it["qty"].asFloat else 0.0) * (it["price"].asFloat else 0.0)
+      items += 1
+    }
+    totals[who] = totals.get(who, 0.0) + sum
+    counts[who] = counts.get(who, 0) + 1
+  }
+  let names = totals.keys.sorted()
+  var report: {String: json.Json} = {}
+  var lines: [String] = []
+  for n in names {
+    let cents = (totals.get(n, 0.0) * 100.0).round() / 100.0
+    report[n] = json.Json.Obj({"orders": json.Json.Num(counts.get(n, 0).toFloat()), "total": json.Json.Num(cents)})
+    lines.push(f"{n}: {counts.get(n, 0)} orders, {cents}")
+  }
+  fs.writeText("report.json", json.pretty(json.Json.Obj(report))).unwrap()
+  fs.writeText("summary.txt", lines.join("\n") + "\n").unwrap()
+  let back = fs.readText("summary.txt").unwrap()
+  print(f"{items} items in {data["orders"].length} orders")
+  print(back)
+}

@@ -1,7 +1,7 @@
 # Mycel
 
 A friendly, typed programming language for your first program and your hundredth. It compiles to sandboxed
-JavaScript and runs on Node (no runtime dependencies). Programs run with `mycel` (or the short alias `myc`: `myc hello.myc`); packages install with `ply` (like
+JavaScript and runs on a light runtime (QuickJS-ng) on macOS and Linux, or on Node (no runtime dependencies). Programs run with `mycel` (or the short alias `myc`: `myc hello.myc`); packages install with `ply` (like
 Python's `pip`). Source files are `.myc`; `.olx` files work everywhere too. (Mycel was called Ply until 2026-11-06.)
 
 ```mycel
@@ -11,10 +11,10 @@ print("hi")
 That is a whole program. A bigger one:
 
 ```mycel
-enum Shape { Circle(r: Float), Rect(w: Float, h: Float) }
+choice Shape { Circle(r: Float), Rect(w: Float, h: Float) }
 
 fn area(s: Shape) -> Float {
-  return match s {
+  return when s {
     .Circle(r) => 3.14159 * r * r
     .Rect(w, h) => w * h
   }
@@ -26,8 +26,8 @@ for s in [Shape.Circle(r: 1.0), Shape.Rect(w: 2.0, h: 3.0)] { print(f"{area(s):.
 * **Readable from any first language.** Python's `and`/`or`/`not`, `print(a, b)`, f-strings and `for i, x in xs`
   work as-is; habits from Python, JS/TS, Java, Go, Rust and Swift that don't fit get an error naming the habit and the
   Mycel spelling ("`elif` is Python — Mycel writes `else if`"); see `docs/HABITS.md`.
-* **Safe types without ceremony.** `let`/`var`, inference, optionals (`T?`), `Result<T, E>` with `?`, enums with
-  payloads and exhaustive `match`, generics, classes/structs/interfaces, extensions, generators, `async`/`await`.
+* **Safe types without ceremony.** `let`/`var`, inference, optionals (`T?`), `Result<T, E>` with `?`, choices with
+  payloads and exhaustive `when`, generics, classes, records (`record`) and contracts (`contract`), extensions, generators, `async`/`await`.
 * **Errors that say what to type.** Every error says what, where, why and how to fix it, in text and as JSON
   (`mycel check --json`: `code`, `line`, `col`, `message`, `why`, `suggestion`).
 * **Choose how a script runs.** A plain CLI run or opev enables files, network, subprocesses, environment-variable
@@ -42,7 +42,7 @@ Standalone builds bundle Node. To build and run from a source checkout, use Node
 cd lang
 npm install             # TypeScript and Node types are development dependencies only
 npm run build            # tsc → dist/ (bin/mycel builds on first use too)
-bin/mycel --version      # mycel 0.3.0-alpha
+bin/mycel --version      # mycel 0.4.0-alpha
 bin/myc hello.myc        # short alias of mycel (runs a file directly)
 ```
 
@@ -52,6 +52,7 @@ bin/mycel new shop && cd shop      # project: ply.json, src/main.myc, tests/
 ../bin/mycel test                  # every  test "name" { ... }  block in src/ and tests/
 ../bin/mycel check --json          # type-check only, diagnostics as JSON
 ../bin/mycel fmt                   # canonical formatting (idempotent; --check for CI; --fix rewrites old "${x}")
+../bin/mycel run app.myc --apply-all-corrections   # apply the suggested fixes in memory (shown line by line), then run; -ac = first only, -aac = all, -aacs = all + save; -dsc answers yes to every question
 ../bin/mycel build                 # build/shop.js, runs with: node build/shop.js
 ../bin/mycel doc --out=docs        # Markdown from signatures and ## comments
 ../bin/mycel repl                  # interactive session (:type, :reset, :help)
@@ -65,8 +66,8 @@ See [environments and run flags](docs/ENVIRONMENTS.md).
 
 ## Standalone builds
 
-The [0.3.0 alpha downloads](https://ol1x.xyz/mycel/download/) cover macOS 13.5+
-on Apple Silicon, Windows 10/11 x64, and Linux x64 and arm64.
+The [0.4.0 alpha downloads](https://ol1x.xyz/mycel/download/) cover macOS 13.5+
+on Apple Silicon, Windows 10/11 x64, and Linux x64 and arm64. On macOS and Linux, `mycel run` uses the QuickJS-ng light runtime (a few MB of memory) and hands a program to the bundled `mycel-node` runtime when the light runtime cannot run it; `MYCEL_LITE=0` forces Node.
 See [Linux builds](release/LINUX.md) and [Windows builds](release/WINDOWS.md).
 
 Windows PowerShell install:
@@ -81,6 +82,18 @@ Windows with Node 24 installed, use `bin\mycel.cmd`, `bin\myc.cmd` and `bin\ply.
 (or `node bin/mycel`, `node bin/myc` and `node bin/ply`).
 
 ## Packages
+
+Outside a project, `ply install <package>` installs a Mycel package for your user
+(`~/.mycel/global`, or `%LOCALAPPDATA%\Mycel\global` on Windows), like `pip install`.
+Any `mycel run` can then import it. Inside a project, `ply install` pins the package
+in that project's `ply.json`, and the project's version always wins. `ply list`,
+`ply uninstall` and `ply upgrade` work in both places; add `--global` (`-g`) to use
+your user's packages from inside a project.
+
+```sh
+ply install leftpad      # outside a project: for your user
+ply list
+```
 
 Install and import Python and npm packages by their module names. Java classes
 use a JDK, and Maven packages install with `ply install group:artifact --java`.

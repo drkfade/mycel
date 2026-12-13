@@ -16,7 +16,11 @@ const cwd = path.join(root, 'fresh project café');
 const home = path.join(root, 'home');
 const bin = path.join(root, 'bin');
 for (const d of [cwd, home, bin]) fs.mkdirSync(d);
-for (const name of ['mycel', 'myc', 'ply']) fs.copyFileSync(path.join(path.dirname(input), name), path.join(bin, name));
+const version = JSON.parse(fs.readFileSync(path.join(here, '../package.json'), 'utf8')).version;
+for (const name of ['mycel', 'mycel-node', 'myc', 'ply']) {
+  const src = path.join(path.dirname(input), name);
+  if (fs.existsSync(src)) fs.copyFileSync(src, path.join(bin, name));
+}
 const mycel = path.join(bin, 'mycel');
 const myc = path.join(bin, 'myc');
 const ply = path.join(bin, 'ply');
@@ -44,8 +48,8 @@ try {
   }
   console.log('PASS artifact scanner: 4 contamination probes rejected');
   run('no Node on PATH', ['-c', 'command -v node'], { command: '/bin/sh', status: 1, output: '' });
-  run('version', ['--version'], { output: 'mycel 0.3.0-alpha\n' });
-  run('welcome', [], { output: /Welcome to Mycel 0\.3\.0-alpha/ });
+  run('version', ['--version'], { output: `mycel ${version}\n` });
+  run('welcome', [], { output: new RegExp(`Welcome to Mycel ${version.replace(/\./g, '\\.')}`) });
   source('hello.myc', 'print("hi")\n');
   run('hello shorthand', ['hello.myc'], { output: 'hi\n' });
   source('words.myc', 'let total = 42\nshow total\nvar xs = [1, 2, 3]\nxs.swap()\nprint(xs, 10 *% 200, 20%)\ntry { fail Error("x") } else e { print("caught") }\n');
@@ -53,7 +57,7 @@ try {
   source('ranges.myc', 'for i in 1..3 { write(f"{i} ") }\nprint("")\nprint((5..1).length, (-2..2).length)\nlet ys = ["a", "b"]\nfor i in ys.indices { write(f"{i} ") }\nprint("")\nfor i in 1..=2 { write(f"{i} ") }\nprint("")\n');
   run('0.3.0 inclusive ranges: 1..3 is 1 2 3, empty when a > b, list.indices, old ..=', ['ranges.myc'], { output: '1 2 3 \n0 5\n0 1 \n1 2 \n' });
   run('--native explains itself in the downloads', ['run', '--native', 'hello.myc'], { status: 1, error: /not part of the standalone downloads/ });
-  run('myc alias version', ['--version'], { command: myc, output: 'mycel 0.3.0-alpha\n' });
+  run('myc alias version', ['--version'], { command: myc, output: `mycel ${version}\n` });
   run('myc alias hello', ['hello.myc'], { command: myc, output: 'hi\n' });
   run('new demo', ['new', 'demo'], { output: /created demo/ });
   const demo = path.join(cwd, 'demo');

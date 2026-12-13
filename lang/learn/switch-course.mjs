@@ -66,17 +66,17 @@ export const SWITCH_LANGS = [
           {
             label: "def instead of fn",
             file: "05_habit_1.myc",
-            diag: "error [E0101]: `def` is Python — Mycel writes `fn name(args) { ... }`\n  --> 05_habit_1.myc:1:1\n  |\n1 | def double(x):\n  | ^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0101` explains this error with an example"
+            diag: "error [E0101]: `def` is Python — Mycel writes `fn name(args) { ... }`\n  --> 05_habit_1.myc:1:1\n  |\n1 | def double(x):\n  | ^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings"
           },
           {
             label: "elif instead of else if",
             file: "05_habit_2.myc",
-            diag: "error [E0101]: `elif` is Python — Mycel writes `else if`\n  --> 05_habit_2.myc:5:1\n  |\n5 | elif score >= 70 {\n  | ^^^^\n  why: this word comes from another language\n  fix: write `else if`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0101` explains this error with an example"
+            diag: "error [E0101]: `elif` is Python — Mycel writes `else if`\n  --> 05_habit_2.myc:5:1\n  |\n5 | elif score >= 70 {\n  | ^^^^\n  why: this word comes from another language\n  fix: write `else if`\n\n1 error, 0 warnings"
           },
           {
             label: "True instead of true",
             file: "05_habit_3.myc",
-            diag: "error [E0352]: `True` is Python — Mycel writes `true`\n  --> 05_habit_3.myc:1:12\n  |\n1 | let flag = True\n  |            ^^^^\n  why: `True` is not defined in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0352` explains this error with an example"
+            diag: "error [E0352]: `True` is Python — Mycel writes `true`\n  --> 05_habit_3.myc:1:12\n  |\n1 | let flag = True\n  |            ^^^^\n  why: `True` is not defined in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings"
           }
         ],
         projectTitle: "Mini project: CLI expense line analyzer",
@@ -152,17 +152,17 @@ export const SWITCH_LANGS = [
           {
             label: "// comment instead of #",
             file: "05_habit_1.myc",
-            diag: "error [E0001]: comments start with # in Mycel\n  --> 05_habit_1.myc:1:1\n  |\n1 | // comment from JS\n  | ^^^^^^^^^^^^^^^^^^\n  why: `//` is whole-number division in Mycel (`7 // 2` is 3), so it cannot start a comment\n  fix: write `# comment from JS` (or run `mycel fmt --fix` to rewrite old files)\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0001` explains this error with an example"
+            diag: "error [E0001]: comments start with # in Mycel\n  --> 05_habit_1.myc:1:1\n  |\n1 | // comment from JS\n  | ^^^^^^^^^^^^^^^^^^\n  why: `//` is whole-number division in Mycel (`7 // 2` is 3), so it cannot start a comment\n  fix: write `# comment from JS` (or run `mycel fmt --fix` to rewrite old files)\n\n1 error, 0 warnings"
           },
           {
             label: "function / console.log",
             file: "05_habit_2.myc",
-            diag: "error [E0101]: `function` is JavaScript — Mycel writes `fn name(args) { ... }`\n  --> 05_habit_2.myc:1:1\n  |\n1 | function greet(name) {\n  | ^^^^^^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0101` explains this error with an example"
+            diag: "error [E0101]: `function` is JavaScript — Mycel writes `fn name(args) { ... }`\n  --> 05_habit_2.myc:1:1\n  |\n1 | function greet(name) {\n  | ^^^^^^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings"
           },
           {
             label: "number type from TypeScript",
             file: "05_habit_3.myc",
-            diag: "error [E0211]: `number` is TypeScript — Mycel has `Int` (whole) and `Float` (decimal)\n  --> 05_habit_3.myc:1:11\n  |\n1 | let port: number = 3000\n  |           ^^^^^^\n  why: no type named `number` exists in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0211` explains this error with an example"
+            diag: "error [E0211]: `number` is TypeScript — Mycel has `Int` (whole) and `Float` (decimal)\n  --> 05_habit_3.myc:1:11\n  |\n1 | let port: number = 3000\n  |           ^^^^^^\n  why: no type named `number` exists in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings"
           }
         ],
         projectTitle: "Mini project: CLI high-port checker",
@@ -238,17 +238,17 @@ export const SWITCH_LANGS = [
           {
             label: "public static void main",
             file: "05_habit_1.myc",
-            diag: "error [E0101]: `public static void main` is Java — Mycel needs no class or `main`: just write statements\n  --> 05_habit_1.myc:1:1\n  |\n1 | public static void main(String[] args) {\n  | ^^^^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0101` explains this error with an example"
+            diag: "error [E0101]: `public static void main` is Java — Mycel needs no class or `main`: just write statements\n  --> 05_habit_1.myc:1:1\n  |\n1 | public static void main(String[] args) {\n  | ^^^^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings"
           },
           {
             label: "type before variable name (int count = 5)",
             file: "05_habit_2.myc",
-            diag: "error [E0101]: `int` is Java/C — Mycel writes `let x: Int = 5` (or just `let x = 5`)\n  --> 05_habit_2.myc:1:1\n  |\n1 | int count = 5;\n  | ^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0101` explains this error with an example"
+            diag: "error [E0101]: `int` is Java/C — Mycel writes `let x: Int = 5` (or just `let x = 5`)\n  --> 05_habit_2.myc:1:1\n  |\n1 | int count = 5;\n  | ^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings"
           },
           {
             label: "new Box()",
             file: "05_habit_3.myc",
-            diag: "error [E0101]: `new` is JavaScript/Java — Mycel writes `Box(...)` without `new`\n  --> 05_habit_3.myc:2:9\n  |\n2 | let b = new Box()\n  |         ^^^\n  fix: call the class like a function\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0101` explains this error with an example"
+            diag: "error [E0101]: `new` is JavaScript/Java — Mycel writes `Box(...)` without `new`\n  --> 05_habit_3.myc:2:9\n  |\n2 | let b = new Box()\n  |         ^^^\n  fix: call the class like a function\n\n1 error, 0 warnings"
           }
         ],
         projectTitle: "Mini project: CLI log latency analyzer",
@@ -324,17 +324,17 @@ export const SWITCH_LANGS = [
           {
             label: ":= short declaration",
             file: "05_habit_1.myc",
-            diag: "error [E0100]: `:=` is Go — Mycel writes `let x = value` (or `x = value` to change a `var`)\n  --> 05_habit_1.myc:1:3\n  |\n1 | x := 5\n  |   ^\n  why: statements are separated by a newline or `;`\n  fix: put the next statement on its own line\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0100` explains this error with an example"
+            diag: "error [E0100]: `:=` is Go — Mycel writes `let x = value` (or `x = value` to change a `var`)\n  --> 05_habit_1.myc:1:3\n  |\n1 | x := 5\n  |   ^\n  why: statements are separated by a newline or `;`\n  fix: put the next statement on its own line\n\n1 error, 0 warnings"
           },
           {
             label: "func instead of fn",
             file: "05_habit_2.myc",
-            diag: "error [E0101]: `func` is Go/Swift — Mycel writes `fn name(args) { ... }`\n  --> 05_habit_2.myc:1:1\n  |\n1 | func greet() {\n  | ^^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0101` explains this error with an example"
+            diag: "error [E0101]: `func` is Go/Swift — Mycel writes `fn name(args) { ... }`\n  --> 05_habit_2.myc:1:1\n  |\n1 | func greet() {\n  | ^^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings"
           },
           {
             label: "fmt.Println instead of print",
             file: "05_habit_3.myc",
-            diag: "error [E0101]: `fmt.Println` is Go — Mycel writes `print(...)`\n  --> 05_habit_3.myc:1:1\n  |\n1 | fmt.Println(\"ready\")\n  | ^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0101` explains this error with an example"
+            diag: "error [E0101]: `fmt.Println` is Go — Mycel writes `print(...)`\n  --> 05_habit_3.myc:1:1\n  |\n1 | fmt.Println(\"ready\")\n  | ^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings"
           }
         ],
         projectTitle: "Mini project: CLI metric threshold checker",
@@ -410,17 +410,17 @@ export const SWITCH_LANGS = [
           {
             label: "let mut instead of var",
             file: "05_habit_1.myc",
-            diag: "error [E0101]: `let mut` is Rust — Mycel writes `var`\n  --> 05_habit_1.myc:1:5\n  |\n1 | let mut total = 0\n  |     ^^^\n  why: `let` is fixed once set; `var` can change\n  fix: write `var total = ...`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0101` explains this error with an example"
+            diag: "error [E0101]: `let mut` is Rust — Mycel writes `var`\n  --> 05_habit_1.myc:1:5\n  |\n1 | let mut total = 0\n  |     ^^^\n  why: `let` is fixed once set; `var` can change\n  fix: write `var total = ...`\n\n1 error, 0 warnings"
           },
           {
             label: "println! macro",
             file: "05_habit_2.myc",
-            diag: "error [E0352]: `println` — Mycel writes `print(...)`\n  --> 05_habit_2.myc:1:1\n  |\n1 | println!(\"hello {}\", 42)\n  | ^^^^^^^\n  why: `println` is not defined in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0352` explains this error with an example"
+            diag: "error [E0352]: `println` — Mycel writes `print(...)`\n  --> 05_habit_2.myc:1:1\n  |\n1 | println!(\"hello {}\", 42)\n  | ^^^^^^^\n  why: `println` is not defined in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings"
           },
           {
             label: "i32 instead of Int",
             file: "05_habit_3.myc",
-            diag: "error [E0211]: `i32` is Rust — Mycel's whole-number type is `Int`\n  --> 05_habit_3.myc:1:8\n  |\n1 | let n: i32 = 10\n  |        ^^^\n  why: no type named `i32` exists in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0211` explains this error with an example"
+            diag: "error [E0211]: `i32` is Rust — Mycel's whole-number type is `Int`\n  --> 05_habit_3.myc:1:8\n  |\n1 | let n: i32 = 10\n  |        ^^^\n  why: no type named `i32` exists in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings"
           }
         ],
         projectTitle: "Mini project: CLI safe int extractor",
@@ -496,17 +496,17 @@ export const SWITCH_LANGS = [
           {
             label: "\\(x) string interpolation",
             file: "05_habit_1.myc",
-            diag: "error [E0001]: `\\(x)` is Swift — Mycel writes f\"...{x}...\" (an f before the quote)\n  --> 05_habit_1.myc:2:14\n  |\n2 |   return \"hi \\(name)\"\n  |              ^^\n  why: string interpolation uses an f-string\n  fix: write f\"v {x}\"\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0001` explains this error with an example"
+            diag: "error [E0001]: `\\(x)` is Swift — Mycel writes f\"...{x}...\" (an f before the quote)\n  --> 05_habit_1.myc:2:14\n  |\n2 |   return \"hi \\(name)\"\n  |              ^^\n  why: string interpolation uses an f-string\n  fix: write f\"v {x}\"\n\n1 error, 0 warnings"
           },
           {
             label: "..< half-open range",
             file: "05_habit_2.myc",
-            diag: "error [E0100]: `..<` is Swift — Mycel's `a..b` includes both ends (write `0..n - 1`, or `list.indices` for list positions)\n  --> 05_habit_2.myc:1:13\n  |\n1 | for i in 0..<3 {\n  |             ^\n  why: a value (number, string, name, call, ...) is needed at this point\n  fix: check for a missing operand or a stray symbol\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0100` explains this error with an example"
+            diag: "error [E0100]: `..<` is Swift — Mycel's `a..b` includes both ends (write `0..n - 1`, or `list.indices` for list positions)\n  --> 05_habit_2.myc:1:13\n  |\n1 | for i in 0..<3 {\n  |             ^\n  why: a value (number, string, name, call, ...) is needed at this point\n  fix: check for a missing operand or a stray symbol\n\n1 error, 0 warnings"
           },
           {
             label: "Double instead of Float",
             file: "05_habit_3.myc",
-            diag: "error [E0211]: `Double` is Swift — Mycel's decimal type is `Float`\n  --> 05_habit_3.myc:1:9\n  |\n1 | let pi: Double = 3.14\n  |         ^^^^^^\n  why: no type named `Double` exists in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0211` explains this error with an example"
+            diag: "error [E0211]: `Double` is Swift — Mycel's decimal type is `Float`\n  --> 05_habit_3.myc:1:9\n  |\n1 | let pi: Double = 3.14\n  |         ^^^^^^\n  why: no type named `Double` exists in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings"
           }
         ],
         projectTitle: "Mini project: CLI split-time analyzer",
@@ -582,17 +582,17 @@ export const SWITCH_LANGS = [
           {
             label: "foreach instead of for",
             file: "05_habit_1.myc",
-            diag: "error [E0101]: `foreach` — Mycel writes `for item in items { ... }`\n  --> 05_habit_1.myc:1:1\n  |\n1 | foreach x in [1, 2, 3] {\n  | ^^^^^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0101` explains this error with an example"
+            diag: "error [E0101]: `foreach` — Mycel writes `for item in items { ... }`\n  --> 05_habit_1.myc:1:1\n  |\n1 | foreach x in [1, 2, 3] {\n  | ^^^^^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings"
           },
           {
             label: "lowercase string type",
             file: "05_habit_2.myc",
-            diag: "error [E0211]: `string` — Mycel writes `String`\n  --> 05_habit_2.myc:1:11\n  |\n1 | let name: string = \"Ada\"\n  |           ^^^^^^\n  why: no type named `string` exists in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0211` explains this error with an example"
+            diag: "error [E0211]: `string` — Mycel writes `String`\n  --> 05_habit_2.myc:1:11\n  |\n1 | let name: string = \"Ada\"\n  |           ^^^^^^\n  why: no type named `string` exists in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings"
           },
           {
             label: "double instead of Float",
             file: "05_habit_3.myc",
-            diag: "error [E0211]: `double` is Java/C — Mycel's decimal type is `Float`\n  --> 05_habit_3.myc:1:12\n  |\n1 | let price: double = 1.5\n  |            ^^^^^^\n  why: no type named `double` exists in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0211` explains this error with an example"
+            diag: "error [E0211]: `double` is Java/C — Mycel's decimal type is `Float`\n  --> 05_habit_3.myc:1:12\n  |\n1 | let price: double = 1.5\n  |            ^^^^^^\n  why: no type named `double` exists in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings"
           }
         ],
         projectTitle: "Mini project: CLI invoice quantity parser",
@@ -668,17 +668,17 @@ export const SWITCH_LANGS = [
           {
             label: ":: scope resolution",
             file: "05_habit_1.myc",
-            diag: "error [E0100]: `::` is Rust/C++ — Mycel writes `.` (`String.from`, `Color.Red`)\n  --> 05_habit_1.myc:1:4\n  |\n1 | std::cout << \"hi\"\n  |    ^\n  why: statements are separated by a newline or `;`\n  fix: put the next statement on its own line\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0100` explains this error with an example"
+            diag: "error [E0100]: `::` is Rust/C++ — Mycel writes `.` (`String.from`, `Color.Red`)\n  --> 05_habit_1.myc:1:4\n  |\n1 | std::cout << \"hi\"\n  |    ^\n  why: statements are separated by a newline or `;`\n  fix: put the next statement on its own line\n\n1 error, 0 warnings"
           },
           {
             label: "C-style int declaration",
             file: "05_habit_2.myc",
-            diag: "error [E0101]: `int` is Java/C — Mycel writes `let x: Int = 5` (or just `let x = 5`)\n  --> 05_habit_2.myc:1:1\n  |\n1 | int x = 5;\n  | ^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0101` explains this error with an example"
+            diag: "error [E0101]: `int` is Java/C — Mycel writes `let x: Int = 5` (or just `let x = 5`)\n  --> 05_habit_2.myc:1:1\n  |\n1 | int x = 5;\n  | ^^^\n  why: this word comes from another language\n  fix: see `mycel help habits`\n\n1 error, 0 warnings"
           },
           {
             label: "NULL instead of nil",
             file: "05_habit_3.myc",
-            diag: "error [E0352]: `NULL` is C — Mycel writes `nil`\n  --> 05_habit_3.myc:1:9\n  |\n1 | let x = NULL\n  |         ^^^^\n  why: `NULL` is not defined in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings\n\nhelp: `mycel explain E0352` explains this error with an example"
+            diag: "error [E0352]: `NULL` is C — Mycel writes `nil`\n  --> 05_habit_3.myc:1:9\n  |\n1 | let x = NULL\n  |         ^^^^\n  why: `NULL` is not defined in Mycel\n  fix: see `mycel help habits`\n\n1 error, 0 warnings"
           }
         ],
         projectTitle: "Mini project: CLI sensor reading filter",

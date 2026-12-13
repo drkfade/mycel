@@ -10,11 +10,12 @@ import { checkArtifact } from './check-artifact.mjs';
 import { checkReleaseLicense } from './license.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const pkg = path.join(here, 'dist/Mycel-0.3.0-alpha.pkg');
+const version = JSON.parse(fs.readFileSync(path.join(here, '../package.json'), 'utf8')).version;
+const pkg = path.join(here, 'dist', `Mycel-${version}.pkg`);
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mycel-pkg-'));
 const expanded = path.join(root, 'expanded');
 const expected = [
-  'usr/local/bin/mycel', 'usr/local/bin/myc', 'usr/local/bin/ply',
+  'usr/local/bin/mycel', 'usr/local/bin/mycel-node', 'usr/local/bin/myc', 'usr/local/bin/ply',
   'usr/local/share/mycel/LICENSE.txt', 'usr/local/share/mycel/README.txt',
   'usr/local/share/mycel/NODE-LICENSE.txt', 'usr/local/share/mycel/uninstall.sh',
 ].sort();
@@ -41,12 +42,18 @@ try {
   walk(payload);
   assert.deepEqual(files.sort(), expected);
   const binary = path.join(payload, 'usr/local/bin/mycel');
+  const nodeBinary = path.join(payload, 'usr/local/bin/mycel-node');
+  assert.ok(fs.readFileSync(binary).includes(Buffer.from('mycel-lite')), 'usr/local/bin/mycel must be the light runtime');
   for (const file of expected) {
     const p = path.join(payload, file);
     const mode = fs.statSync(p).mode & 0o777;
     assert.equal(mode, file.endsWith('.txt') ? 0o644 : 0o755, file);
     checkArtifact(p);
-    const original = path.join(here, file.startsWith('usr/local/bin/') ? 'dist/' + path.basename(file) : path.basename(file));
+    const original = file === 'usr/local/bin/mycel'
+      ? path.join(here, 'work/lite-macos-arm64')
+      : file === 'usr/local/bin/mycel-node'
+        ? path.join(here, 'dist/mycel')
+        : path.join(here, file.startsWith('usr/local/bin/') ? 'dist/' + path.basename(file) : path.basename(file));
     assert.deepEqual(fs.readFileSync(p), fs.readFileSync(original), file);
   }
   const distribution = fs.readFileSync(path.join(expanded, 'Distribution'), 'utf8');
@@ -62,10 +69,12 @@ try {
   assert.doesNotMatch(info, /<scripts[ >]/);
   const bom = run('/usr/bin/lsbom', ['-p', 'fMUG', path.join(component, 'Bom')]);
   assert.ok(bom.trim().split('\n').every(line => /root\twheel$/.test(line)), bom);
-  assert.match(run('/usr/bin/file', [binary]), /Mach-O 64-bit executable arm64/);
-  run('/usr/bin/codesign', ['--verify', '--strict', binary]);
-  const libraries = run('/usr/bin/otool', ['-L', binary]);
-  for (const line of libraries.trim().split('\n').slice(1)) assert.match(line.trim(), /^\/(System\/Library|usr\/lib)\//);
+  for (const binPath of [binary, nodeBinary]) {
+    assert.match(run('/usr/bin/file', [binPath]), /Mach-O 64-bit executable arm64/);
+    run('/usr/bin/codesign', ['--verify', '--strict', binPath]);
+    const libraries = run('/usr/bin/otool', ['-L', binPath]);
+    for (const line of libraries.trim().split('\n').slice(1)) assert.match(line.trim(), /^\/(System\/Library|usr\/lib)\//);
+  }
   const uninstall = path.join(payload, 'usr/local/share/mycel/uninstall.sh');
   run('/bin/sh', ['-n', uninstall]);
   const dryRun = run('/bin/sh', [uninstall, '--dry-run']);

@@ -1,0 +1,5 @@
+# 11 Dec, after the RSS refactor: node assist/parity.mjs data/natural.jsonl weights/m7-corrector.bin OUT; cc -std=c99 -O2 c/m7.c; /usr/bin/time -l m7c weights OUT/feats.bin; cmp with OUT/logits_ts.txt
+{"cases":992,"candidates":6679,"maxFeatures":54}
+cmp: identical, 6679 candidates x 4 int32 logits
+             3883008  maximum resident set size
+             3326384  peak memory footprint

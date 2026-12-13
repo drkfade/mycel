@@ -18,11 +18,11 @@ export const RUNTIMES: { runtime: Runtime; label: string; flags: string[]; pkg: 
 const BY_FLAG = new Map<string, Runtime>(RUNTIMES.flatMap((r) => r.flags.map((f) => [f, r.runtime] as [string, Runtime])));
 const ALL_FLAGS = RUNTIMES.flatMap((r) => r.flags.map((f) => "--" + f));
 /** Options the package commands accept besides a runtime flag. */
-const OPTIONS = new Set(["json", "offline", "yes"]);
+const OPTIONS = new Set(["json", "offline", "yes", "dangerously-skip-confirmation"]);
 /** Flags people try for Mycel's own packages: there is none, a native package takes no flag. */
 const NATIVE_TRIES = new Set(["mycel", "myc", "ply", "olx", "native"]);
 
-export const INSTALL_HELP = `ply install — add packages to this project (ply.json + ply.lock)
+export const INSTALL_HELP = `ply install — add packages to this project (ply.json + ply.lock), or for your user outside one
 
   ply install <package>                 a Mycel package (no flag)
   ply install --<lang> <package> [...]  a package from another language (the flag may go before or after)
@@ -33,9 +33,13 @@ ${RUNTIMES.map((r) => `  ${r.label.padEnd(12)} ${r.flags.map((f) => "--" + f).jo
 
   --npm means JavaScript (npm is shared by JS and TS; use --ts for the typed install).
   Review package permissions at install time. Use --yes for non-interactive installs.
+  --dangerously-skip-confirmation (-dsc) answers yes to every confirmation menu and prints a warning.
   Versions: pkg@1.2.3 works for every runtime; the native forms requests==2.32.3 and group:artifact:2.11.0 too.
   No version = the latest, written exactly into ply.json + ply.lock.
   remove, update and why take the same flags:  ply remove --pip requests
+  Outside a project, a Mycel package installs for your user (~/.mycel/global; Windows: %LOCALAPPDATA%\\Mycel\\global),
+  like pip. A project's own version always wins. --global (-g) uses your user's packages inside a project.
+  uninstall = remove, upgrade = update; ply list shows what is installed.
 `;
 
 export interface PkgRequest { runtime?: Runtime; flag?: string; packages: { spec: string; name: string; version?: string }[] }

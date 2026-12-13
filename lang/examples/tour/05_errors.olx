@@ -5,8 +5,8 @@ class Invalid: Error {}
 fn parseAge(text: String) -> Result<Int, Error> {
   let n = Int.parse(text)
   if n == nil { return Err(Invalid(f"'{text}' is not a number")) }
-  if n! < 0 or n! > 150 { return Err(Invalid(f"{n!} is out of range")) }
-  return Ok(n!)
+  if n < 0 or n > 150 { return Err(Invalid(f"{n} is out of range")) }
+  return Ok(n)
 }
 
 fn totalAge(a: String, b: String) -> Result<Int, Error> {

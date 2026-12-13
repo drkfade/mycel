@@ -1,0 +1,40 @@
+{
+ "seeds": 637,
+ "families": 578,
+ "variants": 1622,
+ "splitSeeds": {
+  "train": 444,
+  "dev": 49,
+  "test": 144
+ },
+ "leakage": {
+  "testTexts": 354,
+  "nearDupOfTrain": 0,
+  "maxJaccard": 0.492
+ },
+ "train": {
+  "cases": 12093,
+  "mistakes": 21376,
+  "restorable": 17709,
+  "testOnly": 0
+ },
+ "dev": {
+  "cases": 1206,
+  "mistakes": 2063,
+  "restorable": 1734,
+  "testOnly": 0
+ },
+ "natural": {
+  "cases": 992,
+  "mistakes": 1739,
+  "restorable": 1485,
+  "testOnly": 0
+ },
+ "split": {
+  "cases": 1755,
+  "mistakes": 2697,
+  "restorable": 2629,
+  "testOnly": 1466
+ },
+ "testOnlyInTrain": 0
+}

@@ -223,6 +223,16 @@ class Parser {
         why: "print is a function in Mycel; writing print without ( is Python 2", suggestion: "write `print(...)`", code: "E0101"
       });
     }
+    const prev = this.toks[this.i - 1];
+    if (prev && (prev.k === "int" || prev.k === "float") && prev.end === this.t.start && (this.t.k === "id" || this.t.k === "kw")) {
+      // `1var = 5` / `2x`: the digits lex as a number glued to a word. Saying "put the next statement on its own line"
+      // (and offering a newline fix) would split the intended name in two; the real problem is the leading digit.
+      const word = this.src.text.slice(this.t.start, this.t.end), num = this.src.text.slice(prev.start, prev.end);
+      this.fail(`\`${num}${word}\` is not a name: names cannot start with a digit`, this.span(prev.start, this.t.end), {
+        why: "a name starts with a letter or `_`; digits may come after the first letter (`var1`, `item_2`)",
+        suggestion: `put the digits after the letters (\`${word}${num}\`), or write \`${num} * ${word}\` to multiply`,
+      });
+    }
     this.fail(`unexpected ${this.describe(this.t)} after the ${what}`, this.here(), {
       why: "statements are separated by a newline or `;`", suggestion: "put the next statement on its own line",
       fix: this.startsDecl() || this.startsGlobal() || (this.t.k === "id" && this.isOp("(", this.peek()))
@@ -773,10 +783,46 @@ class Parser {
   }
 
   // ---------- types ----------
+  // M11: other languages' list/map type spellings (`List[T]`, `Array<T>`, `Vec<T>`, `T[]`, `Dict[K, V]`, `HashMap<K, V>`).
+  // Only the outermost habit throws, with one did-you-mean over the whole type; nested habits parse quietly so the
+  // fix rewrites `List[List[Bool]]` to `[[Bool]]` in one pass. A type the program declares/imports itself is left alone.
+  private habitDepth = 0;
+  /** `>>` closing two nested type-argument lists (`HashMap<String, Vec<Int>>`): the inner list takes half, the outer consumes the token. */
+  private halfGt = false;
+  private closeTypeArgs(close: string, o: Token) {
+    if (close === ">" && this.halfGt) { this.halfGt = false; this.next(); return; }
+    if (close === ">" && this.isOp(">>")) { this.halfGt = true; return; }
+    this.expectOp(close, "to close the type arguments", o);
+  }
+  private static LIST_HABIT = new Set(["List", "list", "Array", "array", "Vec", "vec"]);
+  private static MAP_HABIT = new Set(["Dict", "dict", "Dictionary", "Map", "map", "HashMap", "hashmap"]);
+  private ownsTypeName(name: string): boolean {
+    return new RegExp(`\\b(?:class|struct|record|enum|interface|trait|type|import)\\b[^\\n]*\\b${name}\\b`).test(this.src.text);
+  }
+  private typeText(t: A.TypeExpr): string {
+    switch (t.k) {
+      case "array": return `[${this.typeText(t.elem)}]`;
+      case "map": return `{${this.typeText(t.key)}: ${this.typeText(t.val)}}`;
+      case "optional": return `${this.typeText(t.inner)}?`;
+      case "tuple": return `(${t.elems.map((e) => this.typeText(e)).join(", ")})`;
+      case "fn": return `(${t.params.map((e) => this.typeText(e)).join(", ")}) -> ${this.typeText(t.ret)}`;
+      default: { const n = t as Extract<A.TypeExpr, { k: "named" }>; return n.path.join(".") + (n.args.length ? `<${n.args.map((e) => this.typeText(e)).join(", ")}>` : ""); }
+    }
+  }
+  private habitType(start: number, ty: A.TypeExpr, what: string): never {
+    const span = this.span(start), fixed = this.typeText(ty);
+    this.fail(`${what}, not Mycel — write \`${fixed}\``, span, { code: "E0101", suggestion: `write \`${fixed}\``, fix: exactFix(span, fixed) });
+  }
   type(): A.TypeExpr {
     if (this.isOp("&") || this.isOp("*")) this.fail(`\`${this.t.v}\` types are Rust/Go/C — Mycel has no references or pointers: values are passed as they are (text is \`String\`)`, this.here(), { code: "E0101", suggestion: "write the plain type, e.g. `String`" });
+    const start = this.t.start;
     let ty = this.typeAtom();
-    if (this.isOp("[") && !this.t.sp && this.isOp("]", this.peek())) this.fail(`\`T[]\` is TypeScript/Java — Mycel writes a list type as \`[T]\``, this.here(), { code: "E0101", suggestion: "e.g. `let xs: [Int] = []`" });
+    let suffix = false;
+    while (this.isOp("[") && !this.t.sp && this.isOp("]", this.peek())) {
+      this.next(); this.next(); suffix = true;
+      ty = { k: "array", elem: ty, span: this.span(start) };
+    }
+    if (suffix && this.habitDepth === 0) this.habitType(start, ty, `\`${this.src.text.slice(start, this.toks[this.i - 1].end)}\` is TypeScript/Java`);
     while (this.isOp("?") && !this.t.sp) { this.next(); ty = { k: "optional", inner: ty, span: this.span(ty.span.start) }; }
     return ty;
   }
@@ -809,10 +855,24 @@ class Parser {
       let nameToken = t;
       while (this.isOp(".") && this.peek().k === "id") { this.next(); nameToken = this.next(); path.push(nameToken.v); }
       let args: A.TypeExpr[] = [];
-      if (this.isOp("<") && !this.t.sp) {
+      const habitName = path.length === 1 && (Parser.LIST_HABIT.has(t.v) || Parser.MAP_HABIT.has(t.v)) && !this.ownsTypeName(t.v);
+      if (habitName && (this.isOp("<") || this.isOp("[")) && !this.t.sp) {
+        const o = this.next(), close = o.v === "<" ? ">" : "]";
+        this.habitDepth++;
+        try { for (;;) { args.push(this.type()); if (!this.acceptOp(",")) break; } } finally { this.habitDepth--; }
+        this.closeTypeArgs(close, o);
+        const isMap = Parser.MAP_HABIT.has(t.v);
+        const made: A.TypeExpr = isMap && args.length === 2 ? { k: "map", key: args[0], val: args[1], span: this.span(start) }
+          : !isMap && args.length === 1 ? { k: "array", elem: args[0], span: this.span(start) } : undefined as any;
+        if (made) {
+          if (this.habitDepth > 0) return made;
+          this.habitType(start, made, `\`${this.src.text.slice(start, this.toks[this.i - 1].end)}\` is another language's ${isMap ? "map" : "list"} type`);
+        }
+        this.fail(`\`${t.v}\` takes ${isMap ? "a key and a value type" : "one type"} here, and Mycel writes it as ${isMap ? "`{K: V}`" : "`[T]`"}`, this.span(start), { code: "E0101" });
+      } else if (this.isOp("<") && !this.t.sp) {
         const o = this.next();
         for (;;) { args.push(this.type()); if (!this.acceptOp(",")) break; }
-        this.expectOp(">", "to close the type arguments", o);
+        this.closeTypeArgs(">", o);
       }
       return { k: "named", name: path[path.length - 1], path, args, nameSpan: this.span(nameToken.start, nameToken.end), span: this.span(start) };
     }
@@ -1033,7 +1093,7 @@ class Parser {
       const pat = this.pattern();
       // Swift 5.7's `if let x { }` shorthand: Mycel keeps one spelling, the one that names where the value comes from
       if (pat.k === "bind" && this.isOp("{")) this.fail(`\`if let ${pat.name} { }\` is Swift shorthand — Mycel names the value: \`if let ${pat.name} = ${pat.name} { ... }\``, this.here(), { code: "E0101", why: "`if let name = value` says what is unwrapped; there is one way to write it", suggestion: `write \`if let ${pat.name} = ${pat.name} {\``,
-        fix: exactFix(this.span(pat.span.end, pat.span.end), ` = ${pat.name}`) });
+        fix: exactFix(this.span(pat.span.end, pat.span.end), ` = ${pat.name}`, "safe") });
       this.expectOp("=", "after the pattern in `if let`");
       return { pat, expr: this.expr(true) };
     }

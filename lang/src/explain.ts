@@ -1,7 +1,7 @@
 // `mycel explain <code>` (from Rust's `rustc --explain`): a longer, teaching explanation of every diagnostic code, with
 // a wrong program and its fix. tests/explain.test.ts proves the catalog is complete (every code the compiler can emit
 // has an entry) and that every example is true: `bad` produces exactly that code, `good` compiles with no error.
-import { closest } from "./diag";
+import { closest, FIX_RISK } from "./diag";
 
 export interface Explanation {
   /** one line, lower case, what went wrong */
@@ -184,6 +184,23 @@ const E: Record<string, Explanation> = {
 export const EXPLANATIONS: Readonly<Record<string, Explanation>> = E;
 
 const TOPICS: Record<string, Explanation> = {
+  corrections: { title: "apply suggested corrections (`-ac`, `-aac`, `-aacs`)", text: [
+    "`mycel run app.myc --apply-correction` (`-ac`) applies only the FIRST suggested correction in memory, then runs. The file is not touched.",
+    "`--apply-correction-save` (`-acs`) applies the first one, runs, and saves the file.",
+    "`--apply-all-corrections` (`-aac`) applies every suggested correction in memory, then runs.",
+    "`--apply-all-corrections-save` (`-aacs`) applies all, runs, and saves the file (a correction you declined is never saved).",
+    "Both kinds are covered: habits from other languages (`// note`, `x++`, `if let x {`, old imports) and \"did you mean\" misspelled names.",
+    "Every applied change is printed first, one line each, e.g. `line 4: prnt -> print (did you mean)`. Nothing is silent.",
+    "",
+    "SAFE corrections just apply: spelling only, one candidate (comment syntax, `if let`, import syntax, a unique near-miss name).",
+    "RISKY corrections ask `Apply \"...\"? [y/N]` (default No): they change behaviour, are ambiguous, or delete code.",
+    "With 2+ candidates you get a numbered pick plus `skip`. The class of each fix is the table `FIX_RISK` in lang/src/diag.ts:",
+    ...Object.entries(FIX_RISK).map(([code, risk]) => `  ${code}  ${risk.toUpperCase()}`),
+    "  near-miss name with 2+ candidates  RISKY;  any edit that deletes code  RISKY;  a pure insertion  RISKY (unless marked safe)",
+    "",
+    "`-dsc` (`--dangerously-skip-confirmation`) removes every confirmation menu: answers yes, picks the first candidate, prints one warning.",
+    "With no terminal (CI, pipes) nothing ever waits: risky corrections are NOT applied, they are listed, nothing runs and the exit code is 3 (unless -dsc).",
+  ].join("\n") },
   when: { title: "pattern matching (`when`)", text: "`when value { pattern => result }` is Mycel's pattern-matching expression/statement (replaces old `match`). It is contextual, so variables or parameters named `when` still work. `when` requires exhaustive arms (or `_ => ...`)." },
   stop: { title: "exit a loop (`stop`)", text: "`stop` (or `stop label`) exits the nearest (or labeled) `for`, `while`, or `repeat` loop (replaces old `break`). It is contextual, so methods like `server.stop()` keep working." },
   skip: { title: "next loop iteration (`skip`)", text: "`skip` (or `skip label`) jumps to the next iteration of the nearest (or labeled) loop (replaces old `continue`). It is contextual, so identifiers named `skip` keep working." },

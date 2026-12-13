@@ -95,7 +95,42 @@ export function migrateSource(text: string, opts: { commentsOnly?: boolean } = {
     return line;
   }).join("\n");
   // Pass 2b: M4 range migration (`a..b` -> `a..b - 1` / `x.indices`, `a..=b` -> `a..b`) when not yet marked.
-  let pass2b = pass2;
+  const pass2b = migrateRanges(pass2);
+  // Pass 3: rewrite retired/old keywords and forms to the new Mycel words using exact parser warning spans.
+  let res = pass2b;
+  for (let pass = 0; pass < 6; pass++) {
+    try {
+      const ast = parse(new Source("migrate", res));
+      const raw: { start: number; end: number; replacement: string }[] = [];
+      const seen = new Set<string>();
+      for (const w of ast.warnings ?? []) {
+        if (!w.fix) continue;
+        const key = `${w.fix.span.start}:${w.fix.span.end}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        raw.push({ start: w.fix.span.start, end: w.fix.span.end, replacement: w.fix.replacement });
+      }
+      if (!raw.length) break;
+      // Keep non-overlapping edits (prefer outer span first so nested ternaries rewrite cleanly across passes).
+      raw.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+      const edits: typeof raw = [];
+      let lastEnd = -1;
+      for (const e of raw) {
+        if (e.start >= lastEnd) { edits.push(e); lastEnd = e.end; }
+      }
+      edits.sort((a, b) => b.start - a.start);
+      for (const e of edits) res = res.slice(0, e.start) + e.replacement + res.slice(e.end);
+    } catch {
+      break;
+    }
+  }
+  return res;
+}
+
+/** The M4 range pass on its own: `a..b` -> `a..b - 1` / `x.indices`, `a..=b` -> `a..b`, plus the `# mycel: ranges=inclusive` marker.
+ *  Unchanged text when the file is already marked or does not parse (`mycel fmt --fix` and `-ac` share it). */
+export function migrateRanges(text: string): string {
+  let pass2b = text;
   if (!hasInclusiveRangeMarker(pass2b)) {
     try {
       const src2 = new Source("migrate", pass2b);
@@ -175,35 +210,7 @@ export function migrateSource(text: string, opts: { commentsOnly?: boolean } = {
       }
     } catch { /* ignore parse errors; pass 3 will handle if possible */ }
   }
-  // Pass 3: rewrite retired/old keywords and forms to the new Mycel words using exact parser warning spans.
-  let res = pass2b;
-  for (let pass = 0; pass < 6; pass++) {
-    try {
-      const ast = parse(new Source("migrate", res));
-      const raw: { start: number; end: number; replacement: string }[] = [];
-      const seen = new Set<string>();
-      for (const w of ast.warnings ?? []) {
-        if (!w.fix) continue;
-        const key = `${w.fix.span.start}:${w.fix.span.end}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        raw.push({ start: w.fix.span.start, end: w.fix.span.end, replacement: w.fix.replacement });
-      }
-      if (!raw.length) break;
-      // Keep non-overlapping edits (prefer outer span first so nested ternaries rewrite cleanly across passes).
-      raw.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
-      const edits: typeof raw = [];
-      let lastEnd = -1;
-      for (const e of raw) {
-        if (e.start >= lastEnd) { edits.push(e); lastEnd = e.end; }
-      }
-      edits.sort((a, b) => b.start - a.start);
-      for (const e of edits) res = res.slice(0, e.start) + e.replacement + res.slice(e.end);
-    } catch {
-      break;
-    }
-  }
-  return res;
+  return pass2b;
 }
 
 function hasTopLevelColon(code: string): boolean {
@@ -215,4 +222,32 @@ function hasTopLevelColon(code: string): boolean {
     else if (c === ":" && d === 0) return true;
   }
   return false;
+}
+
+/**
+ * Does this file read as OLD exclusive-range code? (M12) `migrateRanges` rewrites every range, which is only right when
+ * the author meant `0..n` to stop before `n`. Evidence for old style: a range that starts at literal 0 (`0..len(x)`, `0..n`).
+ * Evidence for already-inclusive code: a range that starts at a literal 1 or more (`1..H` is H rows), or one that already
+ * ends in `- 1` (`0..H - 1`). Any inclusive evidence, or no old-style evidence, means the file is correct as written.
+ * Used only to decide whether `-ac`/`-aac` may OFFER the migration; `mycel fmt --fix` still migrates on request.
+ */
+export function looksExclusive(text: string): boolean {
+  if (hasInclusiveRangeMarker(text)) return false;
+  let ast: any;
+  try { ast = parse(new Source("migrate", text)); } catch { return false; }
+  let zeroStart = false, inclusive = false;
+  const seen = new Set<unknown>();
+  const visit = (n: any) => {
+    if (!n || typeof n !== "object" || seen.has(n)) return;
+    seen.add(n);
+    if (Array.isArray(n)) { n.forEach(visit); return; }
+    if (n.k === "range") {
+      const lo = n.lo, hi = n.hi;
+      if (lo && lo.k === "int") { if (lo.value === 0n) zeroStart = true; else if (lo.value > 0n) inclusive = true; }
+      if (hi && hi.k === "binary" && hi.op === "-" && hi.right?.k === "int" && hi.right.value === 1n) inclusive = true;
+    }
+    for (const k of Object.keys(n)) if (k !== "span" && k !== "src") visit(n[k]);
+  };
+  visit(ast.decls);
+  return zeroStart && !inclusive;
 }

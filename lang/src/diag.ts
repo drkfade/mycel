@@ -20,8 +20,43 @@ export class Source {
 
 export interface Span { src: Source; start: number; end: number }
 
-export interface ExactFix { span: Span; replacement: string }
-export const exactFix = (span: Span, replacement: string): ExactFix => ({ span, replacement });
+/** `kind: "name"` is a "did you mean" near-miss; `alternatives` are all candidates tied for closest (the pick comes first).
+ *  `risk` overrides the shape rules in classifyFix for the rare site that knows better. */
+export interface ExactFix { span: Span; replacement: string; kind?: "name"; alternatives?: string[]; risk?: Risk }
+export const exactFix = (span: Span, replacement: string, risk?: Risk): ExactFix => (risk ? { span, replacement, risk } : { span, replacement });
+
+export type Risk = "safe" | "risky";
+/**
+ * THE one place that says which corrections apply without asking (owner design, 10 Dec). SAFE = spelling only and one
+ * candidate; RISKY = changes behaviour, is ambiguous, or deletes code. Keyed by the diagnostic code that carries the fix, plus
+ * the shape of the edit; never by message text. A code that is not listed is RISKY until someone classes it.
+ */
+export const FIX_RISK: Record<string, Risk> = {
+  E0001: "safe",  // `// note` -> `# note` (comment syntax)
+  E0100: "safe",  // `===` -> `==`, `x++` -> `x += 1`, `in [..]` -> `in (..)`: spelling
+  E0101: "safe",  // `def`/`function`/`let mut`/`elif`/`new` -> the Mycel word: spelling
+  E0211: "safe",  // `string` -> `String` (one candidate; a name fix with 2+ is risky regardless of code)
+  E0352: "safe",  // `True` -> `true`, `this` -> `self`
+  W0201: "safe",  // `import a.{x}` -> `from a import x`
+  W0202: "safe",  // `std.` prefix on a built-in module
+  W0216: "safe",  // `null` -> `nil`
+  W0220: "safe",  // retired spelling -> the new word
+  W0222: "safe",  // `..=` -> `..`
+  W0223: "risky", // `a..b` -> `a..b - 1`: keeps the old exclusive meaning by changing the numbers
+};
+/** Codes whose fix removes characters but only spelling (the `std.` prefix). Every other deletion removes code. */
+const DELETE_OK = new Set(["W0202"]);
+
+const digitsOf = (s: string) => s.replace(/[^0-9]/g, "");
+export function classifyFix(code: string, fix: Pick<ExactFix, "kind" | "alternatives" | "risk" | "replacement"> & { original: string }): Risk {
+  if (fix.risk) return fix.risk;
+  // A name fix that adds, drops or changes a digit (`count1` -> `count`, `var3` -> `var1`) swaps one numbered variable
+  // for another: `var1`/`var2` are deliberate names, not typos, so it must be asked, never applied silently (M10).
+  if (fix.kind === "name") return (fix.alternatives?.length ?? 1) > 1 || digitsOf(fix.original) !== digitsOf(fix.replacement) ? "risky" : "safe";
+  if (fix.replacement === "" && fix.original.trim() !== "" && !DELETE_OK.has(code)) return "risky";
+  if (fix.original === "" && fix.replacement.trim() !== "") return "risky"; // a pure insertion guesses structure
+  return FIX_RISK[code] ?? "risky";
+}
 /** The caller supplies the start of the token, even when the diagnostic underlines a wider expression. */
 export function tokenFix(src: Source, start: number, original: string, replacement: string): ExactFix | undefined {
   return src.text.startsWith(original, start) ? exactFix({ src, start, end: start + original.length }, replacement) : undefined;
@@ -42,7 +77,7 @@ export interface DiagnosticJson {
   severity: "error" | "warning"; code: string; message: string;
   file?: string; line?: number; col?: number; endLine?: number; endCol?: number;
   why?: string; suggestion?: string; notes?: string[];
-  fix?: { file: string; range: { start: number; end: number }; replacement: string; original: string };
+  fix?: { file: string; range: { start: number; end: number }; replacement: string; original: string; risk: Risk; kind?: "name"; alternatives?: string[] };
 }
 
 export function matchesFix(text: string, fix: NonNullable<DiagnosticJson["fix"]>): boolean {
@@ -61,7 +96,10 @@ export function toJson(d: Diagnostic): DiagnosticJson {
   if (d.suggestion) o.suggestion = d.suggestion;
   if (d.fix) {
     const { span: { src, start, end }, replacement } = d.fix;
-    o.fix = { file: src.name, range: { start, end }, replacement, original: src.text.slice(start, end) };
+    const original = src.text.slice(start, end);
+    o.fix = { file: src.name, range: { start, end }, replacement, original, risk: classifyFix(d.code, { ...d.fix, original }) };
+    if (d.fix.kind === "name") o.fix.kind = "name";
+    if (d.fix.alternatives && d.fix.alternatives.length > 1) o.fix.alternatives = d.fix.alternatives;
   }
   if (d.notes?.length) o.notes = d.notes;
   return o;
@@ -105,6 +143,15 @@ export function levenshtein(a: string, b: string): number {
     if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) dp[i][j] = Math.min(dp[i][j], dp[i - 2][j - 2] + 1);
   }
   return dp[a.length][b.length];
+}
+
+/** Every candidate tied for closest (same edit distance as `closest`'s pick), for "is this ambiguous?". */
+export function closestAll(name: string, cands: Iterable<string>): string[] {
+  const list = [...new Set(cands)];
+  const best = closest(name, list);
+  if (best === undefined) return [];
+  const d = levenshtein(name, best);
+  return [best, ...list.filter((c) => c !== best && levenshtein(name, c) === d).sort()];
 }
 
 /** Closest candidate within a sensible edit distance, for "did you mean". */

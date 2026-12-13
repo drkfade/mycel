@@ -531,7 +531,15 @@ function prepareRename(a, pos) {
   return { range: lspRange(a.src, at.t.start, at.t.end), placeholder: name };
 }
 
+/** A rename target must lex as exactly one name: `1var` would lex as `1` then `var`, so every renamed use (`1var = 5`)
+ *  would stop parsing; keywords are rejected the same way (M10). */
+function isValidName(name) {
+  if (typeof name !== "string" || !name) return false;
+  let toks; try { toks = lex(new Source("rename", name)).filter((t) => t.k !== "nl" && t.k !== "eof"); } catch { return false; }
+  return toks.length === 1 && toks[0].k === "id" && toks[0].v === name;
+}
 function renameSymbol(a, pos, newName) {
+  if (!isValidName(newName)) return null;
   const off = offsetAt(a.src, pos);
   const at = tokenAt(a, off);
   if (!at || at.t.k !== "id") return null;
@@ -652,6 +660,7 @@ function handle(m) {
       }
       case "textDocument/rename": {
         const a = ensure(params.textDocument.uri);
+        if (!isValidName(params.newName)) return fail(id, -32602, `\`${params.newName}\` is not a valid Mycel name (start with a letter or \`_\`; digits may follow, like \`var1\`)`);
         return reply(id, a ? renameSymbol(a, params.position, params.newName) : null);
       }
       case "textDocument/formatting": {
@@ -685,5 +694,5 @@ function serve(input) {
   input.on("end", () => process.exit(shutdownReq ? 0 : 0));
 }
 
-module.exports = { serve, analyze, resolve, completion, symbols, codeActions, renameSymbol, formatDocument };
+module.exports = { serve, analyze, resolve, completion, symbols, codeActions, renameSymbol, formatDocument, isValidName };
 if (require.main === module) serve(process.stdin);

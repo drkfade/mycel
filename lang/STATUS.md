@@ -1,20 +1,20 @@
 # Mycel — implementation status
 
-Last updated 2026-11-29. `cd lang && npm test` passes across the compiler, standard library, CLI, formatter, and examples.
+Last updated 2026-12-12. `cd lang && npm test` passes across the compiler, standard library, CLI, formatter, and examples.
 
 ## Implemented and tested
 | Area | State |
 |---|---|
 | Lexer, parser, AST | all syntax in `docs/SPEC.md`; explained syntax errors (unclosed brackets name the opener, missing operands, reserved words) |
-| Type checker | inference (local, generics, expected-type hints), optionals + narrowing (`if let`, `!= nil`, early exit, `&&`), `Result` + `?`, classes/structs/enums/interfaces, generics with bounds (invariant), overloading, named/default/variadic args, access modifiers, override checking, interface conformance, definite initialisation, missing-return, exhaustive `match` (enums, Bool, optionals, tuples, lists), operator overloading, extensions, type aliases |
-| Language & stdlib highlights | list/map comprehensions with nested `for`/`if` and patterns; destructuring in parameters (`fn f((a, b): (Int, Int))`, `((k, v)) => k`, `P{x, y}`); labeled `break`/`continue`; JSON-native literals where a `json.Json` is expected; `task.select(channels[, timeout:])`; `mycel explain <code>` for every code; playground live values per line; Swift `if let x {` fix-it |
-| Codegen + runtime | Mycel → JS in a closed world (no way to name host objects); 64-bit `Int` (BigInt, overflow panics), Unicode-correct strings, generators, async/await/spawn, optional chaining that short-circuits whole chains, tail of `?` propagation, stack traces mapped back to Mycel lines |
-| Diagnostics | text + JSON, did-you-mean (Damerau), concrete `suggestion` for the common mistakes |
+| Type checker | inference (local, generics, expected-type hints), optionals + narrowing (`if let`, `!= nil`, early exit, `&&`), `Result` + `?`, classes, records, choices and contracts, generics with bounds (invariant), overloading, named/default/variadic args, access modifiers, override checking, interface conformance, definite initialisation, missing-return, exhaustive `when` (choices, Bool, optionals, tuples, lists), operator overloading, extensions, type aliases |
+| Language & stdlib highlights | list/map comprehensions with nested `for`/`if` and patterns; destructuring in parameters (`fn f((a, b): (Int, Int))`, `((k, v)) => k`, `P{x, y}`); labeled `stop`/`skip`; JSON-native literals where a `json.Json` is expected; `task.select(channels[, timeout:])`; `mycel explain <code>` for every code; playground live values per line; Swift `if let x {` fix-it |
+| Codegen + runtime | Mycel → JS in a closed world (no way to name host objects); the light runtime (QuickJS-ng, Node fallback) runs `mycel run` on macOS and Linux; 64-bit `Int` (BigInt, overflow panics), Unicode-correct strings, generators, async/await/spawn, optional chaining that short-circuits whole chains, tail of `?` propagation, stack traces mapped back to Mycel lines |
+| Diagnostics | text + JSON, did-you-mean (Damerau), concrete `suggestion` for the common mistakes, and fixes applied in memory or saved with `-ac`, `-aac`, `-acs`, `-aacs`. Risky fixes ask first; `-dsc` answers yes. |
 | Python, npm and Java packages | `ply install` pins versions, hashes and provided modules in `ply.lock`. Use explicit trailing runtime flags (`import requests --python`, `import lodash --npm`, `from java.util import ArrayList --java`). Third-party installs require consent. Bridges are enabled in plain runs and opev, and an isv requires named grants. |
-| Modules / packages | files = modules, `import` forms, `pub`, cycle detection, `ply.json`, semver ranges, `path:` deps, local registry, flat install, `ply.lock` with sha256 integrity, publish (immutable versions) |
+| Modules / packages | files = modules, `import` forms, `public`, cycle detection, `ply.json`, semver ranges, `path:` deps, local registry, flat install, `ply.lock` with sha256 integrity, publish (immutable versions) |
 | Std library | Prelude and plain imports such as `import math`, `import fs` and `from math import sqrt`. Includes `round(x, digits)`, HTTP, files, SQLite, key-value and table APIs, and browser UI. See `docs/stdlib/`. |
 | Safety | Plain CLI runs and opev enable files, network, subprocesses, environment, bridges and desktop control. Trailing run switches can narrow access. An isv uses OS enforcement with named grants and public HTTP(S) by default. Browser programs have no file or network access. The embedding API supports capability grants and execution limits. |
-| Tooling | `mycel run check test build fmt doc repl new` (`ply` = same CLI; `ply add remove install publish` for packages); `.myc` primary, `.olx` accepted everywhere, REPL with persistent state and `:type`, formatter (idempotent, token-verified), doc generator |
+| Tooling | `mycel run check test build fmt doc repl new` (`ply` = same CLI; `ply add remove install publish`, plus `ply list`, `uninstall` and `upgrade`; packages without a project go to the user's store); `.myc` primary, `.olx` accepted everywhere, REPL with persistent state and `:type`, formatter (idempotent, token-verified), doc generator |
 | Examples | `examples/tour` (7 topics), `calc` (lexer/parser/evaluator, 3 tests), `todo` (JSON + fs + args, 3 tests), `api` (REST server + client, 2 tests) |
 
 ## Partial / known limits (all documented, none silent)

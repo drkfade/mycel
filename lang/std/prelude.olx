@@ -17,12 +17,12 @@ extern fn round(value: Float, digits: Int = 0) -> Float
 
 ## Ask again until the answer is a whole number inside the optional inclusive bounds. End of input keeps input()'s normal error.
 fn askInt(prompt: String, min: Int? = nil, max: Int? = nil) -> Int {
-  if min != nil and max != nil and min! > max! { panic("askInt: min is greater than max") }
+  if min != nil and max != nil and min > max { panic("askInt: min is greater than max") }
   while true {
     let text = input(prompt)
     if let value = Int.parse(text) {
-      if min != nil and value < min! { print("Enter a whole number at least", min!); skip }
-      if max != nil and value > max! { print("Enter a whole number at most", max!); skip }
+      if min != nil and value < min { print("Enter a whole number at least", min); skip }
+      if max != nil and value > max { print("Enter a whole number at most", max); skip }
       return value
     }
     print("Enter a whole number.")

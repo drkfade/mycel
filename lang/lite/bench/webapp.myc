@@ -1,0 +1,19 @@
+# Realistic program 3 (M9): a small JSON/HTML web app on std.web, served until the process is stopped.
+# The harness sends 300 requests (GET pages, GET JSON, POST forms) and then stops it.
+import web
+import env
+
+var notes: [String] = []
+
+fn main() {
+  let app = web.App()
+  app.get("/", req => web.html(f"<h1>Notes</h1><p>{notes.length} notes</p>"))
+  app.get("/api/notes", req => web.json({"count": notes.length, "last": if notes.isEmpty { "" } else { notes[-1] }}))
+  app.get("/hello/:name", req => web.text(f"hello {req.params.get("name", "friend")}"))
+  app.post("/notes", req => {
+    notes.push(req.form.get("text", ""))
+    return web.redirect("/")
+  })
+  let port = if env.args().isEmpty { "8765" } else { env.args()[0] }
+  app.run(Int.parse(port) else 8765)
+}

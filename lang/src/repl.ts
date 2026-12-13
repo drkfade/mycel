@@ -10,6 +10,11 @@ import { Capabilities, stdNatives } from "./stdlib";
 import { RunError, runErrorOf, wrapGenerated } from "./host";
 import { show } from "./types";
 
+/** A top-level `let`/`var` the REPL keeps as module globals: one name, or a flat tuple of names. */
+function hoistable(s: A.Stmt): boolean {
+  return s.k === "let" && (s.pat.k === "bind" || (s.pat.k === "tuple" && s.pat.elems.length > 0 && s.pat.elems.every((p) => p.k === "bind")));
+}
+
 export interface EvalResult {
   /** "ok" ran; "incomplete" needs more input lines; "error" compile or runtime failure. */
   status: "ok" | "incomplete" | "error";
@@ -49,15 +54,26 @@ export class ReplSession {
   }
 
   /** Build the module AST for one input. `echo` wraps a lone expression statement in `print(repr(...))`. */
-  private build(input: string, parsed: { decls: A.Decl[]; stmts: A.Stmt[] }, echo: boolean): { ast: A.Module; src: Source; echoLet?: A.Stmt } {
+  private build(input: string, parsed: { decls: A.Decl[]; stmts: A.Stmt[] }, echo: boolean, keepLocal: Set<A.Stmt> = new Set()): { ast: A.Module; src: Source; echoLet?: A.Stmt } {
     const src = parsed.decls[0]?.span.src ?? parsed.stmts[0]?.span.src ?? new Source("<repl>", input);
     const pubDecls: A.Decl[] = [];
     const userImports: A.Decl[] = [];
     for (const d of parsed.decls) { if (d.k === "import") userImports.push(d); else pubDecls.push({ ...d, pub: true } as A.Decl); }
     const body: A.Stmt[] = [];
+    let tupleN = 0;
     for (const s of parsed.stmts) {
-      if (s.k === "let" && s.pat.k === "bind") pubDecls.push({ k: "let", stmt: s, pub: true, span: s.span } as A.Decl);
-      else body.push(s);
+      if (keepLocal.has(s) || !hoistable(s)) { body.push(s); continue; }
+      const pat = (s as Extract<A.Stmt, { k: "let" }>).pat;
+      if (pat.k === "bind") { pubDecls.push({ k: "let", stmt: s, pub: true, span: s.span } as A.Decl); continue; }
+      // `let (a, b) = pair` / `a, b = 1, 2`: module globals hold one name each, so keep the value in a hidden global
+      // and give every name its own global read from it (`.0`, `.1`, ...).
+      const ls = s as Extract<A.Stmt, { k: "let" }>, sp = s.span, hidden = `$tuple${this.n + 1}_${++tupleN}`;
+      pubDecls.push({ k: "let", stmt: { k: "let", pat: { k: "bind", name: hidden, mutable: false, span: sp }, mutable: false, init: ls.init, span: sp }, pub: true, span: sp } as A.Decl);
+      ((pat as Extract<A.Pattern, { k: "tuple" }>).elems as Extract<A.Pattern, { k: "bind" }>[]).forEach((b, i) => {
+        const init = { k: "member", obj: { k: "id", name: hidden, span: sp }, name: String(i), span: b.span } as A.Expr;
+        const mutable = !!(ls.mutable || b.mutable);
+        pubDecls.push({ k: "let", stmt: { k: "let", pat: { ...b, mutable }, mutable, init, span: b.span, implicit: (ls as any).implicit }, pub: true, span: b.span } as A.Decl);
+      });
     }
     let echoLet: A.Stmt | undefined;
     if (echo && body.length === 1 && body[0].k === "expr") {
@@ -92,19 +108,30 @@ export class ReplSession {
       throw e;
     }
     if (!parsed.decls.length && !parsed.stmts.length) return { status: "ok", output: "" };
-    for (const echo of [true, false]) {
-      const { ast } = this.build(input, parsed, echo);
+    // A top-level first assignment (`var1 = 5`) is an implicit `var` (the checker rewrites it into a `let` in place).
+    // In a file it lives for the rest of the file; here each input is its own `$run`, so the line is checked once to
+    // let the checker decide which assignments are declarations, then rebuilt with those promoted to module globals
+    // (exactly like `var`), so the name persists to the next input. `keepLocal` is the fallback when promoting fails.
+    let keepLocal: Set<A.Stmt> | undefined;
+    let promoted: A.Stmt[] = [];
+    for (let pass = 0, echo = true; pass < 4; pass++) {
+      const bodyBefore = new Set(parsed.stmts.filter((s) => !hoistable(s)));
+      const { ast } = this.build(input, parsed, echo, keepLocal);
       const name = `repl_${this.n + 1}`;
       this.loader.checker.diags.length = 0;
       this.loader.diagnostics.length = 0;
       const mods = this.loader.add(name, { file: "<repl>", text: input, ast });
-      const diags: Diagnostic[] = [...this.loader.diagnostics, ...this.loader.checker.diags].filter((d) => !(d.severity === "warning" && (d.code === "W0101" || d.code === "W0301")));
+      // Only this input's warnings: the prelude/std are checked on the first input and their notes are not the user's.
+      const diags: Diagnostic[] = [...this.loader.diagnostics, ...this.loader.checker.diags].filter((d) => !(d.severity === "warning" && (d.code === "W0101" || d.code === "W0301" || d.span?.src?.name !== "<repl>")));
       const errors = diags.filter((d) => d.severity === "error");
       if (errors.length) {
         this.loader.discard(mods.length ? mods : []);
-        if (echo && errors.some((d) => d.code === "E0267")) continue; // the expression has no value: run it as a statement
+        if (echo && errors.some((d) => d.code === "E0267")) { echo = false; continue; } // the expression has no value: run it as a statement
+        if (keepLocal === undefined && promoted.length) { keepLocal = new Set(promoted); continue; }
         return { status: "error", output: "", text: renderDiagnostics(diags) };
       }
+      promoted = keepLocal ? [] : parsed.stmts.filter((s) => bodyBefore.has(s) && hoistable(s) && (s as any).implicit);
+      if (promoted.length) { this.loader.discard(mods); continue; }
       this.n++;
       for (const nm of this.declNames(ast.decls)) this.owner.set(nm, name);
       this.imports.push(...parsed.decls.filter((d) => d.k === "import"));
@@ -142,7 +169,9 @@ export class ReplSession {
     return t;
   }
 
-  reset() { this.n = 0; this.owner.clear(); this.imports = []; this.generated.clear(); }
+  // Forget the names, not the module counter: the loader and runtime still hold repl_1..repl_n, so restarting at repl_1
+  // made the next inputs re-run the OLD inputs' code (`:reset` then `print(99)` printed the first line ever typed).
+  reset() { this.owner.clear(); this.imports = []; }
 }
 
 const REPL_HELP = `  :type <expr>   show the static type of an expression
@@ -155,7 +184,7 @@ Top-level initializers run once, when you enter them.`;
 export async function startRepl(o: { capabilities: Capabilities }): Promise<number> {
   const session = new ReplSession({ capabilities: o.capabilities, onOutput: (t) => process.stdout.write(t) });
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: "mycel> " });
-  console.log("mycel 0.3.0-alpha repl — :help for commands, :quit to leave");
+  console.log("mycel 0.4.0-alpha repl — :help for commands, :quit to leave");
   let buf = "";
   rl.prompt();
   const lines: string[] = [];

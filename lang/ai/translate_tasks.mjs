@@ -20,12 +20,29 @@ export const TRANSLATE_PAIRS = [
   // 4. Fizzbuzz
   {
     py: `for i in range(1, 16):\n    if i % 15 == 0:\n        print("fizzbuzz")\n    elif i % 3 == 0:\n        print("fizz")\n    elif i % 5 == 0:\n        print("buzz")\n    else:\n        print(i)\n`,
-    myc: `for i in 1..=15 {\n  if i % 15 == 0 {\n    print("fizzbuzz")\n  } else if i % 3 == 0 {\n    print("fizz")\n  } else if i % 5 == 0 {\n    print("buzz")\n  } else {\n    print(i)\n  }\n}\n`
+    myc: `# mycel: ranges=inclusive
+for i in 1..15 {
+  if i % 15 == 0 {
+    print("fizzbuzz")
+  } else if i % 3 == 0 {
+    print("fizz")
+  } else if i % 5 == 0 {
+    print("buzz")
+  } else {
+    print(i)
+  }
+}
+`
   },
   // 5. Word count
   {
     py: `def word_count(text: str) -> int:\n    return len([w for w in text.split(" ") if w])\n\nprint(word_count("the quick brown fox jumps over the lazy dog"))\n`,
-    myc: `fn word_count(text: String) -> Int {\n  return len([w for w in text.split(" ") if !w.isEmpty])\n}\n\nprint(word_count("the quick brown fox jumps over the lazy dog"))\n`
+    myc: `fn word_count(text: String) -> Int {
+  return len([w for w in text.split(" ") if not w.isEmpty])
+}
+
+print(word_count("the quick brown fox jumps over the lazy dog"))
+`
   },
   // 6. Reverse
   {
@@ -45,12 +62,36 @@ export const TRANSLATE_PAIRS = [
   // 9. Fibonacci
   {
     py: `def fib(n: int) -> int:\n    a, b = 0, 1\n    for _ in range(n):\n        a, b = b, a + b\n    return a\n\nprint(fib(10))\n`,
-    myc: `fn fib(n: Int) -> Int {\n  a, b = 0, 1\n  for _ in 0..n {\n    a, b = b, a + b\n  }\n  return a\n}\n\nprint(fib(10))\n`
+    myc: `# mycel: ranges=inclusive
+fn fib(n: Int) -> Int {
+  a, b = 0, 1
+  for _ in 0..n - 1 {
+    a, b = b, a + b
+  }
+  return a
+}
+
+print(fib(10))
+`
   },
   // 10. Class Point
   {
     py: `class Point:\n    def __init__(self, x: int, y: int):\n        self.x = x\n        self.y = y\n\n    def dist2(self) -> int:\n        return self.x * self.x + self.y * self.y\n\np = Point(3, 4)\nprint(p.dist2())\n`,
-    myc: `class Point {\n  let x: Int\n  let y: Int\n  init(x: Int, y: Int) {\n    self.x = x\n    self.y = y\n  }\n  fn dist2() -> Int {\n    return self.x * self.x + self.y * self.y\n  }\n}\n\nlet p = Point(x: 3, y: 4)\nprint(p.dist2())\n`
+    myc: `class Point {
+  let x: Int
+  let y: Int
+  new(x: Int, y: Int) {
+    self.x = x
+    self.y = y
+  }
+  fn dist2() -> Int {
+    return self.x * self.x + self.y * self.y
+  }
+}
+
+let p = Point(x: 3, y: 4)
+print(p.dist2())
+`
   },
   // 11. Dict scores
   {
@@ -85,7 +126,19 @@ export const TRANSLATE_PAIRS = [
   // 17. Primes
   {
     py: `def is_prime(n: int) -> bool:\n    if n < 2:\n        return False\n    for d in range(2, int(n ** 0.5) + 1):\n        if n % d == 0:\n            return False\n    return True\n\nprimes = [x for x in range(2, 30) if is_prime(x)]\nprint(primes)\n`,
-    myc: `fn is_prime(n: Int) -> Bool {\n  if n < 2 { return false }\n  for d in 2..n {\n    if d * d > n { break }\n    if n % d == 0 { return false }\n  }\n  return true\n}\n\nprimes = [x for x in 2..30 if is_prime(x)]\nprint(primes)\n`
+    myc: `# mycel: ranges=inclusive
+fn is_prime(n: Int) -> Bool {
+  if n < 2 { return false }
+  for d in 2..n - 1 {
+    if d * d > n { stop }
+    if n % d == 0 { return false }
+  }
+  return true
+}
+
+primes = [x for x in 2..30 if is_prime(x)]
+print(primes)
+`
   },
   // 18. Temperature
   {
@@ -115,7 +168,24 @@ export const TRANSLATE_PAIRS = [
   // 23. Bubble Sort
   {
     py: `def bubble_sort(arr):\n    a = list(arr)\n    n = len(a)\n    for i in range(n):\n        for j in range(0, n - i - 1):\n            if a[j] > a[j + 1]:\n                a[j], a[j + 1] = a[j + 1], a[j]\n    return a\n\nprint(bubble_sort([5, 1, 4, 2, 8]))\n`,
-    myc: `fn bubble_sort(arr: [Int]) -> [Int] {\n  var a = arr.copy()\n  let n = a.length\n  for i in 0..n {\n    for j in 0..(n - i - 1) {\n      if a[j] > a[j + 1] {\n        let tmp = a[j]\n        a[j] = a[j + 1]\n        a[j + 1] = tmp\n      }\n    }\n  }\n  return a\n}\n\nprint(bubble_sort([5, 1, 4, 2, 8]))\n`
+    myc: `# mycel: ranges=inclusive
+fn bubble_sort(arr: [Int]) -> [Int] {
+  var a = arr.copy()
+  let n = a.length
+  for i in 0..n - 1 {
+    for j in 0..(n - i - 1 - 1) {
+      if a[j] > a[j + 1] {
+        let tmp = a[j]
+        a[j] = a[j + 1]
+        a[j + 1] = tmp
+      }
+    }
+  }
+  return a
+}
+
+print(bubble_sort([5, 1, 4, 2, 8]))
+`
   },
   // 24. Greatest Common Divisor
   {
@@ -125,7 +195,28 @@ export const TRANSLATE_PAIRS = [
   // 25. Run Length Encoding
   {
     py: `def rle(s: str) -> str:\n    if not s: return ""\n    res = []\n    cur = s[0]\n    count = 1\n    for c in s[1:]:\n        if c == cur:\n            count += 1\n        else:\n            res.append(f"{count}{cur}")\n            cur = c\n            count = 1\n    res.append(f"{count}{cur}")\n    return "".join(res)\n\nprint(rle("AAABBBCCDAA"))\n`,
-    myc: `fn rle(s: String) -> String {\n  if s.isEmpty { return "" }\n  var res: [String] = []\n  var cur = s.substring(0, 1)\n  var count = 1\n  for i in 1..s.length {\n    let c = s.substring(i, i + 1)\n    if c == cur {\n      count += 1\n    } else {\n      res.push(f"{count}{cur}")\n      cur = c\n      count = 1\n    }\n  }\n  res.push(f"{count}{cur}")\n  return res.join("")\n}\n\nprint(rle("AAABBBCCDAA"))\n`
+    myc: `# mycel: ranges=inclusive
+fn rle(s: String) -> String {
+  if s.isEmpty { return "" }
+  var res: [String] = []
+  var cur = s.substring(0, 1)
+  var count = 1
+  for i in 1..s.length - 1 {
+    let c = s.substring(i, i + 1)
+    if c == cur {
+      count += 1
+    } else {
+      res.push(f"{count}{cur}")
+      cur = c
+      count = 1
+    }
+  }
+  res.push(f"{count}{cur}")
+  return res.join("")
+}
+
+print(rle("AAABBBCCDAA"))
+`
   },
   // 26. Palindrome
   {
@@ -140,12 +231,46 @@ export const TRANSLATE_PAIRS = [
   // 28. Pascal Triangle
   {
     py: `def pascal(n):\n    rows = []\n    for i in range(n):\n        row = [1]\n        if rows:\n            last = rows[-1]\n            for j in range(len(last) - 1):\n                row.append(last[j] + last[j + 1])\n            row.append(1)\n        rows.append(row)\n    return rows\n\nfor r in pascal(4):\n    print(r)\n`,
-    myc: `fn pascal(n: Int) -> [[Int]] {\n  var rows: [[Int]] = []\n  for i in 0..n {\n    var row: [Int] = [1]\n    if !rows.isEmpty {\n      let last = rows[-1]\n      for j in 0..(last.length - 1) {\n        row.push(last[j] + last[j + 1])\n      }\n      row.push(1)\n    }\n    rows.push(row)\n  }\n  return rows\n}\n\nfor r in pascal(4) {\n  print(r)\n}\n`
+    myc: `# mycel: ranges=inclusive
+fn pascal(n: Int) -> [[Int]] {
+  var rows: [[Int]] = []
+  for i in 0..n - 1 {
+    var row: [Int] = [1]
+    if not rows.isEmpty {
+      let last = rows[-1]
+      for j in 0..(last.length - 1 - 1) {
+        row.push(last[j] + last[j + 1])
+      }
+      row.push(1)
+    }
+    rows.push(row)
+  }
+  return rows
+}
+
+for r in pascal(4) {
+  print(r)
+}
+`
   },
   // 29. Matrix Transpose
   {
     py: `def transpose(m):\n    return [[m[r][c] for r in range(len(m))] for c in range(len(m[0]))]\n\nprint(transpose([[1, 2], [3, 4], [5, 6]]))\n`,
-    myc: `fn transpose(m: [[Int]]) -> [[Int]] {\n  var res: [[Int]] = []\n  for c in 0..m[0].length {\n    var col: [Int] = []\n    for r in 0..m.length {\n      col.push(m[r][c])\n    }\n    res.push(col)\n  }\n  return res\n}\n\nprint(transpose([[1, 2], [3, 4], [5, 6]]))\n`
+    myc: `# mycel: ranges=inclusive
+fn transpose(m: [[Int]]) -> [[Int]] {
+  var res: [[Int]] = []
+  for c in m[0].indices {
+    var col: [Int] = []
+    for r in m.indices {
+      col.push(m[r][c])
+    }
+    res.push(col)
+  }
+  return res
+}
+
+print(transpose([[1, 2], [3, 4], [5, 6]]))
+`
   },
   // 30. Cumulative Sum
   {
@@ -190,7 +315,24 @@ export const TRANSLATE_PAIRS = [
   // 38. Bank Account
   {
     py: `class Bank:\n    def __init__(self, bal: int):\n        self.bal = bal\n    def deposit(self, amt: int):\n        self.bal += amt\n    def withdraw(self, amt: int) -> bool:\n        if amt <= self.bal:\n            self.bal -= amt\n            return True\n        return False\n\nb = Bank(100)\nb.deposit(50)\nok = b.withdraw(70)\nprint(str(ok).lower(), b.bal)\n`,
-    myc: `class Bank {\n  var bal: Int\n  init(bal: Int) { self.bal = bal }\n  fn deposit(amt: Int) { self.bal += amt }\n  fn withdraw(amt: Int) -> Bool {\n    if amt <= self.bal {\n      self.bal -= amt\n      return true\n    }\n    return false\n  }\n}\n\nlet b = Bank(bal: 100)\nb.deposit(50)\nlet ok = b.withdraw(70)\nprint(ok, b.bal)\n`
+    myc: `class Bank {
+  var bal: Int
+  new(bal: Int) { self.bal = bal }
+  fn deposit(amt: Int) { self.bal += amt }
+  fn withdraw(amt: Int) -> Bool {
+    if amt <= self.bal {
+      self.bal -= amt
+      return true
+    }
+    return false
+  }
+}
+
+let b = Bank(bal: 100)
+b.deposit(50)
+let ok = b.withdraw(70)
+print(ok, b.bal)
+`
   },
   // 39. Clamp
   {

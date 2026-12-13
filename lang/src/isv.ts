@@ -2,7 +2,11 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import { spawn, spawnSync } from "node:child_process";
-import { isSea } from "node:sea";
+// `node:sea` exists only from Node 20.12 / 21.7: a top-level import made every `mycel` command crash on Node 18 (still
+// the apt Node on Debian 12) with ERR_UNKNOWN_BUILTIN_MODULE before anything ran. No such module = not a single binary.
+function isSea(): boolean {
+  try { return (require("node:sea") as typeof import("node:sea")).isSea(); } catch { return false; }
+}
 import { Environment, RunPolicy, envCache } from "./environments";
 import { HttpReply, HttpTransport, brokerHttp } from "./isv-http";
 import { PlyError } from "./project";

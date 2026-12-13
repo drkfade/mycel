@@ -24,7 +24,7 @@ async fn main() {
         if line == nil {
             stop
         }
-        let message = line!
+        let message = line
         if message == "bye" {
             stop
         }

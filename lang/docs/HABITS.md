@@ -1,6 +1,8 @@
 # Habits from other languages
 
-Generated from `lang/src/habits.ts` (`mycel help habits` prints it). Every row is tested: an
+Generated from `lang/src/habits.ts` (`mycel help habits` prints it). This page teaches the 0.4.0 words. The
+compiler's own messages still come from `habits.ts`, which names some old words (for example `match` and `throw` in the
+`switch` row); fixing that table is a code change, not a docs change. Every row is tested: an
 accepted habit compiles; any other habit is a compile error whose message names the language it came from and the
 Mycel spelling.
 
@@ -8,7 +10,7 @@ Mycel spelling.
 
 | you write | in Mycel |
 |---|---|
-| `and / or / not` | works: `and`, `or`, `not` work (same as `&&` `\|\|` `!`) |
+| `and / or / not` | works: `and`, `or`, `not` are the Mycel words |
 | `print(a, b)` | works: prints the values with a space between |
 | `f"hi {name}"` | works: the same: f-strings with {x:.2f} and {x=} |
 | `for i, x in items` | works: the same |
@@ -32,14 +34,14 @@ Mycel spelling.
 | `True / False` | `True`/`False` are Python — Mycel writes `true` / `false` |
 | `if x:` | a `:` block is Python — Mycel blocks use `{ ... }` |
 | `lambda x: x + 1` | `lambda` is Python — Mycel writes `x => x + 1` |
-| `raise` | `raise` is Python — Mycel writes `throw` |
+| `raise` | `raise` is Python — Mycel writes `fail Error("...")` |
 | `except` | `except` is Python — Mycel writes `catch e { ... }` |
 
 ## Coming from JavaScript
 
 | you write | in Mycel |
 |---|---|
-| `&&  \|\|  !` | works: the same |
+| `&&  \|\|  !` | write `and`, `or`, `not`; the old `&&`, `\|\|`, `!` still run with a warning |
 | `x => x + 1` | works: the same |
 | `x?.y and x ?? y` | works: the same |
 | `JSON object literals` | works: the same, where a `json.Json` is expected |
@@ -54,7 +56,7 @@ Mycel spelling.
 | `null / undefined` | `undefined` is JavaScript — Mycel writes `nil` |
 | `this.x` | `this` is JavaScript/Java — Mycel writes `self.n` |
 | `new Foo()` | `new` is JavaScript/Java — Mycel writes `Foo()` |
-| `switch (x) { case 1: }` | `switch` — Mycel writes `match x { 1 => ... }` |
+| `switch (x) { case 1: }` | `switch` is JavaScript — Mycel writes `when x { 1 => ... }` |
 | `x++` | `x++` — Mycel writes `x += 1` |
 | ``template ${x}`` | backticks are JavaScript — Mycel writes f"a {x}" |
 | `import x from 'y'` | `import ... from` is JavaScript — Mycel writes `import fs` or `from mod import name` |
@@ -63,8 +65,8 @@ Mycel spelling.
 
 | you write | in Mycel |
 |---|---|
-| `interface / enum / class` | works: the same keywords |
-| `x!  and  x?.y` | works: the same |
+| `interface / enum / class` | `interface` is `contract`, `enum` is `choice`; `class` is the same |
+| `x!  and  x?.y` | works: the same (`x!` forces a value; `?.` chains) |
 | `generics <T>` | works: the same |
 | `let x: Type = value` | works: the same (types are Int, Float, String, Bool) |
 | `type Alias = ...` | works: the same |
@@ -77,7 +79,7 @@ Mycel spelling.
 | `unknown` | `unknown` is TypeScript — Mycel writes `Any` |
 | `x as number` | `number` is TypeScript — Mycel has `Int` and `Float` |
 | `string[]` | Mycel writes a list type as `[String]` |
-| `export function` | `export` is TypeScript — Mycel writes `pub fn f() { ... }` |
+| `export function` | `export` is TypeScript — Mycel writes `public fn f() { ... }` |
 
 ## Coming from Java
 
@@ -91,11 +93,11 @@ Mycel spelling.
 | `void f()` | `void` is Java — Mycel writes `fn f() { ... }` (no return type needed) |
 | `null` | `null` is JavaScript/Java — Mycel writes `nil` |
 | `i++` | `x++` — Mycel writes `x += 1` |
-| `for (int i = 0; ...; i++)` | Mycel writes `for i in 0..2 { ... }` (`0..2` includes 2) |
+| `for (int i = 0; ...; i++)` | Mycel writes `for i in 0..2 { ... }` (`0..2` runs 0, 1 and 2) |
 | `extends / implements` | `extends` is Java — Mycel writes `class B: A { ... }` |
 | `class Foo { }` | works: the same shape |
 | `if (x) { } else { }` | works: the same (parentheses are optional) |
-| `&&  \|\|  !` | works: the same |
+| `&&  \|\|  !` | write `and`, `or`, `not`; the old `&&`, `\|\|`, `!` still run with a warning |
 | `while (x) { }` | works: the same |
 | `try { } catch (e) { }` | works: `catch e { ... }` |
 
@@ -106,18 +108,18 @@ Mycel spelling.
 | `if x { } else { }` | works: the same |
 | `nil` | works: the same |
 | `// comments` | comments start with `#` in Mycel (`//` is whole-number division) |
-| `struct Foo { }` | works: the same shape |
-| `for i := range / for ... range` | works: `for i in 0..2 { }` (and `for x in items`) |
+| `struct Foo { }` | `struct` is Go/C — Mycel writes `record Foo { let x: Int }` |
+| `for i := range / for ... range` | works: `for i in 0..2 { }` (`0..2` includes 2) and `for x in items` |
 | `x := 5` | `:=` is Go — Mycel writes `let x = 5` |
 | `func f() {}` | `func` is Go/Swift — Mycel writes `fn f() { ... }` |
 | `fmt.Println(x)` | `fmt.Println` is Go — Mycel writes `print(x)` |
 | `var x int` | types follow a colon: `var x: Int = 1` |
-| `switch x { case 1: }` | `switch` — Mycel writes `match x { 1 => ... }` |
+| `switch x { case 1: }` | `switch` is Go — Mycel writes `when x { 1 => ... }` |
 | `x++` | `x++` — Mycel writes `x += 1` |
 | `go f()` | `go` is Go — Mycel writes `spawn f()` |
-| `outer: for ... break outer` | works: the same labeled `break`/`continue` |
+| `outer: for ... break outer` | works: labeled loops with `stop outer` and `skip outer` |
 | `select { case v := <-a: ... }` | works: `let (which, v) = await task.select([a, b])` (and `select(chans, timeout: ms)`) |
-| `defer f()` | `defer` is Go/Swift — put cleanup in `try { } finally { }` |
+| `defer f()` | `defer` is Go/Swift — put cleanup in `try { } always { }` |
 | `package main` | `package` is Go/Java — a Mycel file is a module; no package line |
 | `int / string / float64 / bool types` | `float64` is Go — Mycel's decimal type is `Float` |
 
@@ -127,8 +129,8 @@ Mycel spelling.
 |---|---|
 | `fn f(x: Int) -> Int { }` | works: the same shape |
 | `let x = 5  (immutable by default)` | works: the same |
-| `match x { A => .. }` | works: the same |
-| `enum and struct` | works: the same |
+| `match x { A => .. }` | `match` is the old word — Mycel writes `when x { ... }` |
+| `enum and struct` | `enum` is `choice`; `struct` is `record` |
 | `Result and ?` | works: the same |
 | `for i in 0..n` | works, but `0..n` includes `n` (Rust stops before it): write `0..n - 1`, or `list.indices` for positions |
 | `if let Some(x) = y` | works: `if let x = y { }` |
@@ -149,19 +151,19 @@ Mycel spelling.
 | `func f() -> Int` | `func` is Go/Swift — Mycel writes `fn f() -> Int { ... }` |
 | `"\(x)" interpolation` | `\(x)` is Swift — Mycel writes f"v {x}" |
 | `guard let x = y else { return }` | `guard` is Swift — Mycel writes `if x == nil { return }` or `if let v = x { ... }` |
-| `switch x { case .a: }` | `switch` — Mycel writes `match x { .a => ... }` |
+| `switch x { case .a: }` | `switch` is Swift — Mycel writes `when x { .a => ... }` |
 | `for i in 0..<n` | `..<` is Swift — Mycel's `a..b` includes both ends (write `0..n - 1`, or `list.indices` for list positions) |
 | `extension Foo { }` | `extension` is Swift — Mycel writes `extend Int { ... }` |
 | `let / var` | works: the same |
 | `if let x = y { }` | works: the same |
 | `if let x { } (shorthand)` | `if let x { }` is Swift shorthand — Mycel names the value: `if let x = x { ... }` |
-| `outer: for ... { break outer }` | works: the same labeled loops (`break outer`, `continue outer`) |
+| `outer: for ... { break outer }` | works: labeled loops with `stop outer` and `skip outer` |
 | `func f((a, b): (Int, Int))-style tuple params` | works: `fn f((a, b): (Int, Int))`; closures `((a, b)) => a + b` |
 | `x?.y, x ?? y, x!` | works: the same |
-| `struct / class / enum / protocol→interface` | works: the same (`protocol` is `interface`) |
+| `struct / class / enum / protocol→interface` | `struct` is `record`, `enum` is `choice`, `protocol` is `contract`; `class` is the same |
 | `closures x in ... → x => ...` | works: `x => x * 2` |
 | `print(a, b)` | works: the same |
-| `defer` | `defer` is Go/Swift — put cleanup in `try { } finally { }` |
+| `defer` | `defer` is Go/Swift — put cleanup in `try { } always { }` |
 | `Character` | `Character` is Swift — Mycel writes `Char` |
 | `nil` | works: the same |
 | `Double / String as types` | `Double` is Swift — Mycel's decimal type is `Float` |

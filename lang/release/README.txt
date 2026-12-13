@@ -1,15 +1,18 @@
-Mycel 0.3.0 alpha (0.3.0-alpha) for macOS Apple silicon (arm64)
+Mycel 0.4.0 alpha (0.4.0-alpha) for macOS Apple silicon (arm64)
 Copyright (c) 2026 drky. Open source: Apache-2.0 OR MIT, at your option.
 
 Install
-Download Mycel-0.3.0-alpha.pkg from https://ol1x.xyz/mycel/download/.
+Download Mycel-0.4.0-alpha.pkg from https://ol1x.xyz/mycel/download/.
 This preview package is unsigned and not notarized. Try right-click -> Open.
 On macOS versions that do not offer that override, try opening it once, then
 System Settings -> Privacy & Security -> Open Anyway. Confirm only if you trust
 the download. See https://support.apple.com/en-us/102445 for Apple's guidance.
 The installer requests an administrator password. It installs into /usr/local;
 it does not edit your shell profile. If needed, add /usr/local/bin to your PATH.
-Node is included inside mycel; no separate Node installation is needed to run it.
+Mycel installs both `mycel` (the QuickJS-ng light runtime for fast, low-RAM
+scripts) and `mycel-node` (the bundled Node runtime for commands, bridges,
+SQLite and isolated runs, handed over automatically); no separate Node
+installation is needed.
 
 First program
 Create hello.myc containing:

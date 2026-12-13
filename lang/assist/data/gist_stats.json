@@ -1,0 +1,63 @@
+{
+ "train": {
+  "pool": 92,
+  "projects": 331,
+  "cases": 1168,
+  "long1k": 6,
+  "long5k": 1,
+  "dropped": 169,
+  "mistakes": 1772,
+  "restorable": 1750,
+  "byCat": {
+   "gist-helper": 1118,
+   "gist-sibling": 245,
+   "habit": 274,
+   "typo": 106,
+   "behaviour": 10,
+   "decl": 3,
+   "result": 6,
+   "optional": 7,
+   "type": 3
+  }
+ },
+ "dev": {
+  "pool": 4,
+  "projects": 70,
+  "cases": 300,
+  "long1k": 2,
+  "long5k": 1,
+  "dropped": 10,
+  "mistakes": 453,
+  "restorable": 441,
+  "byCat": {
+   "gist-helper": 276,
+   "gist-sibling": 30,
+   "typo": 30,
+   "habit": 107,
+   "behaviour": 3,
+   "decl": 2,
+   "type": 4,
+   "optional": 1
+  }
+ },
+ "test": {
+  "pool": 26,
+  "projects": 115,
+  "cases": 525,
+  "long1k": 4,
+  "long5k": 2,
+  "dropped": 45,
+  "mistakes": 837,
+  "restorable": 816,
+  "byCat": {
+   "gist-helper": 431,
+   "typo": 53,
+   "gist-sibling": 72,
+   "habit": 253,
+   "optional": 3,
+   "behaviour": 6,
+   "type": 16,
+   "decl": 3
+  }
+ }
+}

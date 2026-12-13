@@ -1,7 +1,7 @@
 import { Worker, MessageChannel, MessagePort, receiveMessageOnPort } from "worker_threads";
 import * as fs from "fs";
 import * as path from "path";
-import { JavaBridge, JavaOptions, JavaBridgeError, MavenLockEntry, installMaven, resolveJavaBridge } from "./java";
+import { JavaBridge, JavaOptions, JavaBridgeError, MavenLockEntry, installMaven, resolveJavaBridge, JVM_LOG_TO_STDERR } from "./java";
 
 export { JavaBridge, JavaOptions, JavaBridgeError, MavenLockEntry, installMaven };
 
@@ -51,6 +51,7 @@ export class SyncJavaBridge {
     const bridge = resolveJavaBridge({ source: options.source, java: options.java });
     const headless = options.headless ?? process.env.MYCEL_JAVA_HEADLESS !== "0";
     const args = [
+      ...JVM_LOG_TO_STDERR,
       ...(headless ? ["-Djava.awt.headless=true"] : []),
       "-cp", [...bridge.classpath, ".", ...jars].join(path.delimiter),
       bridge.target,

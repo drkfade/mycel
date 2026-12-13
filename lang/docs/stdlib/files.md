@@ -3,7 +3,7 @@
 ## Path
 
 ```mycel
-pub class Path
+public record Path
 ```
 
 #### get name
@@ -34,6 +34,18 @@ get parent: Path
 
 ```mycel
 fn text() -> Result<String, Error>
+```
+
+#### read
+
+```mycel
+fn read() -> Result<String, Error>
+```
+
+#### lines
+
+```mycel
+fn lines() -> Result<[String], Error>
 ```
 
 #### write
@@ -102,74 +114,86 @@ fn remove() -> Result<Void, Error>
 fn toString() -> String
 ```
 
+#### /
+
+```mycel
+operator /(part: String) -> Path
+```
+
+#### /
+
+```mycel
+operator /(other: Path) -> Path
+```
+
 ## path
 
 ```mycel
-pub fn path(p: String) -> Path
+public fn path(p: String) -> Path
 ```
 
 ## read
 
 ```mycel
-pub fn read(path: String) -> Result<String, Error>
+public fn read(path: String) -> Result<String, Error>
 ```
 
 ## write
 
 ```mycel
-pub fn write(path: String, content: String) -> Result<Void, Error>
+public fn write(path: String, content: String) -> Result<Void, Error>
 ```
 
 ## append
 
 ```mycel
-pub fn append(path: String, content: String) -> Result<Void, Error>
+public fn append(path: String, content: String) -> Result<Void, Error>
 ```
 
 ## exists
 
 ```mycel
-pub fn exists(path: String) -> Bool
+public fn exists(path: String) -> Bool
 ```
 
 ## list
 
 ```mycel
-pub fn list(path: String = ".") -> Result<[String], Error>
+public fn list(path: String = ".") -> Result<[String], Error>
 ```
 
 ## remove
 
 ```mycel
-pub fn remove(path: String) -> Result<Void, Error>
+public fn remove(path: String) -> Result<Void, Error>
 ```
 
 ## mkdir
 
 ```mycel
-pub fn mkdir(path: String) -> Result<Void, Error>
+public fn mkdir(path: String) -> Result<Void, Error>
 ```
 
 ## isDir
 
 ```mycel
-pub fn isDir(path: String) -> Bool
+public fn isDir(path: String) -> Bool
 ```
 
 ## isFile
 
 ```mycel
-pub fn isFile(path: String) -> Bool
+public fn isFile(path: String) -> Bool
 ```
 
 ## size
 
 ```mycel
-pub fn size(path: String) -> Result<Int, Error>
+public fn size(path: String) -> Result<Int, Error>
 ```
 
 ## lines
 
 ```mycel
-pub fn lines(path: String) -> Result<[String], Error>
+public fn lines(path: String) -> Result<[String], Error>
 ```

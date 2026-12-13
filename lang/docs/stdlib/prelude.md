@@ -2,605 +2,667 @@
 
 ## print
 
-```ply
-extern fn print(value: Any)
+```mycel
+extern fn print(...values: Any)
 ```
 
 ## write
 
-```ply
-extern fn write(value: Any)
+```mycel
+extern fn write(...values: Any)
 ```
+
+## input
+
+```mycel
+extern fn input(prompt: String = "") -> String
+```
+
+Python-style input: shows the prompt, waits for one line, returns it without the newline.
 
 ## panic
 
-```ply
+```mycel
 extern fn panic(message: String) -> Never
 ```
 
 ## assert
 
-```ply
+```mycel
 extern fn assert(condition: Bool, message: String = "assertion failed")
 ```
 
 ## str
 
-```ply
+```mycel
 extern fn str(value: Any) -> String
 ```
 
 ## repr
 
-```ply
+```mycel
 extern fn repr(value: Any) -> String
 ```
 
 ## len
 
-```ply
+```mycel
 extern fn len(value: Any) -> Int
 ```
 
 ## typeName
 
-```ply
+```mycel
 extern fn typeName(value: Any) -> String
-```
-
-## Printable
-
-```ply
-interface Printable
-```
-
-#### toString
-
-```ply
-fn toString() -> String
-```
-
-## Equatable
-
-```ply
-interface Equatable
-```
-
-## Hashable
-
-```ply
-interface Hashable
-```
-
-## Comparable
-
-```ply
-interface Comparable
-```
-
-## Numeric
-
-```ply
-interface Numeric
-```
-
-## Iterator
-
-```ply
-interface Iterator<T>
-```
-
-#### next
-
-```ply
-fn next() -> T?
-```
-
-## Iterable
-
-```ply
-interface Iterable<T>
-```
-
-#### iter
-
-```ply
-fn iter() -> Iterator<T>
 ```
 
 ## round
 
 ```mycel
-fn round(value: Float, digits: Int = 0) -> Float
+extern fn round(value: Float, digits: Int = 0) -> Float
 ```
 
-Round to decimal places, with ties away from zero. Negative digits round to tens,
-hundreds and beyond. For example, `round(14.85, 1)` gives `14.9`. Use `x.round()`
-to get an Int.
+Round to a number of decimal places: round(14.850000000000001, 2) is 14.85; round(1234.5, -2) is 1200.0. `x.round()` gives a whole Int instead.
+
+## askInt
+
+```mycel
+fn askInt(prompt: String, min: Int? = nil, max: Int? = nil) -> Int
+```
+
+Ask again until the answer is a whole number inside the optional inclusive bounds. End of input keeps input()'s normal error.
+
+## plural
+
+```mycel
+fn plural(n: Int, one: String, many: String) -> String
+```
+
+Choose the singular word only for exactly one; zero, negatives and all other counts use the plural word.
+
+## Printable
+
+```mycel
+contract Printable
+```
+
+#### toString
+
+```mycel
+fn toString() -> String
+```
+
+## Equatable
+
+```mycel
+contract Equatable
+```
+
+## Hashable
+
+```mycel
+contract Hashable
+```
+
+## Comparable
+
+```mycel
+contract Comparable
+```
+
+## Numeric
+
+```mycel
+contract Numeric
+```
+
+## Iterator
+
+```mycel
+contract Iterator<T>
+```
+
+#### next
+
+```mycel
+fn next() -> T?
+```
+
+## Iterable
+
+```mycel
+contract Iterable<T>
+```
+
+#### iter
+
+```mycel
+fn iter() -> Iterator<T>
+```
 
 ## Int
 
-```ply
+```mycel
 extern class Int: Comparable, Equatable, Hashable, Numeric, Printable
 ```
 
 #### get abs
 
-```ply
+```mycel
 get abs: Int
 ```
 
 #### get isEven
 
-```ply
+```mycel
 get isEven: Bool
 ```
 
 #### get isOdd
 
-```ply
+```mycel
 get isOdd: Bool
 ```
 
 #### get sign
 
-```ply
+```mycel
 get sign: Int
 ```
 
 #### toFloat
 
-```ply
+```mycel
 fn toFloat() -> Float
 ```
 
 #### toString
 
-```ply
+```mycel
 fn toString() -> String
 ```
 
 #### toChar
 
-```ply
+```mycel
 fn toChar() -> Char
 ```
 
 #### pow
 
-```ply
+```mycel
 fn pow(exp: Int) -> Int
 ```
 
 #### min
 
-```ply
+```mycel
 fn min(other: Int) -> Int
 ```
 
 #### max
 
-```ply
+```mycel
 fn max(other: Int) -> Int
 ```
 
 #### clamp
 
-```ply
+```mycel
 fn clamp(lo: Int, hi: Int) -> Int
 ```
 
 #### toRadix
 
-```ply
+```mycel
 fn toRadix(radix: Int) -> String
 ```
 
+#### div
+
+```mycel
+fn div(other: Int) -> Int
+```
+
+Whole-number division, the same as `//` (prefer `7 // 2`): 7.div(2) == 3.
+
 #### parse
 
-```ply
-static fn parse(text: String) -> Int?
+```mycel
+shared fn parse(text: String) -> Int?
 ```
 
 #### get maxValue
 
-```ply
-static get maxValue: Int
+```mycel
+shared get maxValue: Int
 ```
 
 #### get minValue
 
-```ply
-static get minValue: Int
+```mycel
+shared get minValue: Int
 ```
 
 ## Float
 
-```ply
+```mycel
 extern class Float: Comparable, Equatable, Hashable, Numeric, Printable
 ```
 
 #### get abs
 
-```ply
+```mycel
 get abs: Float
 ```
 
 #### get isNaN
 
-```ply
+```mycel
 get isNaN: Bool
 ```
 
 #### get isFinite
 
-```ply
+```mycel
 get isFinite: Bool
 ```
 
 #### floor
 
-```ply
+```mycel
 fn floor() -> Int
 ```
 
 #### ceil
 
-```ply
+```mycel
 fn ceil() -> Int
 ```
 
 #### round
 
-```ply
+```mycel
 fn round() -> Int
 ```
 
 #### trunc
 
-```ply
+```mycel
 fn trunc() -> Int
 ```
 
 #### toInt
 
-```ply
+```mycel
 fn toInt() -> Int
 ```
 
 #### toString
 
-```ply
+```mycel
 fn toString() -> String
 ```
 
 #### sqrt
 
-```ply
+```mycel
 fn sqrt() -> Float
 ```
 
 #### pow
 
-```ply
+```mycel
 fn pow(exp: Float) -> Float
 ```
 
 #### min
 
-```ply
+```mycel
 fn min(other: Float) -> Float
 ```
 
 #### max
 
-```ply
+```mycel
 fn max(other: Float) -> Float
 ```
 
 #### clamp
 
-```ply
+```mycel
 fn clamp(lo: Float, hi: Float) -> Float
 ```
 
 #### fixed
 
-```ply
+```mycel
 fn fixed(digits: Int) -> String
 ```
 
 #### parse
 
-```ply
-static fn parse(text: String) -> Float?
+```mycel
+shared fn parse(text: String) -> Float?
 ```
 
 #### get infinity
 
-```ply
-static get infinity: Float
+```mycel
+shared get infinity: Float
 ```
 
 #### get nan
 
-```ply
-static get nan: Float
+```mycel
+shared get nan: Float
 ```
 
 ## Bool
 
-```ply
+```mycel
 extern class Bool: Equatable, Hashable, Printable
 ```
 
 #### toString
 
-```ply
+```mycel
 fn toString() -> String
 ```
 
 ## Char
 
-```ply
+```mycel
 extern class Char: Comparable, Equatable, Hashable, Printable
 ```
 
 #### get isDigit
 
-```ply
+```mycel
 get isDigit: Bool
 ```
 
 #### get isLetter
 
-```ply
+```mycel
 get isLetter: Bool
 ```
 
 #### get isUpper
 
-```ply
+```mycel
 get isUpper: Bool
 ```
 
 #### get isLower
 
-```ply
+```mycel
 get isLower: Bool
 ```
 
 #### get isWhitespace
 
-```ply
+```mycel
 get isWhitespace: Bool
 ```
 
 #### get code
 
-```ply
+```mycel
 get code: Int
 ```
 
 #### upper
 
-```ply
+```mycel
 fn upper() -> Char
 ```
 
 #### lower
 
-```ply
+```mycel
 fn lower() -> Char
 ```
 
 #### toString
 
-```ply
+```mycel
 fn toString() -> String
 ```
 
 #### fromCode
 
-```ply
-static fn fromCode(code: Int) -> Char
+```mycel
+shared fn fromCode(code: Int) -> Char
 ```
 
 ## String
 
-```ply
+```mycel
 extern class String: Comparable, Equatable, Hashable, Printable, Iterable<Char>
 ```
 
 #### get length
 
-```ply
+```mycel
 get length: Int
 ```
 
 #### get isEmpty
 
-```ply
+```mycel
 get isEmpty: Bool
+```
+
+#### get indices
+
+```mycel
+get indices: Range
 ```
 
 #### upper
 
-```ply
+```mycel
 fn upper() -> String
 ```
 
 #### lower
 
-```ply
+```mycel
 fn lower() -> String
 ```
 
 #### trim
 
-```ply
+```mycel
 fn trim() -> String
 ```
 
 #### trimStart
 
-```ply
+```mycel
 fn trimStart() -> String
 ```
 
 #### trimEnd
 
-```ply
+```mycel
 fn trimEnd() -> String
 ```
 
 #### split
 
-```ply
+```mycel
 fn split(sep: String) -> [String]
 ```
 
 #### lines
 
-```ply
+```mycel
 fn lines() -> [String]
 ```
 
 #### chars
 
-```ply
+```mycel
 fn chars() -> [Char]
 ```
 
 #### contains
 
-```ply
+```mycel
 fn contains(part: String) -> Bool
+```
+
+#### contains
+
+```mycel
+fn contains(part: Char) -> Bool
 ```
 
 #### startsWith
 
-```ply
+```mycel
 fn startsWith(prefix: String) -> Bool
 ```
 
 #### endsWith
 
-```ply
+```mycel
 fn endsWith(suffix: String) -> Bool
 ```
 
 #### replace
 
-```ply
+```mycel
 fn replace(find: String, with: String) -> String
 ```
 
 #### indexOf
 
-```ply
+```mycel
 fn indexOf(part: String) -> Int?
 ```
 
 #### repeat
 
-```ply
+```mycel
 fn repeat(n: Int) -> String
 ```
 
 #### padLeft
 
-```ply
+```mycel
 fn padLeft(width: Int, fill: String = " ") -> String
 ```
 
 #### padRight
 
-```ply
+```mycel
 fn padRight(width: Int, fill: String = " ") -> String
 ```
 
 #### reversed
 
-```ply
+```mycel
 fn reversed() -> String
 ```
 
 #### toInt
 
-```ply
+```mycel
 fn toInt() -> Int?
 ```
 
 #### toFloat
 
-```ply
+```mycel
 fn toFloat() -> Float?
 ```
 
 #### toString
 
-```ply
+```mycel
 fn toString() -> String
 ```
 
 #### substring
 
-```ply
+```mycel
 fn substring(from: Int, to: Int) -> String
 ```
 
 #### iter
 
-```ply
+```mycel
 fn iter() -> Iterator<Char>
 ```
 
 #### bytes
 
-```ply
+```mycel
 fn bytes() -> [Int]
+```
+
+## InMatch
+
+```mycel
+record InMatch<T>
+```
+
+The option that matched an `in (... or ...) as name` condition.
+
+#### toString
+
+```mycel
+fn toString() -> String
 ```
 
 ## Array
 
-```ply
+```mycel
 extern class Array<T>: Iterable<T>
 ```
 
 #### init
 
-```ply
-init()
+```mycel
+new()
 ```
 
 #### get length
 
-```ply
+```mycel
 get length: Int
 ```
 
 #### get isEmpty
 
-```ply
+```mycel
 get isEmpty: Bool
+```
+
+#### get indices
+
+```mycel
+get indices: Range
 ```
 
 #### get first
 
-```ply
+```mycel
 get first: T?
 ```
 
 #### get last
 
-```ply
+```mycel
 get last: T?
 ```
 
 #### at
 
-```ply
+```mycel
 fn at(index: Int) -> T?
 ```
 
@@ -608,546 +670,805 @@ The element at index, or nil when out of range (indexing with [i] panics instead
 
 #### push
 
-```ply
+```mycel
 fn push(item: T)
 ```
 
 #### pop
 
-```ply
+```mycel
 fn pop() -> T?
 ```
 
 #### insert
 
-```ply
+```mycel
 fn insert(item: T, at: Int)
 ```
 
 #### removeAt
 
-```ply
+```mycel
 fn removeAt(index: Int) -> T
+```
+
+#### swap
+
+```mycel
+fn swap()
+```
+
+Swap items i and j in place; with no arguments, flip the whole list (same as reversing it).
+
+#### swap
+
+```mycel
+fn swap(i: Int, j: Int)
 ```
 
 #### clear
 
-```ply
+```mycel
 fn clear()
 ```
 
 #### append
 
-```ply
+```mycel
 fn append(items: [T])
 ```
 
 #### map
 
-```ply
+```mycel
 fn map<U>(f: (T) -> U) -> [U]
 ```
 
 #### flatMap
 
-```ply
+```mycel
 fn flatMap<U>(f: (T) -> [U]) -> [U]
 ```
 
 #### filter
 
-```ply
+```mycel
 fn filter(f: (T) -> Bool) -> [T]
 ```
 
 #### reduce
 
-```ply
+```mycel
 fn reduce<U>(initial: U, f: (U, T) -> U) -> U
 ```
 
 #### forEach
 
-```ply
+```mycel
 fn forEach(f: (T) -> Void)
 ```
 
 #### any
 
-```ply
+```mycel
 fn any(f: (T) -> Bool) -> Bool
 ```
 
 #### all
 
-```ply
+```mycel
 fn all(f: (T) -> Bool) -> Bool
 ```
 
 #### find
 
-```ply
+```mycel
 fn find(f: (T) -> Bool) -> T?
 ```
 
 #### findIndex
 
-```ply
+```mycel
 fn findIndex(f: (T) -> Bool) -> Int?
 ```
 
 #### count
 
-```ply
+```mycel
 fn count(f: (T) -> Bool) -> Int
 ```
 
+#### counts
+
+```mycel
+fn counts() -> Map<T, Int>
+```
+
+Count occurrences by key in first-seen order. Items use the same primitive key types as maps.
+
+#### groups
+
+```mycel
+fn groups(n: Int) -> [[T]]
+```
+
+Split into consecutive groups; the last group may be shorter. Size must be at least one.
+
 #### contains
 
-```ply
+```mycel
 fn contains(item: T) -> Bool
 ```
 
 #### indexOf
 
-```ply
+```mycel
 fn indexOf(item: T) -> Int?
 ```
 
 #### sorted
 
-```ply
+```mycel
 fn sorted() -> [T]
 ```
 
 #### sortedBy
 
-```ply
+```mycel
 fn sortedBy<K>(key: (T) -> K) -> [T]
 ```
 
 #### reversed
 
-```ply
+```mycel
 fn reversed() -> [T]
 ```
 
 #### join
 
-```ply
+```mycel
 fn join(sep: String = "") -> String
 ```
 
 #### slice
 
-```ply
+```mycel
 fn slice(from: Int, to: Int) -> [T]
 ```
 
 #### take
 
-```ply
+```mycel
 fn take(n: Int) -> [T]
 ```
 
 #### drop
 
-```ply
+```mycel
 fn drop(n: Int) -> [T]
 ```
 
 #### concat
 
-```ply
+```mycel
 fn concat(other: [T]) -> [T]
 ```
 
 #### enumerate
 
-```ply
+```mycel
 fn enumerate() -> [(Int, T)]
 ```
 
 #### zip
 
-```ply
+```mycel
 fn zip<U>(other: [U]) -> [(T, U)]
 ```
 
 #### unique
 
-```ply
+```mycel
 fn unique() -> [T]
 ```
 
+#### average
+
+```mycel
+fn average() -> Float?
+```
+
+Arithmetic mean as Float, or nil when the list is empty. T must be Int or Float.
+
 #### copy
 
-```ply
+```mycel
 fn copy() -> [T]
 ```
 
 #### iter
 
-```ply
+```mycel
 fn iter() -> Iterator<T>
 ```
 
 ## Map
 
-```ply
+```mycel
 extern class Map<K, V>: Iterable<(K, V)>
 ```
 
 #### init
 
-```ply
-init()
+```mycel
+new()
 ```
 
 #### get length
 
-```ply
+```mycel
 get length: Int
 ```
 
 #### get isEmpty
 
-```ply
+```mycel
 get isEmpty: Bool
 ```
 
 #### get keys
 
-```ply
+```mycel
 get keys: [K]
 ```
 
 #### get values
 
-```ply
+```mycel
 get values: [V]
 ```
 
 #### get entries
 
-```ply
+```mycel
 get entries: [(K, V)]
 ```
 
 #### has
 
-```ply
+```mycel
 fn has(key: K) -> Bool
+```
+
+#### contains
+
+```mycel
+fn contains(key: K) -> Bool
 ```
 
 #### get
 
-```ply
+```mycel
 fn get(key: K) -> V?
+```
+
+#### get
+
+```mycel
+fn get(key: K, default: V) -> V
 ```
 
 #### getOr
 
-```ply
+```mycel
 fn getOr(key: K, default: V) -> V
 ```
 
 #### set
 
-```ply
+```mycel
 fn set(key: K, value: V)
 ```
 
 #### remove
 
-```ply
+```mycel
 fn remove(key: K) -> V?
 ```
 
 #### clear
 
-```ply
+```mycel
 fn clear()
 ```
 
 #### copy
 
-```ply
+```mycel
 fn copy() ->
 ```
 
 #### merge
 
-```ply
+```mycel
 fn merge(other: {K: V}) ->
 ```
 
 #### iter
 
-```ply
+```mycel
 fn iter() -> Iterator<(K, V)>
 ```
 
 ## Set
 
-```ply
+```mycel
 extern class Set<T>: Iterable<T>
 ```
 
 #### init
 
-```ply
-init()
+```mycel
+new()
+```
+
+#### init
+
+```mycel
+new(items: [T])
 ```
 
 #### get length
 
-```ply
+```mycel
 get length: Int
 ```
 
 #### get isEmpty
 
-```ply
+```mycel
 get isEmpty: Bool
 ```
 
 #### add
 
-```ply
+```mycel
 fn add(item: T)
 ```
 
 #### has
 
-```ply
+```mycel
 fn has(item: T) -> Bool
+```
+
+#### contains
+
+```mycel
+fn contains(item: T) -> Bool
 ```
 
 #### remove
 
-```ply
+```mycel
 fn remove(item: T) -> Bool
 ```
 
 #### clear
 
-```ply
+```mycel
 fn clear()
 ```
 
 #### union
 
-```ply
+```mycel
 fn union(other: Set<T>) -> Set<T>
 ```
 
 #### intersect
 
-```ply
+```mycel
 fn intersect(other: Set<T>) -> Set<T>
 ```
 
 #### subtract
 
-```ply
+```mycel
 fn subtract(other: Set<T>) -> Set<T>
 ```
 
 #### toArray
 
-```ply
+```mycel
 fn toArray() -> [T]
+```
+
+#### sorted
+
+```mycel
+fn sorted() -> [T]
 ```
 
 #### iter
 
-```ply
+```mycel
 fn iter() -> Iterator<T>
+```
+
+#### &
+
+```mycel
+operator &(other: Set<T>) -> Set<T>
+```
+
+#### |
+
+```mycel
+operator |(other: Set<T>) -> Set<T>
+```
+
+#### -
+
+```mycel
+operator -(other: Set<T>) -> Set<T>
 ```
 
 ## Range
 
-```ply
+```mycel
 extern class Range: Iterable<Int>
 ```
 
 #### get lo
 
-```ply
+```mycel
 get lo: Int
 ```
 
 #### get hi
 
-```ply
+```mycel
 get hi: Int
 ```
 
 #### get length
 
-```ply
+```mycel
 get length: Int
+```
+
+#### get isEmpty
+
+```mycel
+get isEmpty: Bool
+```
+
+#### get first
+
+```mycel
+get first: Int?
+```
+
+#### get last
+
+```mycel
+get last: Int?
 ```
 
 #### contains
 
-```ply
+```mycel
 fn contains(n: Int) -> Bool
 ```
 
 #### toArray
 
-```ply
+```mycel
 fn toArray() -> [Int]
+```
+
+#### reversed
+
+```mycel
+fn reversed() -> [Int]
 ```
 
 #### iter
 
-```ply
+```mycel
 fn iter() -> Iterator<Int>
+```
+
+#### map
+
+```mycel
+fn map<U>(f: (Int) -> U) -> [U]
+```
+
+#### filter
+
+```mycel
+fn filter(f: (Int) -> Bool) -> [Int]
+```
+
+#### reduce
+
+```mycel
+fn reduce<U>(initial: U, f: (U, Int) -> U) -> U
+```
+
+#### forEach
+
+```mycel
+fn forEach(f: (Int) -> Void)
+```
+
+#### any
+
+```mycel
+fn any(f: (Int) -> Bool) -> Bool
+```
+
+#### all
+
+```mycel
+fn all(f: (Int) -> Bool) -> Bool
+```
+
+#### count
+
+```mycel
+fn count(f: (Int) -> Bool) -> Int
+```
+
+#### sum
+
+```mycel
+fn sum() -> Int
+```
+
+#### step
+
+```mycel
+fn step(by: Int) -> [Int]
 ```
 
 ## Gen
 
-```ply
+```mycel
 extern class Gen<T>: Iterator<T>, Iterable<T>
 ```
 
 #### next
 
-```ply
+```mycel
 fn next() -> T?
 ```
 
 #### toArray
 
-```ply
+```mycel
 fn toArray() -> [T]
 ```
 
 #### iter
 
-```ply
+```mycel
 fn iter() -> Iterator<T>
 ```
 
 ## Task
 
-```ply
+```mycel
 extern class Task<T>
 ```
 
 ## Error
 
-```ply
+```mycel
 class Error: Printable
 ```
 
 #### init
 
-```ply
-init(message: String)
+```mycel
+new(message: String)
 ```
 
 #### toString
 
-```ply
+```mycel
 fn toString() -> String
 ```
 
 ## IoError
 
-```ply
+```mycel
 class IoError: Error
 ```
 
 ## ParseError
 
-```ply
+```mycel
 class ParseError: Error
 ```
 
 ## CapabilityError
 
-```ply
+```mycel
 class CapabilityError: Error
 ```
 
 ## NetError
 
-```ply
+```mycel
 class NetError: Error
 ```
 
 ## SqlError
 
-```ply
+```mycel
 class SqlError: Error
 ```
 
 ## TimeoutError
 
-```ply
+```mycel
 class TimeoutError: Error
 ```
 
+## ForeignError
+
+```mycel
+class ForeignError: Error
+```
+
+An exception raised inside a Python or npm package (message: "ValueError: ..." — the last line of the traceback).
+
+## Piece
+
+```mycel
+enum Piece { Int(Int), Float(Float), Number(Float), Word(String), Operator(String), Bool(Bool) }
+```
+
+What `text.extract(kind1, kind2)` gives back when more than one kind is asked for, in the order they appear:
+"12 + 3*4".extract(Number, Operator) is [Piece.Number(12.0), Piece.Operator("+"), Piece.Number(3.0), Piece.Operator("*"), Piece.Number(4.0)].
+
 ## Result
 
-```ply
+```mycel
 enum Result { Ok(T), Err(E) }
 ```
 
 #### get isOk
 
-```ply
+```mycel
 get isOk: Bool
 ```
 
 #### get isErr
 
-```ply
+```mycel
 get isErr: Bool
 ```
 
 #### unwrap
 
-```ply
+```mycel
 fn unwrap() -> T
 ```
 
 #### unwrapOr
 
-```ply
+```mycel
 fn unwrapOr(fallback: T) -> T
 ```
 
 #### ok
 
-```ply
+```mycel
 fn ok() -> T?
 ```
 
 #### err
 
-```ply
+```mycel
 fn err() -> E?
+```
+
+#### get value
+
+```mycel
+get value: T?
+```
+
+#### get error
+
+```mycel
+get error: E?
 ```
 
 #### map
 
-```ply
+```mycel
 fn map<U>(f: (T) -> U) -> Result<U, E>
 ```
 
 #### mapErr
 
-```ply
+```mycel
 fn mapErr<F>(f: (E) -> F) -> Result<T, F>
 ```
 
 #### andThen
 
-```ply
+```mycel
 fn andThen<U>(f: (T) -> Result<U, E>) -> Result<U, E>
+```
+
+## sum
+
+```mycel
+fn sum(values: [Int]) -> Int
+```
+
+## sum
+
+```mycel
+fn sum(values: [Float]) -> Float
+```
+
+## sum
+
+```mycel
+fn sum(values: Range) -> Int
+```
+
+## max
+
+```mycel
+fn max(values: [Int]) -> Int
+```
+
+## max
+
+```mycel
+fn max(values: [Float]) -> Float
+```
+
+## min
+
+```mycel
+fn min(values: [Int]) -> Int
+```
+
+## min
+
+```mycel
+fn min(values: [Float]) -> Float
+```
+
+## max
+
+```mycel
+fn max(a: Int, b: Int) -> Int
+```
+
+## max
+
+```mycel
+fn max(a: Float, b: Float) -> Float
+```
+
+## min
+
+```mycel
+fn min(a: Int, b: Int) -> Int
+```
+
+## min
+
+```mycel
+fn min(a: Float, b: Float) -> Float
 ```

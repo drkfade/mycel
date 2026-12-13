@@ -3,7 +3,7 @@
 ## Request
 
 ```mycel
-pub struct Request
+public record Request
 ```
 
 #### json
@@ -15,31 +15,31 @@ fn json() -> Result<js.Json, Error>
 ## text
 
 ```mycel
-pub fn text(body: String, status: Int = 200) -> http.Response
+public fn text(body: String, status: Int = 200) -> http.Response
 ```
 
 ## html
 
 ```mycel
-pub fn html(body: String, status: Int = 200) -> http.Response
+public fn html(body: String, status: Int = 200) -> http.Response
 ```
 
 ## json
 
 ```mycel
-pub fn json(value: Any, status: Int = 200) -> http.Response
+public fn json(value: Any, status: Int = 200) -> http.Response
 ```
 
 ## redirect
 
 ```mycel
-pub fn redirect(to: String) -> http.Response
+public fn redirect(to: String) -> http.Response
 ```
 
 ## escape
 
 ```mycel
-pub fn escape(text: String) -> String
+public fn escape(text: String) -> String
 ```
 
 Make text safe to put inside HTML (like Python's html.escape): & < > " ' become entities.
@@ -47,13 +47,43 @@ Make text safe to put inside HTML (like Python's html.escape): & < > " ' become 
 ## notFound
 
 ```mycel
-pub fn notFound(message: String = "not found") -> http.Response
+public fn notFound(message: String = "not found") -> http.Response
+```
+
+## Route
+
+```mycel
+record Route
+```
+
+## segments
+
+```mycel
+fn segments(path: String) -> [String]
+```
+
+## contentType
+
+```mycel
+fn contentType(path: String) -> String
+```
+
+## decodeForm
+
+```mycel
+extern fn decodeForm(body: String) ->
+```
+
+## runForever
+
+```mycel
+extern fn runForever(port: Int, handler: (http.Request) -> http.Response)
 ```
 
 ## App
 
 ```mycel
-pub class App
+public class App
 ```
 
 #### get
@@ -86,7 +116,7 @@ fn delete(path: String, handler: (Request) -> http.Response)
 fn files(prefix: String, folder: String)
 ```
 
-Serve the files in `folder` under the URL `prefix` (e.g. files("/static", "public")); reads from disk in a plain run. Use `--files=false` to block file reads.
+Serve the files in `folder` under the URL `prefix` (e.g. files("/static", "public")); requires file reads at runtime. Plain runs allow them by default.
 
 #### handle
 

@@ -1,4 +1,4 @@
-# Mycel 0.3.0 alpha release build
+# Mycel 0.4.0 alpha release build
 
 Mycel is open source (Apache-2.0 OR MIT, see `lang/LICENSE`); the compiler source
 is published as a repository, not inside the packages. The release deliverable is
@@ -18,7 +18,7 @@ node lang/release/package.mjs
 node lang/release/verify-package.mjs
 node lang/release/regressions.mjs
 sh lang/release/package-tarball.sh
-shasum -a 256 lang/release/dist/Mycel-0.3.0-alpha.pkg lang/release/dist/mycel-0.3.0-alpha-macos-arm64.tar.gz
+shasum -a 256 lang/release/dist/Mycel-0.4.0-alpha.pkg lang/release/dist/mycel-0.4.0-alpha-macos-arm64.tar.gz
 ```
 
 `build.mjs` copies only compiler/CLI/std/LSP/bridge sources and manifests into
@@ -47,7 +47,7 @@ The final executable is ad-hoc signed; the installer is **unsigned**, and neithe
 is notarized. Intel/x64 binaries are not produced or tested. Only the arm64 slice
 is included; the Installer distribution enforces arm64/macOS 13.5+.
 
-`package.mjs` stages three commands (`mycel`, `myc`, `ply`) and four support files, includes the same
+`package.mjs` builds the macOS light runtime (`lang/lite/build.mjs`), stages four commands (`mycel` as the QuickJS-ng light runtime, `mycel-node` as the Node SEA, plus `myc` and `ply` wrappers) via `lang/lite/stage.mjs` and four support files, includes the same
 LICENSE.txt (the dual licence assembled from `lang/` by `license.mjs`; packaging
 refuses a stale copy) in the payload and Installer license screen, and adds welcome
 and conclusion resources. `verify-package.mjs` expands it in a temporary directory

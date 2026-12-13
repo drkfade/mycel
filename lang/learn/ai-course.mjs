@@ -281,7 +281,7 @@ Model says: Spam is unwanted junk email.` },
     text: `<p>Now put the pieces together into a small app. It reads lines that you type, answers with the rules from lesson 3,
 and stops when you type <code>bye</code>.</p>
 <p><code>await io.readLine()</code> waits for one line. It gives <code>nil</code> when the input has ended, so the
-program checks for that and stops. <code>line!</code> says that the value is not nil. <code>async fn main()</code> lets
+program checks for that and stops. After that check the compiler knows <code>line</code> is not nil, so the next line can use it as it is. <code>async fn main()</code> lets
 the program wait for input.</p>
 <p>The output below is the same program with these lines typed in: <code>hi there</code>,
 <code>are you open</code>, <code>I want a refund</code> and <code>bye</code>.</p>`,

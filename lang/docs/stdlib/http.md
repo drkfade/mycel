@@ -2,92 +2,92 @@
 
 ## Response
 
-```ply
-pub struct Response
+```mycel
+public record Response
 ```
 
 #### get ok
 
-```ply
+```mycel
 get ok: Bool
 ```
 
 #### json
 
-```ply
+```mycel
 fn json() -> Result<json.Json, Error>
 ```
 
 ## Request
 
-```ply
-pub struct Request
+```mycel
+public record Request
 ```
 
 #### json
 
-```ply
+```mycel
 fn json() -> Result<json.Json, Error>
 ```
 
 ## text
 
-```ply
-pub fn text(body: String, status: Int = 200) -> Response
+```mycel
+public fn text(body: String, status: Int = 200) -> Response
 ```
 
 ## jsonResponse
 
-```ply
-pub fn jsonResponse(value: json.Json, status: Int = 200) -> Response
+```mycel
+public fn jsonResponse(value: json.Json, status: Int = 200) -> Response
 ```
 
 ## get
 
-```ply
-pub extern async fn get(url: String, headers: {String: String} = {}) -> Result<Response, Error>
+```mycel
+public extern async fn get(url: String, headers: {String: String} = {}) -> Result<Response, Error>
 ```
 
 ## post
 
-```ply
-pub extern async fn post(url: String, body: String, headers: {String: String} = {}) -> Result<Response, Error>
+```mycel
+public extern async fn post(url: String, body: String, headers: {String: String} = {}) -> Result<Response, Error>
 ```
 
 ## request
 
-```ply
-pub extern async fn request(method: String, url: String, body: String = "", headers: {String: String} = {}) -> Result<Response, Error>
+```mycel
+public extern async fn request(method: String, url: String, body: String = "", headers: {String: String} = {}) -> Result<Response, Error>
 ```
 
 ## Server
 
-```ply
-pub extern class Server
+```mycel
+public extern class Server
 ```
 
 #### get port
 
-```ply
+```mycel
 get port: Int
 ```
 
 #### stop
 
-```ply
+```mycel
 fn stop()
 ```
 
 ## serve
 
-```ply
-pub extern async fn serve(port: Int, handler: (Request) -> Response) -> Result<Server, Error>
+```mycel
+public extern async fn serve(port: Int, handler: (Request) -> Response) -> Result<Server, Error>
 ```
 
 Start a server on 127.0.0.1:port (0 picks a free port; read it from `server.port`).
 
 ## serveAsync
 
-```ply
-pub extern async fn serveAsync(port: Int, handler: (Request) -> Task<Response>) -> Result<Server, Error>
+```mycel
+public extern async fn serveAsync(port: Int, handler: (Request) -> Task<Response>) -> Result<Server, Error>
 ```

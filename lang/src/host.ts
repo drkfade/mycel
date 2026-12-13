@@ -24,6 +24,9 @@ export interface RunOptions {
   file?: string;
   roots?: string[];
   packages?: Record<string, string>;
+  /** The user's global packages (globalstore.ts), resolved after the project's packages and roots. */
+  globalPackages?: Record<string, string>;
+  globalDenials?: Record<string, string>;
   capabilities?: Capabilities;
   policy?: RunPolicy;
   browserSandbox?: boolean;
@@ -112,20 +115,23 @@ export function compile(opts: RunOptions): Compiled {
     virtual[name] = hm.source;
     for (const [k, f] of Object.entries(hm.natives)) hostNative[`${name}.${k}`] = f;
   }
-  const resolve = makeResolver({ roots: opts.roots ?? [], packages: opts.packages, virtual, foreign: opts.foreign, packageDenials: opts.packageDenials, codeRoots: opts.codeRoots });
+  const resolve = makeResolver({ roots: opts.roots ?? [], packages: opts.packages, globalPackages: opts.globalPackages, globalDenials: opts.globalDenials, virtual, foreign: opts.foreign, packageDenials: opts.packageDenials, codeRoots: opts.codeRoots });
   const entry = opts.entryName ?? "main";
   const program = compileProgram({ entry: { name: entry, file, text: opts.source ?? "" }, resolve, foreign: opts.foreign, legacyWords: opts.legacyWords, inclusiveRanges: opts.inclusiveRanges });
   if (!program.ok) return { program, entry, hostNative };
   const g = generate(program.checker, program.modules, { live: opts.liveValues ? entry : undefined });
   const w = wrapGenerated(g, entry);
-  const packageNatives = collectPackageNatives(program.modules, opts.packages);
+  const packageNatives = collectPackageNatives(program.modules, opts.packages, opts.globalPackages);
   return { ...w, program, hostNative, packageNatives };
 }
 
-function collectPackageNatives(modules: ModuleInfo[], packages?: Record<string, string>): PackageNativeSpec[] {
-  if (!packages) return [];
+function collectPackageNatives(modules: ModuleInfo[], packages?: Record<string, string>, globals?: Record<string, string>): PackageNativeSpec[] {
+  // a global package counts only where its module really came from the global dir (a local file may shadow it)
+  const used = Object.entries(globals ?? {}).filter(([pkg, dir]) => !(packages && Object.hasOwn(packages, pkg))
+    && modules.some((m) => m.name.split(".")[0] === pkg && withinPath(path.resolve(dir), path.resolve(m.file))));
+  if (!packages && !used.length) return [];
   const specs: PackageNativeSpec[] = [];
-  for (const [pkg, dir] of Object.entries(packages)) {
+  for (const [pkg, dir] of [...Object.entries(packages ?? {}), ...used]) {
     let manifest;
     try { manifest = readManifest(dir); } catch { continue; }
     if (!manifest.native) continue;

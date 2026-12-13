@@ -2,81 +2,87 @@
 
 ## sleep
 
-```ply
-pub extern async fn sleep(ms: Int)
+```mycel
+public extern async fn sleep(ms: Int)
 ```
 
 ## all
 
-```ply
-pub extern async fn all<T>(tasks: [Task<T>]) -> [T]
+```mycel
+public extern async fn all<T>(tasks: [Task<T>]) -> [T]
 ```
 
 ## race
 
-```ply
-pub extern async fn race<T>(tasks: [Task<T>]) -> T
+```mycel
+public extern async fn race<T>(tasks: [Task<T>]) -> T
 ```
 
 The first task to finish. To wait on channels, use `select`: racing `recv()` calls loses a value.
 
 ## timeout
 
-```ply
-pub extern async fn timeout<T>(ms: Int, task: Task<T>) -> Result<T, Error>
+```mycel
+public extern async fn timeout<T>(ms: Int, task: Task<T>) -> Result<T, Error>
 ```
 
 ## select
 
-```ply
-pub extern async fn select<T>(channels: [Channel<T>]) -> (Int, T?)
-pub extern async fn select<T>(channels: [Channel<T>], timeout: Int) -> (Int, T?)?
+```mycel
+public extern async fn select<T>(channels: [Channel<T>]) -> (Int, T?)
 ```
 
 Wait on several channels at once (Go's select): gives (which, value) for the first channel with a value; the value is
 nil when that channel is closed. The other channels keep their values (race over recv() calls would lose one).
-With `timeout:` it gives nil when nothing arrives within that many milliseconds.
+
+## select
+
+```mycel
+public extern async fn select<T>(channels: [Channel<T>], timeout: Int) -> (Int, T?)?
+```
+
+The same, or nil when nothing arrives within `timeout` milliseconds.
 
 ## Channel
 
-```ply
-pub extern class Channel<T>
+```mycel
+public extern class Channel<T>
 ```
 
 An unbounded multi-producer queue. `recv` waits for a value and gives nil once the channel is closed and drained.
 
 #### init
 
-```ply
-init()
+```mycel
+new()
 ```
 
 #### get length
 
-```ply
+```mycel
 get length: Int
 ```
 
 #### get isClosed
 
-```ply
+```mycel
 get isClosed: Bool
 ```
 
 #### send
 
-```ply
+```mycel
 fn send(value: T)
 ```
 
 #### close
 
-```ply
+```mycel
 fn close()
 ```
 
 #### recv
 
-```ply
+```mycel
 async fn recv() -> T?
 ```

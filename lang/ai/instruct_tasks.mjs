@@ -29,7 +29,11 @@ export const INSTRUCT_TASKS = [
   },
   {
     task: "Write a Mycel program that prints the powers of 2 from 2^0 to 2^4 using the exponentiation operator **.",
-    code: `for i in 0..5 {\n  print(2 ** i)\n}\n`
+    code: `# mycel: ranges=inclusive
+for i in 0..4 {
+  print(2 ** i)
+}
+`
   },
   {
     task: "Write a Mycel program that prints a multi-line string using triple quotes.",
@@ -165,7 +169,10 @@ export const INSTRUCT_TASKS = [
   },
   {
     task: "Write a Mycel program that converts a string to integer and float with .toInt() and .toFloat().",
-    code: `print("100".toInt() ?? 0 + 5)\nprint("3.14".toFloat() ?? 0.0 * 2.0)\nprint("not_a_num".toInt() == nil)\n`
+    code: `print("100".toInt() else 0 + 5)
+print("3.14".toFloat() else 0.0 * 2.0)
+print("not_a_num".toInt() == nil)
+`
   },
   {
     task: "Write a Mycel program that counts the number of occurrences of a vowel in a word.",
@@ -207,7 +214,11 @@ export const INSTRUCT_TASKS = [
   },
   {
     task: "Write a Mycel program that checks multiple conditions using `&&`, `||`, and `!`.",
-    code: `let x = 15\nif x >= 10 && x <= 20 && !(x == 13) {\n  print("Valid range and not 13")\n}\n`
+    code: `let x = 15
+if x >= 10 and x <= 20 and not (x == 13) {
+  print("Valid range and not 13")
+}
+`
   },
   {
     task: "Write a Mycel program testing equality and inequality on strings, integers, and lists.",
@@ -227,7 +238,19 @@ export const INSTRUCT_TASKS = [
   },
   {
     task: "Write a Mycel program that classifies a triangle by side lengths: Equilateral, Isosceles, or Scalene.",
-    code: `fn classifyTriangle(a: Int, b: Int, c: Int) -> String {\n  if a == b && b == c {\n    return "Equilateral"\n  } else if a == b || b == c || a == c {\n    return "Isosceles"\n  } else {\n    return "Scalene"\n  }\n}\nprint(classifyTriangle(3, 3, 3))\nprint(classifyTriangle(5, 5, 8))\nprint(classifyTriangle(4, 5, 6))\n`
+    code: `fn classifyTriangle(a: Int, b: Int, c: Int) -> String {
+  if a == b and b == c {
+    return "Equilateral"
+  } else if a == b or b == c or a == c {
+    return "Isosceles"
+  } else {
+    return "Scalene"
+  }
+}
+print(classifyTriangle(3, 3, 3))
+print(classifyTriangle(5, 5, 8))
+print(classifyTriangle(4, 5, 6))
+`
   },
   {
     task: "Write a Mycel program that checks if an optional integer is nil or contains a value using != nil.",
@@ -238,12 +261,19 @@ export const INSTRUCT_TASKS = [
     code: `let username: String? = "drky"\nif let name = username {\n  print(f"Logged in as {name}")\n} else {\n  print("Guest")\n}\n`
   },
   {
-    task: "Write a Mycel program using the null-coalescing operator `??` to provide a fallback value.",
-    code: `let port: Int? = nil\nlet activePort = port ?? 8080\nprint(f"Server on {activePort}")\n`
+    task: "Write a Mycel program using the fallback word `else` (`value else fallback`) to provide a fallback value.",
+    code: `let port: Int? = nil
+let activePort = port else 8080
+print(f"Server on {activePort}")
+`
   },
   {
     task: "Write a Mycel program using optional chaining `?.` on an object property.",
-    code: `class Profile { let bio: String? = "coder" }\nclass User { let profile: Profile? = Profile() }\nlet u = User()\nprint(u.profile?.bio ?? "no bio")\n`
+    code: `class Profile { let bio: String? = "coder" }
+class User { let profile: Profile? = Profile() }
+let u = User()
+print(u.profile?.bio else "no bio")
+`
   },
   {
     task: "Write a Mycel program testing short-circuiting in optional chaining when the receiver is nil.",
@@ -252,36 +282,78 @@ export const INSTRUCT_TASKS = [
 
   // 5. Loops & Ranges (61-75)
   {
-    task: "Write a Mycel program that iterates from 0 to 4 using a half-open range `0..5`.",
-    code: `for i in 0..5 {\n  write(f"{i} ")\n}\nprint("")\n`
+    task: "Write a Mycel program that iterates from 0 to 4 using the inclusive range `0..4`.",
+    code: `# mycel: ranges=inclusive
+for i in 0..4 {
+  write(f"{i} ")
+}
+print("")
+`
   },
   {
-    task: "Write a Mycel program that iterates from 1 to 5 inclusive using a closed range `1..=5`.",
-    code: `for i in 1..=5 {\n  write(f"{i} ")\n}\nprint("")\n`
+    task: "Write a Mycel program that iterates from 1 to 5 inclusive using the range `1..5`.",
+    code: `# mycel: ranges=inclusive
+for i in 1..5 {
+  write(f"{i} ")
+}
+print("")
+`
   },
   {
     task: "Write a Mycel program that computes the sum of numbers from 1 to 100 using a range.",
-    code: `let r = 1..=100\nprint(r.sum())\n`
+    code: `# mycel: ranges=inclusive
+let r = 1..100
+print(r.sum())
+`
   },
   {
     task: "Write a Mycel program that counts down from 5 to 1 using a while loop.",
     code: `var n = 5\nwhile n > 0 {\n  write(f"{n} ")\n  n -= 1\n}\nprint("Liftoff!")\n`
   },
   {
-    task: "Write a Mycel program that breaks out of a loop when finding the first multiple of 7 greater than 20.",
-    code: `var found = 0\nfor i in 21..100 {\n  if i % 7 == 0 {\n    found = i\n    break\n  }\n}\nprint(f"Found: {found}")\n`
+    task: "Write a Mycel program that uses `stop` to leave a loop when finding the first multiple of 7 greater than 20.",
+    code: `# mycel: ranges=inclusive
+var found = 0
+for i in 21..99 {
+  if i % 7 == 0 {
+    found = i
+    stop
+  }
+}
+print(f"Found: {found}")
+`
   },
   {
-    task: "Write a Mycel program that skips even numbers using continue and prints only odd numbers from 1 to 9.",
-    code: `for i in 1..=9 {\n  if i % 2 == 0 { continue }\n  write(f"{i} ")\n}\nprint("")\n`
+    task: "Write a Mycel program that skips even numbers using `skip` and prints only odd numbers from 1 to 9.",
+    code: `# mycel: ranges=inclusive
+for i in 1..9 {
+  if i % 2 == 0 { skip }
+  write(f"{i} ")
+}
+print("")
+`
   },
   {
     task: "Write a Mycel program using .step(by:) on a range to print numbers stepping by 3.",
-    code: `let r = 0..15\nlet stepped = r.step(by: 3)\nfor n in stepped {\n  write(f"{n} ")\n}\nprint("")\n`
+    code: `# mycel: ranges=inclusive
+let r = 0..15
+let stepped = r.step(by: 3)
+for n in stepped {
+  write(f"{n} ")
+}
+print("")
+`
   },
   {
     task: "Write a Mycel program that prints a 4x4 multiplication table using nested for loops.",
-    code: `for r in 1..=4 {\n  for c in 1..=4 {\n    write(f"{r * c:02d} ")\n  }\n  print("")\n}\n`
+    code: `# mycel: ranges=inclusive
+for r in 1..4 {
+  for c in 1..4 {
+    write(f"{r * c:02d} ")
+  }
+  print("")
+}
+`
   },
   {
     task: "Write a Mycel program that calculates the factorial of 6 using a while loop.",
@@ -289,7 +361,17 @@ export const INSTRUCT_TASKS = [
   },
   {
     task: "Write a Mycel program that prints the first 8 Fibonacci numbers using a loop.",
-    code: `var a = 0\nvar b = 1\nfor _ in 0..8 {\n  write(f"{a} ")\n  let next = a + b\n  a = b\n  b = next\n}\nprint("")\n`
+    code: `# mycel: ranges=inclusive
+var a = 0
+var b = 1
+for _ in 0..7 {
+  write(f"{a} ")
+  let next = a + b
+  a = b
+  b = next
+}
+print("")
+`
   },
   {
     task: "Write a Mycel program that iterates over a list with index and value using `for i, item in list`.",
@@ -297,19 +379,32 @@ export const INSTRUCT_TASKS = [
   },
   {
     task: "Write a Mycel program that checks if a range contains specific integers.",
-    code: `let r = 10..20\nprint(r.contains(10), r.contains(15), r.contains(20))\n`
+    code: `# mycel: ranges=inclusive
+let r = 10..20
+print(r.contains(10), r.contains(15), r.contains(20))
+`
   },
   {
     task: "Write a Mycel program that converts a range to an Array and prints its length.",
-    code: `let arr = (5..10).toArray()\nprint(arr, arr.length)\n`
+    code: `# mycel: ranges=inclusive
+let arr = (5..10).toArray()
+print(arr, arr.length)
+`
   },
   {
     task: "Write a Mycel program that filters a range with a predicate and sums the results.",
-    code: `let evens = (1..=10).filter(x => x % 2 == 0)\nprint(evens)\n`
+    code: `# mycel: ranges=inclusive
+let evens = (1..10).filter(x => x % 2 == 0)
+print(evens)
+`
   },
   {
-    task: "Write a Mycel program that repeats an action n times using a loop over range `0..n`.",
-    code: `for _ in 0..3 {\n  print("Echo")\n}\n`
+    task: "Write a Mycel program that repeats an action 3 times using a loop over the inclusive range `0..2`.",
+    code: `# mycel: ranges=inclusive
+for _ in 0..2 {
+  print("Echo")
+}
+`
   },
 
   // 6. Lists & Arrays (76-105)
@@ -433,7 +528,10 @@ export const INSTRUCT_TASKS = [
   },
   {
     task: "Write a Mycel program that generates diagonal coordinates (x, x) for a 3x3 grid using a comprehension.",
-    code: `let coords = [(x, x) for x in 0..3]\nprint(coords)\n`
+    code: `# mycel: ranges=inclusive
+let coords = [(x, x) for x in 0..2]
+print(coords)
+`
   },
   {
     task: "Write a Mycel program that turns a list of temperatures in Celsius to Fahrenheit using a comprehension.",
@@ -449,7 +547,17 @@ export const INSTRUCT_TASKS = [
   },
   {
     task: "Write a Mycel program that creates a list of boolean values indicating whether numbers are prime (up to 10).",
-    code: `fn isPrime(n: Int) -> Bool {\n  if n < 2 { return false }\n  for d in 2..n {\n    if n % d == 0 { return false }\n  }\n  return true\n}\nlet primes = [n for n in 1..=10 if isPrime(n)]\nprint(primes)\n`
+    code: `# mycel: ranges=inclusive
+fn isPrime(n: Int) -> Bool {
+  if n < 2 { return false }
+  for d in 2..n - 1 {
+    if n % d == 0 { return false }
+  }
+  return true
+}
+let primes = [n for n in 1..10 if isPrime(n)]
+print(primes)
+`
   },
   {
     task: "Write a Mycel program that formats a list of prices into currency strings using an f-string in a list comprehension.",
@@ -469,11 +577,17 @@ export const INSTRUCT_TASKS = [
   },
   {
     task: "Write a Mycel program that inverts a boolean list using a comprehension.",
-    code: `let flags = [true, false, true, true, false]\nlet inverted = [!f for f in flags]\nprint(inverted)\n`
+    code: `let flags = [true, false, true, true, false]
+let inverted = [not f for f in flags]
+print(inverted)
+`
   },
   {
     task: "Write a Mycel program that computes x^2 - 1 for numbers 1 to 5 using a comprehension.",
-    code: `let res = [x * x - 1 for x in 1..=5]\nprint(res)\n`
+    code: `# mycel: ranges=inclusive
+let res = [x * x - 1 for x in 1..5]
+print(res)
+`
   },
 
   // 8. Maps & Dictionaries (121-140)
@@ -642,12 +756,30 @@ export const INSTRUCT_TASKS = [
     code: `let t1 = (1, "a")\nlet t2 = (1, "a")\nlet t3 = (2, "a")\nprint(t1 == t2, t1 == t3)\n`
   },
   {
-    task: "Write a Mycel program that uses match on a tuple of booleans to implement logical XOR.",
-    code: `fn xor(a: Bool, b: Bool) -> Bool {\n  return match (a, b) {\n    (true, false) => true\n    (false, true) => true\n    _ => false\n  }\n}\nprint(xor(true, true), xor(true, false), xor(false, false))\n`
+    task: "Write a Mycel program that uses when on a tuple of booleans to implement logical XOR.",
+    code: `fn xor(a: Bool, b: Bool) -> Bool {
+  return when (a, b) {
+    (true, false) => true
+    (false, true) => true
+    _ => false
+  }
+}
+print(xor(true, true), xor(true, false), xor(false, false))
+`
   },
   {
     task: "Write a Mycel program that matches on a 2D coordinate tuple to classify quadrant.",
-    code: `fn quadrant(pt: (Int, Int)) -> String {\n  return match pt {\n    (0, 0) => "Origin"\n    (x, y) if x > 0 && y > 0 => "Q1"\n    (x, y) if x < 0 && y > 0 => "Q2"\n    (x, y) if x < 0 && y < 0 => "Q3"\n    _ => "Other"\n  }\n}\nprint(quadrant((0, 0)), quadrant((2, 3)), quadrant((-1, -1)))\n`
+    code: `fn quadrant(pt: (Int, Int)) -> String {
+  return when pt {
+    (0, 0) => "Origin"
+    (x, y) if x > 0 and y > 0 => "Q1"
+    (x, y) if x < 0 and y > 0 => "Q2"
+    (x, y) if x < 0 and y < 0 => "Q3"
+    _ => "Other"
+  }
+}
+print(quadrant((0, 0)), quadrant((2, 3)), quadrant((-1, -1)))
+`
   },
   {
     task: "Write a Mycel program that stores a list of key-value tuples and iterates through them.",
@@ -679,6 +811,15 @@ export const INSTRUCT_TASKS = [
   },
   {
     task: "Write a Mycel program that matches a pair of optional ints.",
-    code: `fn describe(pair: (Int?, Int?)) -> String {\n  return match pair {\n    (nil, nil) => "Both nil"\n    (x, nil) => f"First is {x!}"\n    (nil, y) => f"Second is {y!}"\n    (x, y) => f"Both: {x!}, {y!}"\n  }\n}\nprint(describe((nil, nil)), describe((1, nil)), describe((2, 3)))\n`
+    code: `fn describe(pair: (Int?, Int?)) -> String {
+  return when pair {
+    (nil, nil) => "Both nil"
+    (x, nil) => f"First is {x!}"
+    (nil, y) => f"Second is {y!}"
+    (x, y) => f"Both: {x!}, {y!}"
+  }
+}
+print(describe((nil, nil)), describe((1, nil)), describe((2, 3)))
+`
   }
 ];

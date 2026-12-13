@@ -3,10 +3,10 @@
 ## Value
 
 ```mycel
-pub extern class Value: Printable
+public extern class Value: Printable
 ```
 
-A value from a Python, npm or Java package.
+A handle or proxied value that came from a foreign package.
 
 #### get runtime
 
@@ -14,7 +14,7 @@ A value from a Python, npm or Java package.
 get runtime: String
 ```
 
-"python" or "npm"
+"python", "npm", or "java"
 
 #### get typeName
 
@@ -30,7 +30,7 @@ The value's type in its own language: "int", "str", "dict", "Response", "functio
 get isNone: Bool
 ```
 
-None (Python) / null or undefined (JavaScript)
+None (Python) / null or undefined (JavaScript/Java)
 
 #### get asString
 
@@ -98,7 +98,7 @@ Elements of a list or entries of a dict; 0 for anything else.
 operator [](key: String) -> Value
 ```
 
-`data["name"]` on copied data: the member, or a None Value when missing.
+`data["name"]` on foreign data: the member, or nil when missing.
 
 #### []
 
@@ -106,36 +106,36 @@ operator [](key: String) -> Value
 operator [](index: Int) -> Value
 ```
 
-`items[0]` on copied data (negative counts from the end): the element, or a None Value when out of range.
+`items[0]` on foreign data (negative counts from the end).
 
 #### attr
 
 ```mycel
-fn attr(name: String) -> Result<Value, Error>
+fn attr(name: String) -> Value
 ```
 
-An attribute / property: `r.attr("status_code")`.
+An attribute / property: `r.attr("status_code")` (or `r.status_code`).
 
 #### call
 
 ```mycel
-fn call(method: String, ...args: Any) -> Result<Value, Error>
+fn call(method: String, ...args: Any) -> Value
 ```
 
-Call a method: `session.call("get", url)`.
+Call a method: `session.call("get", url)` (or `session.get(url)`).
 
 #### callKw
 
 ```mycel
-fn callKw(method: String, args: [Any], named: {String: Any}) -> Result<Value, Error>
+fn callKw(method: String, args: [Any], named: {String: Any}) -> Value
 ```
 
-Call a method with named arguments (Python keyword arguments): `r.callKw("json", [], {"strict": false})`.
+Call a method with named arguments: `r.callKw("json", [], {"strict": false})`.
 
 #### invoke
 
 ```mycel
-fn invoke(...args: Any) -> Result<Value, Error>
+fn invoke(...args: Any) -> Value
 ```
 
 Call the value itself (a function or class that was returned to you).
@@ -143,7 +143,7 @@ Call the value itself (a function or class that was returned to you).
 #### item
 
 ```mycel
-fn item(key: Any) -> Result<Value, Error>
+fn item(key: Any) -> Value
 ```
 
 Python `obj[key]` / JavaScript `obj[key]` on a handle (a pandas frame, a Map, ...).
@@ -159,7 +159,7 @@ Python str(value) / JavaScript String(value).
 ## unset
 
 ```mycel
-pub extern fn unset() -> Any
+public extern fn unset() -> Any
 ```
 
 The "not given" default of an optional parameter in generated bindings (the argument is left out of the call).
@@ -167,7 +167,7 @@ The "not given" default of an optional parameter in generated bindings (the argu
 ## resolve
 
 ```mycel
-pub extern async fn resolve(value: Value) -> Result<Value, Error>
+public extern async fn resolve(value: Value) -> Value
 ```
 
 Wait for a JavaScript Promise held in a Value (an async npm function); anything else is returned as it is.
@@ -175,7 +175,7 @@ Wait for a JavaScript Promise held in a Value (an async npm function); anything 
 ## callModule
 
 ```mycel
-pub extern fn callModule(runtime: String, package: String, module: String, attr: String, values: [Any], names: [String], named: {String: Any}, rest: [Any], hasRest: Bool) -> Result<Value, Error>
+public extern fn callModule(runtime: String, package: String, module: String, attr: String, values: [Any], names: [String], named: {String: Any}, rest: [Any], hasRest: Bool) -> Value
 ```
 
 Used by generated bindings: call `attr` of module `module` of a runtime. `names[i]` describes `values[i]`

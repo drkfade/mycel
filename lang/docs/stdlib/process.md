@@ -2,26 +2,26 @@
 
 ## Output
 
-```ply
-pub struct Output
+```mycel
+public record Output
 ```
 
 #### get ok
 
-```ply
+```mycel
 get ok: Bool
 ```
 
 ## run
 
-```ply
-pub extern fn run(command: String, args: [String] = [], input: String = "", timeoutMs: Int = 30000) -> Result<Output, Error>
+```mycel
+public extern fn run(command: String, args: [String] = [], input: String = "", timeoutMs: Int = 30000) -> Result<Output, Error>
 ```
 
-Run a program without a shell. An isv requires the executable in `allow.run` in `env.json`.
+Run a program without a shell. Needs `capabilities.process.run` listing the executable (or true).
 
 ## pid
 
-```ply
-pub extern fn pid() -> Int
+```mycel
+public extern fn pid() -> Int
 ```

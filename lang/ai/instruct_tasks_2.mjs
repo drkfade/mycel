@@ -56,7 +56,12 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program with a generic function that returns the first element of an array or a default value.",
-    code: `fn firstOr<T>(items: [T], default: T) -> T {\n  return items.first ?? default\n}\nprint(firstOr([1, 2, 3], 0))\nprint(firstOr([], 99))\n`
+    code: `fn firstOr<T>(items: [T], default: T) -> T {
+  return items.first else default
+}
+print(firstOr([1, 2, 3], 0))
+print(firstOr([], 99))
+`
   },
   {
     task: "Write a Mycel program with a generic function that swaps elements at two indices in an array.",
@@ -64,11 +69,19 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program that chains function calls using the pipeline operator `|>`.",
-    code: `fn inc(x: Int) -> Int => x + 1\nfn square(x: Int) -> Int => x * x\nlet res = 3 |> inc |> square\nprint(res)\n`
+    code: `fn inc(x: Int) -> Int => x + 1
+fn square(x: Int) -> Int => x * x
+let res = 3 then inc then square
+print(res)
+`
   },
   {
     task: "Write a Mycel program using pipeline operator with multi-argument functions `a |> f(b)`.",
-    code: `fn add(a: Int, b: Int) -> Int => a + b\nfn mul(a: Int, b: Int) -> Int => a * b\nlet res = 5 |> add(3) |> mul(2)\nprint(res)\n`
+    code: `fn add(a: Int, b: Int) -> Int => a + b
+fn mul(a: Int, b: Int) -> Int => a * b
+let res = 5 then add(3) then mul(2)
+print(res)
+`
   },
   {
     task: "Write a Mycel program with an async function returning an Int and awaiting it inside async fn main().",
@@ -92,7 +105,15 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program that computes compound interest using a function.",
-    code: `fn compound(principal: Float, rate: Float, years: Int) -> Float {\n  var total = principal\n  for _ in 0..years {\n    total = total * (1.0 + rate)\n  }\n  return total\n}\nprint(f"\${compound(1000.0, 0.05, 3):.2f}")\n`
+    code: `fn compound(principal: Float, rate: Float, years: Int) -> Float {
+  var total = principal
+  repeat years times {
+    total = total * (1.0 + rate)
+  }
+  return total
+}
+print(f"\${compound(1000.0, 0.05, 3):.2f}")
+`
   },
   {
     task: "Write a Mycel program with a function returning a Result<Int, Error> for safe division.",
@@ -109,32 +130,117 @@ export const INSTRUCT_TASKS_2 = [
     code: `class Counter {\n  var count: Int = 0\n  fn inc() { self.count += 1 }\n  fn reset() { self.count = 0 }\n}\nlet c = Counter()\nc.inc()\nc.inc()\nprint(c.count)\nc.reset()\nprint(c.count)\n`
   },
   {
-    task: "Write a Mycel program defining a Person class with an init method and a fullGreeting method.",
-    code: `class Person {\n  let name: String\n  let age: Int\n  init(name: String, age: Int) {\n    self.name = name\n    self.age = age\n  }\n  fn greet() -> String {\n    return f"Hi, I am {self.name}, age {self.age}"\n  }\n}\nlet p = Person(name: "Alice", age: 30)\nprint(p.greet())\n`
+    task: "Write a Mycel program defining a Person class with a new(...) initializer and a fullGreeting method.",
+    code: `class Person {
+  let name: String
+  let age: Int
+  new(name: String, age: Int) {
+    self.name = name
+    self.age = age
+  }
+  fn greet() -> String {
+    return f"Hi, I am {self.name}, age {self.age}"
+  }
+}
+let p = Person(name: "Alice", age: 30)
+print(p.greet())
+`
   },
   {
     task: "Write a Mycel program with a Rectangle class that has a computed getter for area and perimeter.",
-    code: `class Rectangle {\n  let width: Float\n  let height: Float\n  init(width: Float, height: Float) {\n    self.width = width\n    self.height = height\n  }\n  get area: Float => self.width * self.height\n  get perimeter: Float => 2.0 * (self.width + self.height)\n}\nlet rect = Rectangle(width: 4.0, height: 5.5)\nprint(f"Area: {rect.area:.1f}, Perimeter: {rect.perimeter:.1f}")\n`
+    code: `class Rectangle {
+  let width: Float
+  let height: Float
+  new(width: Float, height: Float) {
+    self.width = width
+    self.height = height
+  }
+  get area: Float => self.width * self.height
+  get perimeter: Float => 2.0 * (self.width + self.height)
+}
+let rect = Rectangle(width: 4.0, height: 5.5)
+print(f"Area: {rect.area:.1f}, Perimeter: {rect.perimeter:.1f}")
+`
   },
   {
     task: "Write a Mycel program demonstrating class inheritance where a Dog class inherits from Animal and overrides speak().",
-    code: `class Animal {\n  let name: String\n  init(name: String) { self.name = name }\n  fn speak() -> String => "Some sound"\n}\nclass Dog: Animal {\n  override fn speak() -> String => "Woof!"\n}\nlet d = Dog(name: "Buddy")\nprint(f"{d.name} says {d.speak()}")\n`
+    code: `class Animal {
+  let name: String
+  new(name: String) { self.name = name }
+  fn speak() -> String => "Some sound"
+}
+class Dog: Animal {
+  replace fn speak() -> String => "Woof!"
+}
+let d = Dog(name: "Buddy")
+print(f"{d.name} says {d.speak()}")
+`
   },
   {
-    task: "Write a Mycel program where a subclass calls super.init() in its constructor.",
-    code: `class Vehicle {\n  let wheels: Int\n  init(wheels: Int) { self.wheels = wheels }\n}\nclass Car: Vehicle {\n  let doors: Int\n  init(doors: Int) {\n    super.init(wheels: 4)\n    self.doors = doors\n  }\n}\nlet c = Car(doors: 4)\nprint(c.wheels, c.doors)\n`
+    task: "Write a Mycel program where a subclass calls parent.new() in its constructor.",
+    code: `class Vehicle {
+  let wheels: Int
+  new(wheels: Int) { self.wheels = wheels }
+}
+class Car: Vehicle {
+  let doors: Int
+  new(doors: Int) {
+    parent.init(wheels: 4)
+    self.doors = doors
+  }
+}
+let c = Car(doors: 4)
+print(c.wheels, c.doors)
+`
   },
   {
     task: "Write a Mycel program with a BankAccount class supporting deposit, withdraw, and checking balance.",
-    code: `class BankAccount {\n  var balance: Int = 0\n  init(initial: Int) { self.balance = initial }\n  fn deposit(amount: Int) { self.balance += amount }\n  fn withdraw(amount: Int) -> Bool {\n    if amount > self.balance { return false }\n    self.balance -= amount\n    return true\n  }\n}\nlet acct = BankAccount(initial: 100)\nacct.deposit(50)\nprint(acct.balance)\nlet ok = acct.withdraw(70)\nprint(ok, acct.balance)\nlet fail = acct.withdraw(200)\nprint(fail, acct.balance)\n`
+    code: `class BankAccount {
+  var balance: Int = 0
+  new(initial: Int) { self.balance = initial }
+  fn deposit(amount: Int) { self.balance += amount }
+  fn withdraw(amount: Int) -> Bool {
+    if amount > self.balance { return false }
+    self.balance -= amount
+    return true
+  }
+}
+let acct = BankAccount(initial: 100)
+acct.deposit(50)
+print(acct.balance)
+let ok = acct.withdraw(70)
+print(ok, acct.balance)
+let fail = acct.withdraw(200)
+print(fail, acct.balance)
+`
   },
   {
     task: "Write a Mycel program with a class defining operator + to add two 2D Vectors.",
-    code: `class Vector2D {\n  let x: Int\n  let y: Int\n  init(x: Int, y: Int) {\n    self.x = x\n    self.y = y\n  }\n  operator +(other: Vector2D) -> Vector2D {\n    return Vector2D(x: self.x + other.x, y: self.y + other.y)\n  }\n}\nlet v1 = Vector2D(x: 1, y: 2)\nlet v2 = Vector2D(x: 3, y: 4)\nlet v3 = v1 + v2\nprint(v3.x, v3.y)\n`
+    code: `class Vector2D {
+  let x: Int
+  let y: Int
+  new(x: Int, y: Int) {
+    self.x = x
+    self.y = y
+  }
+  operator +(other: Vector2D) -> Vector2D {
+    return Vector2D(x: self.x + other.x, y: self.y + other.y)
+  }
+}
+let v1 = Vector2D(x: 1, y: 2)
+let v2 = Vector2D(x: 3, y: 4)
+let v3 = v1 + v2
+print(v3.x, v3.y)
+`
   },
   {
-    task: "Write a Mycel program with static methods on a MathUtil class.",
-    code: `class MathUtil {\n  static fn double(x: Int) -> Int => x * 2\n  static fn square(x: Int) -> Int => x * x\n}\nprint(MathUtil.double(12), MathUtil.square(5))\n`
+    task: "Write a Mycel program with shared methods on a MathUtil class.",
+    code: `class MathUtil {
+  shared fn double(x: Int) -> Int => x * 2
+  shared fn square(x: Int) -> Int => x * x
+}
+print(MathUtil.double(12), MathUtil.square(5))
+`
   },
   {
     task: "Write a Mycel program with a class getter and setter for temperature in Celsius and Fahrenheit.",
@@ -149,24 +255,78 @@ export const INSTRUCT_TASKS_2 = [
     code: `class Book {\n  let title: String\n  let author: String\n  let pages: Int\n}\nlet b = Book(title: "Dune", author: "Frank Herbert", pages: 412)\nprint(f"{b.title} by {b.author} ({b.pages}p)")\n`
   },
   {
-    task: "Write a Mycel program with a class implementing the Printable interface with toString().",
-    code: `class User: Printable {\n  let username: String\n  init(username: String) { self.username = username }\n  fn toString() -> String => f"User({self.username})"\n}\nlet u = User(username: "antigravity")\nprint(u.toString())\n`
+    task: "Write a Mycel program with a class implementing the Printable contract with toString().",
+    code: `class User: Printable {
+  let username: String
+  new(username: String) { self.username = username }
+  fn toString() -> String => f"User({self.username})"
+}
+let u = User(username: "antigravity")
+print(u.toString())
+`
   },
   {
     task: "Write a Mycel program with a StopWatch class that tracks elapsed iterations.",
-    code: `class StopWatch {\n  var ticks: Int = 0\n  fn tick() { self.ticks += 1 }\n  fn elapsed() -> Int => self.ticks\n}\nlet sw = StopWatch()\nfor _ in 0..5 { sw.tick() }\nprint(f"Elapsed: {sw.elapsed()}")\n`
+    code: `# mycel: ranges=inclusive
+class StopWatch {
+  var ticks: Int = 0
+  fn tick() { self.ticks += 1 }
+  fn elapsed() -> Int => self.ticks
+}
+let sw = StopWatch()
+for _ in 0..4 { sw.tick() }
+print(f"Elapsed: {sw.elapsed()}")
+`
   },
   {
     task: "Write a Mycel program demonstrating polymorphism by storing base Animal objects and invoking speak().",
-    code: `class Animal {\n  let name: String\n  init(name: String) { self.name = name }\n  fn speak() -> String => ""\n}\nclass Cat: Animal {\n  init(name: String) { super.init(name: name) }\n  override fn speak() -> String => "Meow"\n}\nclass Cow: Animal {\n  init(name: String) { super.init(name: name) }\n  override fn speak() -> String => "Moo"\n}\nlet barn: [Animal] = [Cat(name: "Whiskers"), Cow(name: "Bessie")]\nfor a in barn {\n  print(f"{a.name}: {a.speak()}")\n}\n`
+    code: `class Animal {
+  let name: String
+  new(name: String) { self.name = name }
+  fn speak() -> String => ""
+}
+class Cat: Animal {
+  new(name: String) { parent.init(name: name) }
+  replace fn speak() -> String => "Meow"
+}
+class Cow: Animal {
+  new(name: String) { parent.init(name: name) }
+  replace fn speak() -> String => "Moo"
+}
+let barn: [Animal] = [Cat(name: "Whiskers"), Cow(name: "Bessie")]
+for a in barn {
+  print(f"{a.name}: {a.speak()}")
+}
+`
   },
   {
     task: "Write a Mycel program with private fields in a class.",
-    code: `class SecretVault {\n  private var secret: String\n  init(secret: String) { self.secret = secret }\n  fn reveal(key: String) -> String {\n    if key == "open" { return self.secret }\n    return "Locked"\n  }\n}\nlet vault = SecretVault(secret: "MyceliumGold")\nprint(vault.reveal("wrong"))\nprint(vault.reveal("open"))\n`
+    code: `class SecretVault {
+  private var secret: String
+  new(secret: String) { self.secret = secret }
+  fn reveal(key: String) -> String {
+    if key == "open" { return self.secret }
+    return "Locked"
+  }
+}
+let vault = SecretVault(secret: "MyceliumGold")
+print(vault.reveal("wrong"))
+print(vault.reveal("open"))
+`
   },
   {
     task: "Write a Mycel program with a class representing a 2D Box with width, height and contains(x, y).",
-    code: `class Box {\n  let w: Int\n  let h: Int\n  init(w: Int, h: Int) { self.w = w; self.h = h }\n  fn contains(x: Int, y: Int) -> Bool {\n    return x >= 0 && x <= self.w && y >= 0 && y <= self.h\n  }\n}\nlet b = Box(w: 10, h: 20)\nprint(b.contains(5, 5), b.contains(15, 5))\n`
+    code: `class Box {
+  let w: Int
+  let h: Int
+  new(w: Int, h: Int) { self.w = w; self.h = h }
+  fn contains(x: Int, y: Int) -> Bool {
+    return x >= 0 and x <= self.w and y >= 0 and y <= self.h
+  }
+}
+let b = Box(w: 10, h: 20)
+print(b.contains(5, 5), b.contains(15, 5))
+`
   },
   {
     task: "Write a Mycel program that defines a Queue class with enqueue and dequeue methods.",
@@ -174,213 +334,566 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program demonstrating class inheritance with 3 levels: Shape -> Polygon -> Triangle.",
-    code: `class Shape {\n  fn sides() -> Int => 0\n}\nclass Polygon: Shape {\n  let s: Int\n  init(s: Int) { self.s = s }\n  override fn sides() -> Int => self.s\n}\nclass Triangle: Polygon {\n  init() { super.init(s: 3) }\n}\nlet t = Triangle()\nprint(f"Sides: {t.sides()}")\n`
+    code: `class Shape {
+  fn sides() -> Int => 0
+}
+class Polygon: Shape {
+  let s: Int
+  new(s: Int) { self.s = s }
+  replace fn sides() -> Int => self.s
+}
+class Triangle: Polygon {
+  new() { parent.init(s: 3) }
+}
+let t = Triangle()
+print(f"Sides: {t.sides()}")
+`
   },
   {
     task: "Write a Mycel program with a custom operator < on a Score class to allow sorting.",
-    code: `class Score: Comparable {\n  let points: Int\n  init(points: Int) { self.points = points }\n  operator <(other: Score) -> Bool => self.points < other.points\n}\nlet s1 = Score(points: 50)\nlet s2 = Score(points: 80)\nprint(s1 < s2, s2 < s1)\n`
+    code: `class Score: Comparable {
+  let points: Int
+  new(points: Int) { self.points = points }
+  operator <(other: Score) -> Bool => self.points < other.points
+}
+let s1 = Score(points: 50)
+let s2 = Score(points: 80)
+print(s1 < s2, s2 < s1)
+`
   },
   {
-    task: "Write a Mycel program that tracks object count using a static property in a class.",
-    code: `class Widget {\n  let id: Int\n  init(id: Int) { self.id = id }\n}\nvar widgets: [Widget] = []\nfor i in 1..=4 {\n  widgets.push(Widget(id: i))\n}\nprint(f"Created {widgets.length} widgets")\n`
+    task: "Write a Mycel program that tracks object count using a shared property in a class.",
+    code: `# mycel: ranges=inclusive
+class Widget {
+  let id: Int
+  new(id: Int) { self.id = id }
+}
+var widgets: [Widget] = []
+for i in 1..4 {
+  widgets.push(Widget(id: i))
+}
+print(f"Created {widgets.length} widgets")
+`
   },
   {
     task: "Write a Mycel program with an Item class that has a discount method.",
-    code: `class Item {\n  let name: String\n  let price: Float\n  init(name: String, price: Float) { self.name = name; self.price = price }\n  fn discounted(pct: Float) -> Float => self.price * (1.0 - pct / 100.0)\n}\nlet item = Item(name: "Headphones", price: 60.0)\nprint(f"\${item.discounted(20.0):.2f}")\n`
+    code: `class Item {
+  let name: String
+  let price: Float
+  new(name: String, price: Float) { self.name = name; self.price = price }
+  fn discounted(pct: Float) -> Float => self.price * (1.0 - pct / 100.0)
+}
+let item = Item(name: "Headphones", price: 60.0)
+print(f"\${item.discounted(20.0):.2f}")
+`
   },
   {
     task: "Write a Mycel program with a LightSwitch class toggling state.",
-    code: `class LightSwitch {\n  var isOn: Bool = false\n  fn toggle() { self.isOn = !self.isOn }\n}\nlet sw = LightSwitch()\nsw.toggle()\nprint(sw.isOn)\nsw.toggle()\nprint(sw.isOn)\n`
+    code: `class LightSwitch {
+  var isOn: Bool = false
+  fn toggle() { self.isOn = not self.isOn }
+}
+let sw = LightSwitch()
+sw.toggle()
+print(sw.isOn)
+sw.toggle()
+print(sw.isOn)
+`
   },
   {
     task: "Write a Mycel program with a Student class containing a list of grades and computing the average.",
-    code: `class Student {\n  let name: String\n  var grades: [Int] = []\n  init(name: String) { self.name = name }\n  fn addGrade(g: Int) { self.grades.push(g) }\n  fn average() -> Float => sum(self.grades).toFloat() / self.grades.length.toFloat()\n}\nlet s = Student(name: "Charlie")\ns.addGrade(80)\ns.addGrade(90)\ns.addGrade(100)\nprint(f"{s.name} avg: {s.average():.1f}")\n`
+    code: `class Student {
+  let name: String
+  var grades: [Int] = []
+  new(name: String) { self.name = name }
+  fn addGrade(g: Int) { self.grades.push(g) }
+  fn average() -> Float => sum(self.grades).toFloat() / self.grades.length.toFloat()
+}
+let s = Student(name: "Charlie")
+s.addGrade(80)
+s.addGrade(90)
+s.addGrade(100)
+print(f"{s.name} avg: {s.average():.1f}")
+`
   },
   {
-    task: "Write a Mycel program with an override of toString() in a custom class.",
-    code: `class Color {\n  let r: Int; let g: Int; let b: Int\n  init(r: Int, g: Int, b: Int) { self.r = r; self.g = g; self.b = b }\n  fn toString() -> String => f"rgb({self.r},{self.g},{self.b})"\n}\nlet c = Color(r: 255, g: 128, b: 0)\nprint(c.toString())\n`
+    task: "Write a Mycel program with a replace of toString() in a custom class.",
+    code: `class Color {
+  let r: Int; let g: Int; let b: Int
+  new(r: Int, g: Int, b: Int) { self.r = r; self.g = g; self.b = b }
+  fn toString() -> String => f"rgb({self.r},{self.g},{self.b})"
+}
+let c = Color(r: 255, g: 128, b: 0)
+print(c.toString())
+`
   },
   {
     task: "Write a Mycel program demonstrating that classes have reference equality and mutable state.",
-    code: `class BoxRef {\n  var value: Int\n  init(value: Int) { self.value = value }\n}\nlet b1 = BoxRef(value: 10)\nlet b2 = b1\nb2.value = 99\nprint(b1.value, b2.value)\n`
+    code: `class BoxRef {
+  var value: Int
+  new(value: Int) { self.value = value }
+}
+let b1 = BoxRef(value: 10)
+let b2 = b1
+b2.value = 99
+print(b1.value, b2.value)
+`
   },
 
   // 13. Structs (221-235)
   {
-    task: "Write a Mycel program defining a Point struct with fields x and y.",
-    code: `struct Point { let x: Int, y: Int }\nlet p = Point(x: 3, y: 4)\nprint(f"Point({p.x}, {p.y})")\n`
+    task: "Write a Mycel program defining a Point record with fields x and y.",
+    code: `record Point { let x: Int, y: Int }
+let p = Point(x: 3, y: 4)
+print(f"Point({p.x}, {p.y})")
+`
   },
   {
-    task: "Write a Mycel program demonstrating structural equality `==` on structs.",
-    code: `struct Point { let x: Int, y: Int }\nlet p1 = Point(x: 5, y: 10)\nlet p2 = Point(x: 5, y: 10)\nlet p3 = Point(x: 5, y: 20)\nprint(p1 == p2, p1 == p3)\n`
+    task: "Write a Mycel program demonstrating structural equality `==` on records.",
+    code: `record Point { let x: Int, y: Int }
+let p1 = Point(x: 5, y: 10)
+let p2 = Point(x: 5, y: 10)
+let p3 = Point(x: 5, y: 20)
+print(p1 == p2, p1 == p3)
+`
   },
   {
-    task: "Write a Mycel program demonstrating the generated `.with(...)` copy method on a struct.",
-    code: `struct Config { let host: String, port: Int }\nlet c1 = Config(host: "localhost", port: 8080)\nlet c2 = c1.with(port: 9000)\nprint(c1.port, c2.port, c2.host)\n`
+    task: "Write a Mycel program demonstrating the generated `.with(...)` copy method on a record.",
+    code: `record Config { let host: String, port: Int }
+let c1 = Config(host: "localhost", port: 8080)
+let c2 = c1.with(port: 9000)
+print(c1.port, c2.port, c2.host)
+`
   },
   {
-    task: "Write a Mycel program defining an RGBColor struct with red, green, blue fields.",
-    code: `struct RGBColor { let r: Int, g: Int, b: Int }\nlet white = RGBColor(r: 255, g: 255, b: 255)\nlet gray = white.with(r: 128, g: 128, b: 128)\nprint(white.r, gray.r)\n`
+    task: "Write a Mycel program defining an RGBColor record with red, green, blue fields.",
+    code: `record RGBColor { let r: Int, g: Int, b: Int }
+let white = RGBColor(r: 255, g: 255, b: 255)
+let gray = white.with(r: 128, g: 128, b: 128)
+print(white.r, gray.r)
+`
   },
   {
-    task: "Write a Mycel program defining an immutable DateVal struct with year, month, day.",
-    code: `struct DateVal { let year: Int, month: Int, day: Int }\nlet d1 = DateVal(year: 2026, month: 11, day: 7)\nlet d2 = d1.with(day: 8)\nprint(f"{d1.year}-{d1.month}-{d1.day}")\nprint(f"{d2.year}-{d2.month}-{d2.day}")\n`
+    task: "Write a Mycel program defining an immutable DateVal record with year, month, day.",
+    code: `record DateVal { let year: Int, month: Int, day: Int }
+let d1 = DateVal(year: 2026, month: 11, day: 7)
+let d2 = d1.with(day: 8)
+print(f"{d1.year}-{d1.month}-{d1.day}")
+print(f"{d2.year}-{d2.month}-{d2.day}")
+`
   },
   {
-    task: "Write a Mycel program with a struct representing a Money value (currency and amount in cents).",
-    code: `struct Money { let currency: String, cents: Int }\nlet m1 = Money(currency: "USD", cents: 1500)\nlet m2 = m1.with(cents: 2000)\nprint(m1.currency, m1.cents, m2.cents)\n`
+    task: "Write a Mycel program with a record representing a Money value (currency and amount in cents).",
+    code: `record Money { let currency: String, cents: Int }
+let m1 = Money(currency: "USD", cents: 1500)
+let m2 = m1.with(cents: 2000)
+print(m1.currency, m1.cents, m2.cents)
+`
   },
   {
-    task: "Write a Mycel program with a struct containing a method.",
-    code: `struct Size { let w: Int, h: Int\n  fn area() -> Int => self.w * self.h\n}\nlet s = Size(w: 6, h: 7)\nprint(f"Area: {s.area()}")\n`
+    task: "Write a Mycel program with a record containing a method.",
+    code: `record Size { let w: Int, h: Int
+  fn area() -> Int => self.w * self.h
+}
+let s = Size(w: 6, h: 7)
+print(f"Area: {s.area()}")
+`
   },
   {
-    task: "Write a Mycel program with an array of structs sorted by a field.",
-    code: `struct UserScore { let name: String, score: Int }\nlet table = [UserScore(name: "A", score: 50), UserScore(name: "B", score: 90), UserScore(name: "C", score: 75)]\nlet sorted = table.sortedBy(u => u.score)\nfor u in sorted {\n  print(f"{u.name}: {u.score}")\n}\n`
+    task: "Write a Mycel program with an array of records sorted by a field.",
+    code: `record UserScore { let name: String, score: Int }
+let table = [UserScore(name: "A", score: 50), UserScore(name: "B", score: 90), UserScore(name: "C", score: 75)]
+let sorted = table.sortedBy(u => u.score)
+for u in sorted {
+  print(f"{u.name}: {u.score}")
+}
+`
   },
   {
-    task: "Write a Mycel program testing that structs are immutable values and cannot be mutated directly.",
-    code: `struct Coord { let x: Int, y: Int }\nlet c1 = Coord(x: 1, y: 2)\nlet c2 = c1.with(x: 10)\nprint(c1.x, c2.x)\n`
+    task: "Write a Mycel program testing that records are immutable values and cannot be mutated directly.",
+    code: `record Coord { let x: Int, y: Int }
+let c1 = Coord(x: 1, y: 2)
+let c2 = c1.with(x: 10)
+print(c1.x, c2.x)
+`
   },
   {
-    task: "Write a Mycel program with a LineSegment struct made of two Point structs.",
-    code: `struct Point { let x: Int, y: Int }\nstruct Line { let start: Point, end: Point }\nlet line = Line(start: Point(x: 0, y: 0), end: Point(x: 10, y: 20))\nprint(line.start.x, line.end.y)\n`
+    task: "Write a Mycel program with a LineSegment record made of two Point records.",
+    code: `record Point { let x: Int, y: Int }
+record Line { let start: Point, end: Point }
+let line = Line(start: Point(x: 0, y: 0), end: Point(x: 10, y: 20))
+print(line.start.x, line.end.y)
+`
   },
   {
-    task: "Write a Mycel program with a struct representing an HTTP Header (name, value).",
-    code: `struct Header { let name: String, value: String }\nlet h1 = Header(name: "Content-Type", value: "application/json")\nprint(f"{h1.name}: {h1.value}")\n`
+    task: "Write a Mycel program with a record representing an HTTP Header (name, value).",
+    code: `record Header { let name: String, value: String }
+let h1 = Header(name: "Content-Type", value: "application/json")
+print(f"{h1.name}: {h1.value}")
+`
   },
   {
-    task: "Write a Mycel program using a struct as a return type for complex calculation results.",
-    code: `struct DivResult { let quotient: Int, remainder: Int }\nfn divide(a: Int, b: Int) -> DivResult {\n  return DivResult(quotient: a.div(b), remainder: a % b)\n}\nlet r = divide(25, 4)\nprint(r.quotient, r.remainder)\n`
+    task: "Write a Mycel program using a record as a return type for complex calculation results.",
+    code: `record DivResult { let quotient: Int, remainder: Int }
+fn divide(a: Int, b: Int) -> DivResult {
+  return DivResult(quotient: a.div(b), remainder: a % b)
+}
+let r = divide(25, 4)
+print(r.quotient, r.remainder)
+`
   },
   {
-    task: "Write a Mycel program checking structural equality of nested structs.",
-    code: `struct Inner { let val: Int }\nstruct Outer { let inner: Inner }\nlet o1 = Outer(inner: Inner(val: 42))\nlet o2 = Outer(inner: Inner(val: 42))\nprint(o1 == o2)\n`
+    task: "Write a Mycel program checking structural equality of nested records.",
+    code: `record Inner { let val: Int }
+record Outer { let inner: Inner }
+let o1 = Outer(inner: Inner(val: 42))
+let o2 = Outer(inner: Inner(val: 42))
+print(o1 == o2)
+`
   },
   {
-    task: "Write a Mycel program with a GeoLocation struct (lat, lon) and a string formatter.",
-    code: `struct GeoLocation { let lat: Float, lon: Float }\nlet loc = GeoLocation(lat: 35.6762, lon: 139.6503)\nprint(f"Lat: {loc.lat:.2f}, Lon: {loc.lon:.2f}")\n`
+    task: "Write a Mycel program with a GeoLocation record (lat, lon) and a string formatter.",
+    code: `record GeoLocation { let lat: Float, lon: Float }
+let loc = GeoLocation(lat: 35.6762, lon: 139.6503)
+print(f"Lat: {loc.lat:.2f}, Lon: {loc.lon:.2f}")
+`
   },
   {
-    task: "Write a Mycel program that filters a list of structs with a predicate.",
-    code: `struct Product { let name: String, inStock: Bool }\nlet catalog = [Product(name: "Hat", inStock: true), Product(name: "Coat", inStock: false), Product(name: "Boots", inStock: true)]\nlet available = catalog.filter(p => p.inStock)\nfor p in available { print(p.name) }\n`
+    task: "Write a Mycel program that filters a list of records with a predicate.",
+    code: `record Product { let name: String, inStock: Bool }
+let catalog = [Product(name: "Hat", inStock: true), Product(name: "Coat", inStock: false), Product(name: "Boots", inStock: true)]
+let available = catalog.filter(p => p.inStock)
+for p in available { print(p.name) }
+`
   },
 
   // 14. Enums & Pattern Matching (236-265)
   {
-    task: "Write a Mycel program defining a Direction enum (North, South, East, West) and matching on it.",
-    code: `enum Direction { North, South, East, West }\nfn describe(d: Direction) -> String {\n  return match d {\n    .North => "Heading North"\n    .South => "Heading South"\n    .East => "Heading East"\n    .West => "Heading West"\n  }\n}\nprint(describe(Direction.North))\nprint(describe(.East))\n`
+    task: "Write a Mycel program defining a Direction choice (North, South, East, West) and matching on it.",
+    code: `choice Direction { North, South, East, West }
+fn describe(d: Direction) -> String {
+  return when d {
+      .North => "Heading North"
+      .South => "Heading South"
+      .East => "Heading East"
+      .West => "Heading West"
+  }
+}
+print(describe(Direction.North))
+print(describe(.East))
+`
   },
   {
-    task: "Write a Mycel program defining a Shape enum with payloads: Circle(r: Float) and Rect(w: Float, h: Float).",
-    code: `enum Shape {\n  Circle(r: Float)\n  Rect(w: Float, h: Float)\n}\nfn area(s: Shape) -> Float {\n  return match s {\n    .Circle(r) => 3.14159 * r * r\n    .Rect(w, h) => w * h\n  }\n}\nprint(f"{area(.Circle(r: 2.0)):.2f}")\nprint(f"{area(.Rect(w: 3.0, h: 4.0)):.2f}")\n`
+    task: "Write a Mycel program defining a Shape choice with payloads: Circle(r: Float) and Rect(w: Float, h: Float).",
+    code: `choice Shape {
+  Circle(r: Float)
+  Rect(w: Float, h: Float)
+}
+fn area(s: Shape) -> Float {
+  return when s {
+      .Circle(r) => 3.14159 * r * r
+      .Rect(w, h) => w * h
+  }
+}
+print(f"{area(.Circle(r: 2.0)):.2f}")
+print(f"{area(.Rect(w: 3.0, h: 4.0)):.2f}")
+`
   },
   {
-    task: "Write a Mycel program with an enum representing Web traffic status codes.",
-    code: `enum Status { Ok, NotFound, ServerError }\nfn code(s: Status) -> Int => match s {\n  .Ok => 200\n  .NotFound => 404\n  .ServerError => 500\n}\nprint(code(.Ok), code(.NotFound))\n`
+    task: "Write a Mycel program with an choice representing Web traffic status codes.",
+    code: `choice Status { Ok, NotFound, ServerError }
+fn code(s: Status) -> Int => when s {
+    .Ok => 200
+    .NotFound => 404
+    .ServerError => 500
+}
+print(code(.Ok), code(.NotFound))
+`
   },
   {
-    task: "Write a Mycel program that uses match on an integer with wildcard `_`.",
-    code: `fn label(n: Int) -> String => match n {\n  1 => "one"\n  2 => "two"\n  3 => "three"\n  _ => "many"\n}\nprint(label(1), label(2), label(99))\n`
+    task: "Write a Mycel program that uses when on an integer with wildcard `_`.",
+    code: `fn label(n: Int) -> String => when n {
+  1 => "one"
+  2 => "two"
+  3 => "three"
+  _ => "many"
+}
+print(label(1), label(2), label(99))
+`
   },
   {
     task: "Write a Mycel program matching on strings with multiple cases.",
-    code: `fn roleLevel(role: String) -> Int => match role {\n  "admin" => 10\n  "editor" => 5\n  "viewer" => 1\n  _ => 0\n}\nprint(roleLevel("admin"), roleLevel("guest"))\n`
+    code: `fn roleLevel(role: String) -> Int => when role {
+  "admin" => 10
+  "editor" => 5
+  "viewer" => 1
+  _ => 0
+}
+print(roleLevel("admin"), roleLevel("guest"))
+`
   },
   {
-    task: "Write a Mycel program using match guards (`if condition`) on number ranges.",
-    code: `fn categorize(age: Int) -> String => match age {\n  a if a < 13 => "child"\n  a if a < 20 => "teen"\n  a if a < 65 => "adult"\n  _ => "senior"\n}\nprint(categorize(8), categorize(16), categorize(45), categorize(70))\n`
+    task: "Write a Mycel program using when guards (`if condition`) on number ranges.",
+    code: `fn categorize(age: Int) -> String => when age {
+  a if a < 13 => "child"
+  a if a < 20 => "teen"
+  a if a < 65 => "adult"
+  _ => "senior"
+}
+print(categorize(8), categorize(16), categorize(45), categorize(70))
+`
   },
   {
     task: "Write a Mycel program matching on a list pattern `[first, ..rest]`.",
-    code: `fn describeList(items: [Int]) -> String => match items {\n  [] => "empty"\n  [single] => f"single: {single}"\n  [first, ..rest] => f"first: {first}, remaining: {rest.length}"\n}\nprint(describeList([]))\nprint(describeList([42]))\nprint(describeList([1, 2, 3]))\n`
+    code: `fn describeList(items: [Int]) -> String => when items {
+  [] => "empty"
+  [single] => f"single: {single}"
+  [first, ..rest] => f"first: {first}, remaining: {rest.length}"
+}
+print(describeList([]))
+print(describeList([42]))
+print(describeList([1, 2, 3]))
+`
   },
   {
-    task: "Write a Mycel program with an enum that has methods and properties.",
-    code: `enum TrafficLight {\n  Red, Yellow, Green\n  get canGo: Bool => match self {\n    .Green => true\n    _ => false\n  }\n}\nprint(TrafficLight.Red.canGo, TrafficLight.Green.canGo)\n`
+    task: "Write a Mycel program with an choice that has methods and properties.",
+    code: `choice TrafficLight {
+  Red, Yellow, Green
+  get canGo: Bool => when self {
+      .Green => true
+    _ => false
+  }
+}
+print(TrafficLight.Red.canGo, TrafficLight.Green.canGo)
+`
   },
   {
-    task: "Write a Mycel program matching on a Result enum (.Ok and .Err).",
-    code: `fn checkResult(r: Result<Int, Error>) -> String => match r {\n  .Ok(val) => f"Success with {val}"\n  .Err(e) => f"Failed with {e.message}"\n}\nprint(checkResult(.Ok(100)))\nprint(checkResult(.Err(Error("network down"))))\n`
+    task: "Write a Mycel program matching on a Result choice (.Ok and .Err).",
+    code: `fn checkResult(r: Result<Int, Error>) -> String => when r {
+    .Ok(val) => f"Success with {val}"
+    .Err(e) => f"Failed with {e.message}"
+}
+print(checkResult(.Ok(100)))
+print(checkResult(.Err(Error("network down"))))
+`
   },
   {
     task: "Write a Mycel program matching on optional values with .Ok and nil.",
-    code: `fn formatOpt(x: String?) -> String => match x {\n  nil => "No value"\n  s => f"Value: {s!}"\n}\nprint(formatOpt(nil), formatOpt("Found"))\n`
+    code: `fn formatOpt(x: String?) -> String => when x {
+  nil => "No value"
+  s => f"Value: {s!}"
+}
+print(formatOpt(nil), formatOpt("Found"))
+`
   },
   {
-    task: "Write a Mycel program with a Message enum representing Chat, Join, Leave events.",
-    code: `enum Event {\n  Join(user: String)\n  Chat(user: String, text: String)\n  Leave(user: String)\n}\nfn render(e: Event) -> String => match e {\n  .Join(u) => f"--> {u} joined"\n  .Chat(u, msg) => f"<{u}> {msg}"\n  .Leave(u) => f"<-- {u} left"\n}\nprint(render(.Join(user: "Ada")))\nprint(render(.Chat(user: "Ada", text: "Hello!")))\nprint(render(.Leave(user: "Ada")))\n`
+    task: "Write a Mycel program with a Message choice representing Chat, Join, Leave events.",
+    code: `choice Event {
+  Join(user: String)
+  Chat(user: String, text: String)
+  Leave(user: String)
+}
+fn render(e: Event) -> String => when e {
+    .Join(u) => f"--> {u} joined"
+    .Chat(u, msg) => f"<{u}> {msg}"
+    .Leave(u) => f"<-- {u} left"
+}
+print(render(.Join(user: "Ada")))
+print(render(.Chat(user: "Ada", text: "Hello!")))
+print(render(.Leave(user: "Ada")))
+`
   },
   {
     task: "Write a Mycel program matching on a pair tuple with if/else branches.",
-    code: `fn comparePair(p: (Int, Int)) -> String => match p {\n  (a, b) => if a == b { "Equal" } else if a > b { "First larger" } else { "Second larger" }\n}\nprint(comparePair((5, 5)), comparePair((10, 2)), comparePair((3, 7)))\n`
+    code: `fn comparePair(p: (Int, Int)) -> String => when p {
+  (a, b) => if a == b { "Equal" } else if a > b { "First larger" } else { "Second larger" }
+}
+print(comparePair((5, 5)), comparePair((10, 2)), comparePair((3, 7)))
+`
   },
   {
-    task: "Write a Mycel program matching on a range pattern `1..=5`.",
-    code: `fn rank(rating: Int) -> String => match rating {\n  1..=2 => "Poor"\n  3 => "Average"\n  4..=5 => "Excellent"\n  _ => "Invalid"\n}\nprint(rank(1), rank(3), rank(5), rank(10))\n`
+    task: "Write a Mycel program matching on a range pattern `1..5`.",
+    code: `# mycel: ranges=inclusive
+fn rank(rating: Int) -> String => when rating {
+  1..2 => "Poor"
+  3 => "Average"
+  4..5 => "Excellent"
+  _ => "Invalid"
+}
+print(rank(1), rank(3), rank(5), rank(10))
+`
   },
   {
-    task: "Write a Mycel program that uses match as an expression assigned to a variable.",
-    code: `let day = "Sat"\nlet isWeekend = match day {\n  "Sat" => true\n  "Sun" => true\n  _ => false\n}\nprint(isWeekend)\n`
+    task: "Write a Mycel program that uses when as an expression assigned to a variable.",
+    code: `let day = "Sat"
+let isWeekend = when day {
+  "Sat" => true
+  "Sun" => true
+  _ => false
+}
+print(isWeekend)
+`
   },
   {
-    task: "Write a Mycel program with a recursive enum representing an arithmetic expression tree.",
-    code: `enum Expr {\n  Num(Int)\n  Add(Int, Int)\n  Mul(Int, Int)\n}\nfn eval(e: Expr) -> Int => match e {\n  .Num(n) => n\n  .Add(a, b) => a + b\n  .Mul(a, b) => a * b\n}\nprint(eval(.Num(5)), eval(.Add(3, 4)), eval(.Mul(6, 7)))\n`
+    task: "Write a Mycel program with a recursive choice representing an arithmetic expression tree.",
+    code: `choice Expr {
+  Num(Int)
+  Add(Int, Int)
+  Mul(Int, Int)
+}
+fn eval(e: Expr) -> Int => when e {
+    .Num(n) => n
+    .Add(a, b) => a + b
+    .Mul(a, b) => a * b
+}
+print(eval(.Num(5)), eval(.Add(3, 4)), eval(.Mul(6, 7)))
+`
   },
   {
     task: "Write a Mycel program matching boolean values exhaustively without wildcard.",
-    code: `fn boolText(b: Bool) -> String => match b {\n  true => "YES"\n  false => "NO"\n}\nprint(boolText(true), boolText(false))\n`
+    code: `fn boolText(b: Bool) -> String => when b {
+  true => "YES"
+  false => "NO"
+}
+print(boolText(true), boolText(false))
+`
   },
   {
-    task: "Write a Mycel program matching enum with multiple variants using comma separation.",
-    code: `enum Season { Spring, Summer, Autumn, Winter }\nfn isWarm(s: Season) -> Bool => match s {\n  .Summer => true\n  .Spring => true\n  _ => false\n}\nprint(isWarm(.Summer), isWarm(.Winter))\n`
+    task: "Write a Mycel program matching choice with multiple variants using comma separation.",
+    code: `choice Season { Spring, Summer, Autumn, Winter }
+fn isWarm(s: Season) -> Bool => when s {
+    .Summer => true
+    .Spring => true
+  _ => false
+}
+print(isWarm(.Summer), isWarm(.Winter))
+`
   },
   {
     task: "Write a Mycel program matching an optional integer with `nil` and `some` bindings.",
-    code: `fn unwrapOrDefault(opt: Int?, def: Int) -> Int => match opt {\n  nil => def\n  x => x!\n}\nprint(unwrapOrDefault(nil, 42), unwrapOrDefault(10, 42))\n`
+    code: `fn unwrapOrDefault(opt: Int?, def: Int) -> Int => when opt {
+  nil => def
+  x => x!
+}
+print(unwrapOrDefault(nil, 42), unwrapOrDefault(10, 42))
+`
   },
   {
-    task: "Write a Mycel program checking leading dot enum notation when passing to a typed function parameter.",
-    code: `enum Priority { Low, Medium, High }\nfn handle(p: Priority) -> String => match p {\n  .Low => "Later"\n  .Medium => "Soon"\n  .High => "Now!"\n}\nprint(handle(.High))\n`
+    task: "Write a Mycel program checking leading dot choice notation when passing to a typed function parameter.",
+    code: `choice Priority { Low, Medium, High }
+fn handle(p: Priority) -> String => when p {
+    .Low => "Later"
+    .Medium => "Soon"
+    .High => "Now!"
+}
+print(handle(.High))
+`
   },
   {
     task: "Write a Mycel program matching on a 3-element list pattern.",
-    code: `fn matchTriple(items: [Int]) -> String => match items {\n  [a, b, c] => f"Triplet: {a}+{b}+{c} = {a+b+c}"\n  _ => "Not a triplet"\n}\nprint(matchTriple([1, 2, 3]), matchTriple([1, 2]))\n`
+    code: `fn matchTriple(items: [Int]) -> String => when items {
+  [a, b, c] => f"Triplet: {a}+{b}+{c} = {a+b+c}"
+  _ => "Not a triplet"
+}
+print(matchTriple([1, 2, 3]), matchTriple([1, 2]))
+`
   },
   {
     task: "Write a Mycel program matching on temperature thresholds with pattern guards.",
-    code: `fn stateOfWater(temp: Int) -> String => match temp {\n  t if t <= 0 => "Solid (Ice)"\n  t if t >= 100 => "Gas (Steam)"\n  _ => "Liquid (Water)"\n}\nprint(stateOfWater(-5), stateOfWater(25), stateOfWater(105))\n`
+    code: `fn stateOfWater(temp: Int) -> String => when temp {
+  t if t <= 0 => "Solid (Ice)"
+  t if t >= 100 => "Gas (Steam)"
+  _ => "Liquid (Water)"
+}
+print(stateOfWater(-5), stateOfWater(25), stateOfWater(105))
+`
   },
   {
-    task: "Write a Mycel program defining a Command enum with Quit, Help, and Move(dx: Int, dy: Int).",
-    code: `enum Command {\n  Quit\n  Help\n  Move(dx: Int, dy: Int)\n}\nfn execute(cmd: Command) -> String => match cmd {\n  .Quit => "Exiting..."\n  .Help => "Showing help..."\n  .Move(x, y) => f"Moving by ({x}, {y})"\n}\nprint(execute(.Help))\nprint(execute(.Move(dx: 5, dy: -2)))\n`
+    task: "Write a Mycel program defining a Command choice with Quit, Help, and Move(dx: Int, dy: Int).",
+    code: `choice Command {
+  Quit
+  Help
+  Move(dx: Int, dy: Int)
+}
+fn execute(cmd: Command) -> String => when cmd {
+    .Quit => "Exiting..."
+    .Help => "Showing help..."
+    .Move(x, y) => f"Moving by ({x}, {y})"
+}
+print(execute(.Help))
+print(execute(.Move(dx: 5, dy: -2)))
+`
   },
   {
-    task: "Write a Mycel program with a Json-like tree enum matching.",
-    code: `enum SimpleVal { Str(String), Num(Int) }\nfn toStr(v: SimpleVal) -> String => match v {\n  .Str(s) => s\n  .Num(n) => f"{n}"\n}\nprint(toStr(.Str("hello")), toStr(.Num(42)))\n`
+    task: "Write a Mycel program with a Json-like tree choice matching.",
+    code: `choice SimpleVal { Str(String), Num(Int) }
+fn toStr(v: SimpleVal) -> String => when v {
+    .Str(s) => s
+    .Num(n) => f"{n}"
+}
+print(toStr(.Str("hello")), toStr(.Num(42)))
+`
   },
   {
-    task: "Write a Mycel program demonstrating that missing match arms on an enum causes a compile error if not exhaustive.",
-    code: `enum Flag { On, Off }\nfn inspect(f: Flag) -> String => match f {\n  .On => "Active"\n  .Off => "Inactive"\n}\nprint(inspect(.On), inspect(.Off))\n`
+    task: "Write a Mycel program demonstrating that missing when arms on an choice causes a compile error if not exhaustive.",
+    code: `choice Flag { On, Off }
+fn inspect(f: Flag) -> String => when f {
+    .On => "Active"
+    .Off => "Inactive"
+}
+print(inspect(.On), inspect(.Off))
+`
   },
   {
     task: "Write a Mycel program matching on characters.",
-    code: `fn charType(c: Char) -> String => match c {\n  'a' => "first vowel"\n  'z' => "last letter"\n  _ => "other"\n}\nprint(charType('a'), charType('z'), charType('m'))\n`
+    code: `fn charType(c: Char) -> String => when c {
+  'a' => "first vowel"
+  'z' => "last letter"
+  _ => "other"
+}
+print(charType('a'), charType('z'), charType('m'))
+`
   },
 
   // 15. Interfaces & Extensions (266-295)
   {
-    task: "Write a Mycel program defining a Describable interface and implementing it in a class.",
-    code: `interface Describable {\n  fn describe() -> String\n}\nclass Widget: Describable {\n  let name: String\n  init(name: String) { self.name = name }\n  fn describe() -> String => f"Widget({self.name})"\n}\nlet w: Describable = Widget(name: "Gear")\nprint(w.describe())\n`
+    task: "Write a Mycel program defining a Describable contract and implementing it in a class.",
+    code: `contract Describable {
+  fn describe() -> String
+}
+class Widget: Describable {
+  let name: String
+  new(name: String) { self.name = name }
+  fn describe() -> String => f"Widget({self.name})"
+}
+let w: Describable = Widget(name: "Gear")
+print(w.describe())
+`
   },
   {
-    task: "Write a Mycel program with an interface containing a default method.",
-    code: `interface Greeter {\n  fn name() -> String\n  fn hello() -> String => f"Hello, {self.name()}!"\n}\nclass Bot: Greeter {\n  fn name() -> String => "MycelBot"\n}\nlet b = Bot()\nprint(b.hello())\n`
+    task: "Write a Mycel program with a contract containing a default method.",
+    code: `contract Greeter {
+  fn name() -> String
+  fn hello() -> String => f"Hello, {self.name()}!"
+}
+class Bot: Greeter {
+  fn name() -> String => "MycelBot"
+}
+let b = Bot()
+print(b.hello())
+`
   },
   {
-    task: "Write a Mycel program where a class implements multiple interfaces.",
-    code: `interface Named { fn name() -> String }\ninterface Sized { fn size() -> Int }\nclass BoxItem: Named, Sized {\n  fn name() -> String => "StorageBox"\n  fn size() -> Int => 50\n}\nlet b = BoxItem()\nprint(f"{b.name()}: {b.size()}L")\n`
+    task: "Write a Mycel program where a class implements multiple contracts.",
+    code: `contract Named { fn name() -> String }
+contract Sized { fn size() -> Int }
+class BoxItem: Named, Sized {
+  fn name() -> String => "StorageBox"
+  fn size() -> Int => 50
+}
+let b = BoxItem()
+print(f"{b.name()}: {b.size()}L")
+`
   },
   {
     task: "Write a Mycel program extending Int with a squared() method.",
@@ -392,7 +905,11 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program extending String with a wordCount() method.",
-    code: `extend String {\n  fn wordCount() -> Int => self.trim().split(" ").filter(w => !w.isEmpty).length\n}\nprint("The quick brown fox".wordCount())\n`
+    code: `extend String {
+  fn wordCount() -> Int => self.trim().split(" ").filter(w => not w.isEmpty).length
+}
+print("The quick brown fox".wordCount())
+`
   },
   {
     task: "Write a Mycel program extending Array with a sumInts() method.",
@@ -403,12 +920,29 @@ export const INSTRUCT_TASKS_2 = [
     code: `extend Float {\n  fn toDollars() -> String => f"\${self:.2f}"\n}\nprint(19.99.toDollars())\n`
   },
   {
-    task: "Write a Mycel program with an interface hierarchy where one interface extends another.",
-    code: `interface BaseShape { fn area() -> Float }\ninterface ColoredShape: BaseShape { fn color() -> String }\nclass RedCircle: ColoredShape {\n  fn area() -> Float => 3.14159\n  fn color() -> String => "red"\n}\nlet c = RedCircle()\nprint(f"{c.color()} shape area: {c.area():.2f}")\n`
+    task: "Write a Mycel program with a contract hierarchy where one contract extends another.",
+    code: `contract BaseShape { fn area() -> Float }
+contract ColoredShape: BaseShape { fn color() -> String }
+class RedCircle: ColoredShape {
+  fn area() -> Float => 3.14159
+  fn color() -> String => "red"
+}
+let c = RedCircle()
+print(f"{c.color()} shape area: {c.area():.2f}")
+`
   },
   {
     task: "Write a Mycel program extending Int with a factorial() method.",
-    code: `extend Int {\n  fn factorial() -> Int {\n    var res = 1\n    for i in 1..=self { res *= i }\n    return res\n  }\n}\nprint(5.factorial())\n`
+    code: `# mycel: ranges=inclusive
+extend Int {
+  fn factorial() -> Int {
+    var res = 1
+    for i in 1..self { res *= i }
+    return res
+  }
+}
+print(5.factorial())
+`
   },
   {
     task: "Write a Mycel program that extends Char with a isVowel() method.",
@@ -424,7 +958,18 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program extending Int with an isPrime() method.",
-    code: `extend Int {\n  fn isPrime() -> Bool {\n    if self < 2 { return false }\n    for d in 2..self {\n      if self % d == 0 { return false }\n    }\n    return true\n  }\n}\nprint(7.isPrime(), 10.isPrime(), 13.isPrime())\n`
+    code: `# mycel: ranges=inclusive
+extend Int {
+  fn isPrime() -> Bool {
+    if self < 2 { return false }
+    for d in 2..self - 1 {
+      if self % d == 0 { return false }
+    }
+    return true
+  }
+}
+print(7.isPrime(), 10.isPrime(), 13.isPrime())
+`
   },
   {
     task: "Write a Mycel program extending Array with a second element method.",
@@ -434,7 +979,15 @@ export const INSTRUCT_TASKS_2 = [
   // 16. Error Handling & Result (296-315)
   {
     task: "Write a Mycel program that wraps a success and failure in Result<T, Error> and tests .isOk and .isErr.",
-    code: `fn parsePositive(text: String) -> Result<Int, Error> {\n  let n = Int.parse(text)\n  if n == nil { return .Err(Error("invalid number")) }\n  if n! <= 0 { return .Err(Error("must be positive")) }\n  return .Ok(n!)\n}\nprint(parsePositive("42").isOk)\nprint(parsePositive("-5").isErr)\n`
+    code: `fn parsePositive(text: String) -> Result<Int, Error> {
+  let n = Int.parse(text)
+  if n == nil { return .Err(Error("invalid number")) }
+  if n <= 0 { return .Err(Error("must be positive")) }
+  return .Ok(n)
+}
+print(parsePositive("42").isOk)
+print(parsePositive("-5").isErr)
+`
   },
   {
     task: "Write a Mycel program using the `?` operator to propagate Results across multiple function calls.",
@@ -445,16 +998,44 @@ export const INSTRUCT_TASKS_2 = [
     code: `let r1: Result<Int, Error> = .Ok(42)\nlet r2: Result<Int, Error> = .Err(Error("failed"))\nprint(r1.unwrapOr(0), r2.unwrapOr(0))\n`
   },
   {
-    task: "Write a Mycel program using try / catch to handle thrown Error exceptions.",
-    code: `fn risky(fail: Bool) {\n  if fail { throw Error("Something broke!") }\n  print("All good")\n}\ntry {\n  risky(false)\n  risky(true)\n} catch e {\n  print(f"Caught error: {e.message}")\n}\n`
+    task: "Write a Mycel program using try / catch to handle Errors raised with `fail`.",
+    code: `fn risky(fail: Bool) {
+  if fail { fail Error("Something broke!") }
+  print("All good")
+}
+try {
+  risky(false)
+  risky(true)
+} catch e {
+  print(f"Caught error: {e.message}")
+}
+`
   },
   {
     task: "Write a Mycel program with a custom Error subclass and typed catch block.",
-    code: `class ValidationError: Error {}\nfn validateAge(age: Int) {\n  if age < 0 { throw ValidationError("Negative age") }\n}\ntry {\n  validateAge(-1)\n} catch e: ValidationError {\n  print(f"Validation failed: {e.message}")\n}\n`
+    code: `class ValidationError: Error {}
+fn validateAge(age: Int) {
+  if age < 0 { fail ValidationError("Negative age") }
+}
+try {
+  validateAge(-1)
+} catch e: ValidationError {
+  print(f"Validation failed: {e.message}")
+}
+`
   },
   {
-    task: "Write a Mycel program demonstrating the finally block in try / catch.",
-    code: `var cleanedUp = false\ntry {\n  throw Error("Oops")\n} catch e {\n  print("Handling error")\n} finally {\n  cleanedUp = true\n}\nprint(f"Cleaned up: {cleanedUp}")\n`
+    task: "Write a Mycel program demonstrating the always block in try / catch.",
+    code: `var cleanedUp = false
+try {
+  fail Error("Oops")
+} catch e {
+  print("Handling error")
+} always {
+  cleanedUp = true
+}
+print(f"Cleaned up: {cleanedUp}")
+`
   },
   {
     task: "Write a Mycel program that maps a Result value using .map().",
@@ -462,7 +1043,12 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program using try expression to turn a throwing call into a Result.",
-    code: `fn thrower() -> Int {\n  throw Error("Kaboom")\n}\nlet res = try thrower()\nprint(res.isErr)\n`
+    code: `fn thrower() -> Int {
+  fail Error("Kaboom")
+}
+let res = try thrower()
+print(res.isErr)
+`
   },
   {
     task: "Write a Mycel program demonstrating unwrap on an Ok Result.",
@@ -470,11 +1056,40 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program handling multiple error types in sequence.",
-    code: `class ParseErr: Error {}\nclass RangeErr: Error {}\nfn parseInRange(s: String) {\n  let n = Int.parse(s)\n  if n == nil { throw ParseErr("not an int") }\n  if n! < 0 || n! > 100 { throw RangeErr("out of range") }\n  print(f"Valid: {n!}")\n}\ntry {\n  parseInRange("abc")\n} catch e: ParseErr {\n  print("Parse issue")\n}\ntry {\n  parseInRange("999")\n} catch e: RangeErr {\n  print("Range issue")\n}\n`
+    code: `class ParseErr: Error {}
+class RangeErr: Error {}
+fn parseInRange(s: String) {
+  let n = Int.parse(s)
+  if n == nil { fail ParseErr("not an int") }
+  if n < 0 or n > 100 { fail RangeErr("out of range") }
+  print(f"Valid: {n}")
+}
+try {
+  parseInRange("abc")
+} catch e: ParseErr {
+  print("Parse issue")
+}
+try {
+  parseInRange("999")
+} catch e: RangeErr {
+  print("Range issue")
+}
+`
   },
   {
     task: "Write a Mycel program that chains Results with .andThen().",
-    code: `fn parseNum(s: String) -> Result<Int, Error> {\n  let n = Int.parse(s)\n  if n == nil { return .Err(Error("bad")) }\n  return .Ok(n!)\n}\nfn mustBePositive(n: Int) -> Result<Int, Error> {\n  if n <= 0 { return .Err(Error("negative")) }\n  return .Ok(n)\n}\nlet res = parseNum("50").andThen(n => mustBePositive(n))\nprint(res.isOk, res.unwrap())\n`
+    code: `fn parseNum(s: String) -> Result<Int, Error> {
+  let n = Int.parse(s)
+  if n == nil { return .Err(Error("bad")) }
+  return .Ok(n)
+}
+fn mustBePositive(n: Int) -> Result<Int, Error> {
+  if n <= 0 { return .Err(Error("negative")) }
+  return .Ok(n)
+}
+let res = parseNum("50").andThen(n => mustBePositive(n))
+print(res.isOk, res.unwrap())
+`
   },
   {
     task: "Write a Mycel program that maps an error message with .mapErr().",
@@ -482,7 +1097,19 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program that catches an error, logs it, and re-throws a wrapped error.",
-    code: `fn process() {\n  try {\n    throw Error("disk error")\n  } catch e {\n    throw Error(f"App error caused by {e.message}")\n  }\n}\ntry {\n  process()\n} catch e {\n  print(e.message)\n}\n`
+    code: `fn process() {
+  try {
+    fail Error("disk error")
+  } catch e {
+    fail Error(f"App error caused by {e.message}")
+  }
+}
+try {
+  process()
+} catch e {
+  print(e.message)
+}
+`
   },
   {
     task: "Write a Mycel program that returns an optional .ok() from a Result.",
@@ -552,7 +1179,10 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program using env to check an environment variable or default.",
-    code: `import env\nlet p = env.get("NONEXISTENT_VAR").unwrap() ?? "my_default"\nprint(p)\n`
+    code: `import env
+let p = env.get("NONEXISTENT_VAR").unwrap() else "my_default"
+print(p)
+`
   },
   {
     task: "Write a Mycel program using fs to write and read text from a temporary file.",
@@ -586,15 +1216,43 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program with a generator function that yields numbers 1, 2, 3.",
-    code: `gen fn count3() -> Gen<Int> {\n  yield 1\n  yield 2\n  yield 3\n}\nfor n in count3() {\n  write(f"{n} ")\n}\nprint("")\n`
+    code: `gen fn count3() -> Gen<Int> {
+  give 1
+  give 2
+  give 3
+}
+for n in count3() {
+  write(f"{n} ")
+}
+print("")
+`
   },
   {
     task: "Write a Mycel program with a generator function that yields elements of an array doubled.",
-    code: `gen fn doubleEach(items: [Int]) -> Gen<Int> {\n  for item in items {\n    yield item * 2\n  }\n}\nlet res = doubleEach([5, 10, 15]).toArray()\nprint(res)\n`
+    code: `gen fn doubleEach(items: [Int]) -> Gen<Int> {
+  for item in items {
+    give item * 2
+  }
+}
+let res = doubleEach([5, 10, 15]).toArray()
+print(res)
+`
   },
   {
     task: "Write a Mycel program with a generator yielding Fibonacci sequence up to n terms.",
-    code: `gen fn fibGen(count: Int) -> Gen<Int> {\n  var a = 0\n  var b = 1\n  for _ in 0..count {\n    yield a\n    let next = a + b\n    a = b\n    b = next\n  }\n}\nprint(fibGen(6).toArray())\n`
+    code: `# mycel: ranges=inclusive
+gen fn fibGen(count: Int) -> Gen<Int> {
+  var a = 0
+  var b = 1
+  for _ in 0..count - 1 {
+    give a
+    let next = a + b
+    a = b
+    b = next
+  }
+}
+print(fibGen(6).toArray())
+`
   },
   {
     task: "Write a Mycel program demonstrating the assert() function with condition.",
@@ -602,11 +1260,21 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program that transforms a list using pipeline operator `|>`.",
-    code: `fn doubleAll(xs: [Int]) -> [Int] => xs.map(x => x * 2)\nfn sumAll(xs: [Int]) -> Int => sum(xs)\nlet total = [1, 2, 3, 4] |> doubleAll |> sumAll\nprint(total)\n`
+    code: `fn doubleAll(xs: [Int]) -> [Int] => xs.map(x => x * 2)
+fn sumAll(xs: [Int]) -> Int => sum(xs)
+let total = [1, 2, 3, 4] then doubleAll then sumAll
+print(total)
+`
   },
   {
     task: "Write a Mycel program with a generator that filters values.",
-    code: `gen fn evensOnly(items: [Int]) -> Gen<Int> {\n  for x in items {\n    if x % 2 == 0 { yield x }\n  }\n}\nprint(evensOnly([1, 2, 3, 4, 5, 6]).toArray())\n`
+    code: `gen fn evensOnly(items: [Int]) -> Gen<Int> {
+  for x in items {
+    if x % 2 == 0 { give x }
+  }
+}
+print(evensOnly([1, 2, 3, 4, 5, 6]).toArray())
+`
   },
   {
     task: "Write a Mycel program showing that `test` blocks can assert map and set values.",
@@ -614,7 +1282,14 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program chaining generator output into an array and sorting it.",
-    code: `gen fn unsortedGen() -> Gen<Int> {\n  yield 40\n  yield 10\n  yield 30\n  yield 20\n}\nprint(unsortedGen().toArray().sorted())\n`
+    code: `gen fn unsortedGen() -> Gen<Int> {
+  give 40
+  give 10
+  give 30
+  give 20
+}
+print(unsortedGen().toArray().sorted())
+`
   },
 
   // 19. Interactive Programs with input() (361-370)
@@ -625,17 +1300,34 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program that reads two numbers from input and prints their sum.",
-    code: `let aStr = input("First number: ")\nlet bStr = input("Second number: ")\nlet a = Int.parse(aStr) ?? 0\nlet b = Int.parse(bStr) ?? 0\nprint(f"Sum: {a + b}")\n`,
+    code: `let aStr = input("First number: ")
+let bStr = input("Second number: ")
+let a = Int.parse(aStr) else 0
+let b = Int.parse(bStr) else 0
+print(f"Sum: {a + b}")
+`,
     inputs: ["15", "25"]
   },
   {
     task: "Write a Mycel program that asks for a temperature in Celsius and displays it in Fahrenheit.",
-    code: `let cStr = input("Celsius: ")\nlet c = Float.parse(cStr) ?? 0.0\nlet f = (c * 9.0 / 5.0) + 32.0\nprint(f"Fahrenheit: {f:.1f}")\n`,
+    code: `let cStr = input("Celsius: ")
+let c = Float.parse(cStr) else 0.0
+let f = (c * 9.0 / 5.0) + 32.0
+print(f"Fahrenheit: {f:.1f}")
+`,
     inputs: ["25.0"]
   },
   {
     task: "Write a Mycel program that repeatedly prompts for words until 'done' is entered.",
-    code: `var words: [String] = []\nwhile true {\n  let w = input("Word: ")\n  if w == "done" { break }\n  words.push(w)\n}\nlet sep = ", "\nprint(f"Collected: {words.join(sep)}")\n`,
+    code: `var words: [String] = []
+while true {
+  let w = input("Word: ")
+  if w == "done" { stop }
+  words.push(w)
+}
+let sep = ", "
+print(f"Collected: {words.join(sep)}")
+`,
     inputs: ["apple", "banana", "done"]
   },
   {
@@ -645,7 +1337,13 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program that asks for an integer and prints its multiplication table up to 5.",
-    code: `let nStr = input("Number: ")\nlet n = Int.parse(nStr) ?? 1\nfor i in 1..=5 {\n  print(f"{n} x {i} = {n * i}")\n}\n`,
+    code: `# mycel: ranges=inclusive
+let nStr = input("Number: ")
+let n = Int.parse(nStr) else 1
+for i in 1..5 {
+  print(f"{n} x {i} = {n * i}")
+}
+`,
     inputs: ["4"]
   },
   {
@@ -655,7 +1353,10 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program that asks for a sentence and prints its word count.",
-    code: `let text = input("Enter text: ")\nlet count = text.trim().split(" ").filter(w => !w.isEmpty).length\nprint(f"Words: {count}")\n`,
+    code: `let text = input("Enter text: ")
+let count = text.trim().split(" ").filter(w => not w.isEmpty).length
+print(f"Words: {count}")
+`,
     inputs: ["Mycel makes coding readable"]
   },
   {
@@ -676,15 +1377,66 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program implementing Bubble Sort on an array of integers.",
-    code: `fn bubbleSort(items: [Int]) -> [Int] {\n  let arr = items.copy()\n  let n = arr.length\n  for i in 0..n {\n    for j in 0..(n - i - 1) {\n      if arr[j] > arr[j + 1] {\n        let tmp = arr[j]\n        arr[j] = arr[j + 1]\n        arr[j + 1] = tmp\n      }\n    }\n  }\n  return arr\n}\nprint(bubbleSort([64, 34, 25, 12, 22, 11, 90]))\n`
+    code: `# mycel: ranges=inclusive
+fn bubbleSort(items: [Int]) -> [Int] {
+  let arr = items.copy()
+  let n = arr.length
+  for i in 0..n - 1 {
+    for j in 0..(n - i - 1 - 1) {
+      if arr[j] > arr[j + 1] {
+        let tmp = arr[j]
+        arr[j] = arr[j + 1]
+        arr[j + 1] = tmp
+      }
+    }
+  }
+  return arr
+}
+print(bubbleSort([64, 34, 25, 12, 22, 11, 90]))
+`
   },
   {
     task: "Write a Mycel program implementing Insertion Sort.",
-    code: `fn insertionSort(arr: [Int]) -> [Int] {\n  let res = arr.copy()\n  for i in 1..res.length {\n    let key = res[i]\n    var j = i - 1\n    while j >= 0 && res[j] > key {\n      res[j + 1] = res[j]\n      j -= 1\n    }\n    res[j + 1] = key\n  }\n  return res\n}\nprint(insertionSort([12, 11, 13, 5, 6]))\n`
+    code: `# mycel: ranges=inclusive
+fn insertionSort(arr: [Int]) -> [Int] {
+  let res = arr.copy()
+  for i in 1..res.length - 1 {
+    let key = res[i]
+    var j = i - 1
+    while j >= 0 and res[j] > key {
+      res[j + 1] = res[j]
+      j -= 1
+    }
+    res[j + 1] = key
+  }
+  return res
+}
+print(insertionSort([12, 11, 13, 5, 6]))
+`
   },
   {
     task: "Write a Mycel program that computes the Run-Length Encoding (RLE) of a string.",
-    code: `fn rle(s: String) -> String {\n  if s.isEmpty { return "" }\n  var encoded: [String] = []\n  var currentChar = s.substring(0, 1)\n  var count = 1\n  for i in 1..s.length {\n    let ch = s.substring(i, i + 1)\n    if ch == currentChar {\n      count += 1\n    } else {\n      encoded.push(f"{count}{currentChar}")\n      currentChar = ch\n      count = 1\n    }\n  }\n  encoded.push(f"{count}{currentChar}")\n  return encoded.join("")\n}\nprint(rle("WWWWWWWWWWWWBWWWWWWWWWWWWBBBWWWWWWWWWWWWWWWWWWWWWWWWB"))\n`
+    code: `# mycel: ranges=inclusive
+fn rle(s: String) -> String {
+  if s.isEmpty { return "" }
+  var encoded: [String] = []
+  var currentChar = s.substring(0, 1)
+  var count = 1
+  for i in 1..s.length - 1 {
+    let ch = s.substring(i, i + 1)
+    if ch == currentChar {
+      count += 1
+    } else {
+      encoded.push(f"{count}{currentChar}")
+      currentChar = ch
+      count = 1
+    }
+  }
+  encoded.push(f"{count}{currentChar}")
+  return encoded.join("")
+}
+print(rle("WWWWWWWWWWWWBWWWWWWWWWWWWBBBWWWWWWWWWWWWWWWWWWWWWWWWB"))
+`
   },
   {
     task: "Write a Mycel program that encodes and decodes text using a Caesar cipher with a shift of 3.",
@@ -696,27 +1448,142 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program implementing a simple Todo List manager class.",
-    code: `class TodoList {\n  var items: [String] = []\n  fn add(task: String) { self.items.push(task) }\n  fn complete(index: Int) -> String? {\n    if index >= 0 && index < self.items.length {\n      return self.items.removeAt(index)\n    }\n    return nil\n  }\n  fn listAll() {\n    for i, t in self.items {\n      print(f"{i + 1}. {t}")\n    }\n  }\n}\nlet todo = TodoList()\ntodo.add("Learn Mycel")\ntodo.add("Write datasets")\ntodo.listAll()\ntodo.complete(0)\nprint("Remaining:")\ntodo.listAll()\n`
+    code: `class TodoList {
+  var items: [String] = []
+  fn add(task: String) { self.items.push(task) }
+  fn complete(index: Int) -> String? {
+    if index >= 0 and index < self.items.length {
+      return self.items.removeAt(index)
+    }
+    return nil
+  }
+  fn listAll() {
+    for i, t in self.items {
+      print(f"{i + 1}. {t}")
+    }
+  }
+}
+let todo = TodoList()
+todo.add("Learn Mycel")
+todo.add("Write datasets")
+todo.listAll()
+todo.complete(0)
+print("Remaining:")
+todo.listAll()
+`
   },
   {
     task: "Write a Mycel program that parses simple key=value pairs into a map.",
-    code: `fn parseIni(content: String) -> {String: String} {\n  var conf: {String: String} = {}\n  for line in content.lines() {\n    let trimmed = line.trim()\n    if trimmed.isEmpty || trimmed.startsWith("#") { continue }\n    let parts = trimmed.split("=")\n    if parts.length == 2 {\n      conf[parts[0].trim()] = parts[1].trim()\n    }\n  }\n  return conf\n}\nlet ini = """\n# App config\nhost=0.0.0.0\nport=8080\nmode=production\n"""\nlet c = parseIni(ini)\nprint(c["host"], c["port"], c["mode"])\n`
+    code: `fn parseIni(content: String) -> {String: String} {
+  var conf: {String: String} = {}
+  for line in content.lines() {
+    let trimmed = line.trim()
+    if trimmed.isEmpty or trimmed.startsWith("#") { skip }
+    let parts = trimmed.split("=")
+    if parts.length == 2 {
+      conf[parts[0].trim()] = parts[1].trim()
+    }
+  }
+  return conf
+}
+let ini = """
+# App config
+host=0.0.0.0
+port=8080
+mode=production
+"""
+let c = parseIni(ini)
+print(c["host"], c["port"], c["mode"])
+`
   },
   {
     task: "Write a Mycel program that finds the longest common prefix among an array of strings.",
-    code: `fn longestCommonPrefix(words: [String]) -> String {\n  if words.isEmpty { return "" }\n  var prefix = words[0]\n  for i in 1..words.length {\n    while !words[i].startsWith(prefix) {\n      prefix = prefix.substring(0, prefix.length - 1)\n      if prefix.isEmpty { return "" }\n    }\n  }\n  return prefix\n}\nprint(longestCommonPrefix(["flower", "flow", "flight"]))\nprint(longestCommonPrefix(["dog", "racecar", "car"]))\n`
+    code: `# mycel: ranges=inclusive
+fn longestCommonPrefix(words: [String]) -> String {
+  if words.isEmpty { return "" }
+  var prefix = words[0]
+  for i in 1..words.length - 1 {
+    while not words[i].startsWith(prefix) {
+      prefix = prefix.substring(0, prefix.length - 1)
+      if prefix.isEmpty { return "" }
+    }
+  }
+  return prefix
+}
+print(longestCommonPrefix(["flower", "flow", "flight"]))
+print(longestCommonPrefix(["dog", "racecar", "car"]))
+`
   },
   {
     task: "Write a Mycel program implementing a Matrix Transpose function.",
-    code: `fn transpose(m: [[Int]]) -> [[Int]] {\n  let rows = m.length\n  let cols = m[0].length\n  var res: [[Int]] = []\n  for c in 0..cols {\n    var newRow: [Int] = []\n    for r in 0..rows {\n      newRow.push(m[r][c])\n    }\n    res.push(newRow)\n  }\n  return res\n}\nlet mat = [[1, 2, 3], [4, 5, 6]]\nprint(transpose(mat))\n`
+    code: `# mycel: ranges=inclusive
+fn transpose(m: [[Int]]) -> [[Int]] {
+  let rows = m.length
+  let cols = m[0].length
+  var res: [[Int]] = []
+  for c in 0..cols - 1 {
+    var newRow: [Int] = []
+    for r in 0..rows - 1 {
+      newRow.push(m[r][c])
+    }
+    res.push(newRow)
+  }
+  return res
+}
+let mat = [[1, 2, 3], [4, 5, 6]]
+print(transpose(mat))
+`
   },
   {
     task: "Write a Mycel program implementing Pascal's Triangle up to 5 rows.",
-    code: `fn pascalsTriangle(rows: Int) -> [[Int]] {\n  var triangle: [[Int]] = []\n  for r in 0..rows {\n    var row: [Int] = [1]\n    if r > 0 {\n      let prev = triangle[r - 1]\n      for i in 0..(prev.length - 1) {\n        row.push(prev[i] + prev[i + 1])\n      }\n      row.push(1)\n    }\n    triangle.push(row)\n  }\n  return triangle\n}\nfor row in pascalsTriangle(5) {\n  print(row)\n}\n`
+    code: `# mycel: ranges=inclusive
+fn pascalsTriangle(rows: Int) -> [[Int]] {
+  var triangle: [[Int]] = []
+  for r in 0..rows - 1 {
+    var row: [Int] = [1]
+    if r > 0 {
+      let prev = triangle[r - 1]
+      for i in 0..(prev.length - 1 - 1) {
+        row.push(prev[i] + prev[i + 1])
+      }
+      row.push(1)
+    }
+    triangle.push(row)
+  }
+  return triangle
+}
+for row in pascalsTriangle(5) {
+  print(row)
+}
+`
   },
   {
     task: "Write a Mycel program implementing a simple LRU-style cache with max capacity.",
-    code: `class SimpleCache {\n  let capacity: Int\n  var keys: [String] = []\n  var store: {String: String} = {}\n  init(capacity: Int) { self.capacity = capacity }\n  fn put(k: String, v: String) {\n    if k in self.store {\n      self.store[k] = v\n      return\n    }\n    if self.keys.length >= self.capacity {\n      let oldest = self.keys.removeAt(0)\n      self.store.remove(oldest)\n    }\n    self.keys.push(k)\n    self.store[k] = v\n  }\n  fn get(k: String) -> String? => self.store.get(k)\n}\nlet c = SimpleCache(capacity: 2)\nc.put("a", "1")\nc.put("b", "2")\nc.put("c", "3")\nprint(c.get("a") == nil, c.get("b"), c.get("c"))\n`
+    code: `class SimpleCache {
+  let capacity: Int
+  var keys: [String] = []
+  var store: {String: String} = {}
+  new(capacity: Int) { self.capacity = capacity }
+  fn put(k: String, v: String) {
+    if k in self.store {
+      self.store[k] = v
+      return
+    }
+    if self.keys.length >= self.capacity {
+      let oldest = self.keys.removeAt(0)
+      self.store.remove(oldest)
+    }
+    self.keys.push(k)
+    self.store[k] = v
+  }
+  fn get(k: String) -> String? => self.store.get(k)
+}
+let c = SimpleCache(capacity: 2)
+c.put("a", "1")
+c.put("b", "2")
+c.put("c", "3")
+print(c.get("a") == nil, c.get("b"), c.get("c"))
+`
   },
   {
     task: "Write a Mycel program that computes the frequency of characters in a string.",
@@ -724,11 +1591,32 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program calculating moving averages of a list of numbers with window size 3.",
-    code: `fn movingAverage(nums: [Float], window: Int) -> [Float] {\n  var res: [Float] = []\n  for i in 0..=(nums.length - window) {\n    let slice = nums.slice(i, i + window)\n    res.push(sum(slice) / window.toFloat())\n  }\n  return res\n}\nlet data = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]\nlet ma = movingAverage(data, 3)\nfor m in ma { write(f"{m:.1f} ") }\nprint("")\n`
+    code: `# mycel: ranges=inclusive
+fn movingAverage(nums: [Float], window: Int) -> [Float] {
+  var res: [Float] = []
+  for i in 0..(nums.length - window) {
+    let slice = nums.slice(i, i + window)
+    res.push(sum(slice) / window.toFloat())
+  }
+  return res
+}
+let data = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+let ma = movingAverage(data, 3)
+for m in ma { write(f"{m:.1f} ") }
+print("")
+`
   },
   {
     task: "Write a Mycel program implementing a simple calculator parser evaluating a list of tokens.",
-    code: `fn calc(a: Int, op: String, b: Int) -> Int => match op {\n  "+" => a + b\n  "-" => a - b\n  "*" => a * b\n  "/" => a.div(b)\n  _ => 0\n}\nprint(calc(10, "+", 5), calc(10, "*", 3), calc(10, "/", 2))\n`
+    code: `fn calc(a: Int, op: String, b: Int) -> Int => when op {
+  "+" => a + b
+  "-" => a - b
+  "*" => a * b
+  "/" => a.div(b)
+  _ => 0
+}
+print(calc(10, "+", 5), calc(10, "*", 3), calc(10, "/", 2))
+`
   },
   {
     task: "Write a Mycel program calculating the dot product of two integer vectors.",
@@ -736,11 +1624,45 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program that computes the Sieve of Eratosthenes to find primes up to 30.",
-    code: `fn sieve(limit: Int) -> [Int] {\n  var isP: {Int: Bool} = {}\n  for i in 2..=limit { isP[i] = true }\n  for p in 2..=limit {\n    if isP.get(p, false) {\n      var mult = p * 2\n      while mult <= limit {\n        isP[mult] = false\n        mult += p\n      }\n    }\n  }\n  return [n for n in 2..=limit if isP.get(n, false)]\n}\nprint(sieve(30))\n`
+    code: `# mycel: ranges=inclusive
+fn sieve(limit: Int) -> [Int] {
+  var isP: {Int: Bool} = {}
+  for i in 2..limit { isP[i] = true }
+  for p in 2..limit {
+    if isP.get(p, false) {
+      var mult = p * 2
+      while mult <= limit {
+        isP[mult] = false
+        mult += p
+      }
+    }
+  }
+  return [n for n in 2..limit if isP.get(n, false)]
+}
+print(sieve(30))
+`
   },
   {
     task: "Write a Mycel program that merges two sorted lists into one sorted list.",
-    code: `fn mergeSorted(a: [Int], b: [Int]) -> [Int] {\n  var res: [Int] = []\n  var i = 0\n  var j = 0\n  while i < a.length && j < b.length {\n    if a[i] <= b[j] {\n      res.push(a[i])\n      i += 1\n    } else {\n      res.push(b[j])\n      j += 1\n    }\n  }\n  while i < a.length { res.push(a[i]); i += 1 }\n  while j < b.length { res.push(b[j]); j += 1 }\n  return res\n}\nprint(mergeSorted([1, 3, 5, 7], [2, 4, 6, 8]))\n`
+    code: `fn mergeSorted(a: [Int], b: [Int]) -> [Int] {
+  var res: [Int] = []
+  var i = 0
+  var j = 0
+  while i < a.length and j < b.length {
+    if a[i] <= b[j] {
+      res.push(a[i])
+      i += 1
+    } else {
+      res.push(b[j])
+      j += 1
+    }
+  }
+  while i < a.length { res.push(a[i]); i += 1 }
+  while j < b.length { res.push(b[j]); j += 1 }
+  return res
+}
+print(mergeSorted([1, 3, 5, 7], [2, 4, 6, 8]))
+`
   },
   {
     task: "Write a Mycel program implementing QuickSort on an array of integers.",
@@ -752,7 +1674,22 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program that decodes a Run-Length Encoded string.",
-    code: `fn decodeRle(s: String) -> String {\n  var res: [String] = []\n  var countStr = ""\n  for ch in s {\n    if ch.isDigit {\n      countStr += ch.toString()\n    } else {\n      let n = Int.parse(countStr) ?? 1\n      res.push(ch.toString().repeat(n))\n      countStr = ""\n    }\n  }\n  return res.join("")\n}\nprint(decodeRle("3A2B4C"))\n`
+    code: `fn decodeRle(s: String) -> String {
+  var res: [String] = []
+  var countStr = ""
+  for ch in s {
+    if ch.isDigit {
+      countStr += ch.toString()
+    } else {
+      let n = Int.parse(countStr) else 1
+      res.push(ch.toString().repeat(n))
+      countStr = ""
+    }
+  }
+  return res.join("")
+}
+print(decodeRle("3A2B4C"))
+`
   },
   {
     task: "Write a Mycel program converting an integer to Roman numerals (up to 20).",
@@ -768,11 +1705,50 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program that counts lines, words, and characters in a paragraph.",
-    code: `fn countStats(text: String) -> (Int, Int, Int) {\n  let lines = text.lines().length\n  let words = text.trim().split(" ").filter(w => !w.isEmpty).length\n  let chars = text.length\n  return (lines, words, chars)\n}\nlet sample = "Line 1\\nLine 2 with words\\nLine 3"\nlet st = countStats(sample)\nprint(f"Lines: {st.0}, Words: {st.1}, Chars: {st.2}")\n`
+    code: `fn countStats(text: String) -> (Int, Int, Int) {
+  let lines = text.lines().length
+  let words = text.trim().split(" ").filter(w => not w.isEmpty).length
+  let chars = text.length
+  return (lines, words, chars)
+}
+let sample = "Line 1\\nLine 2 with words\\nLine 3"
+let st = countStats(sample)
+print(f"Lines: {st.0}, Words: {st.1}, Chars: {st.2}")
+`
   },
   {
     task: "Write a Mycel program implementing a Binary Search Tree (BST) insertion and in-order traversal.",
-    code: `class Node {\n  let val: Int\n  var left: Node? = nil\n  var right: Node? = nil\n  init(val: Int) { self.val = val }\n}\nfn insert(root: Node?, val: Int) -> Node {\n  if root == nil { return Node(val: val) }\n  let r = root!\n  if val < r.val {\n    r.left = insert(r.left, val)\n  } else {\n    r.right = insert(r.right, val)\n  }\n  return r\n}\nfn inOrder(node: Node?, out: [Int]) {\n  if node == nil { return }\n  let n = node!\n  inOrder(n.left, out)\n  out.push(n.val)\n  inOrder(n.right, out)\n}\nvar tree: Node? = nil\nfor v in [5, 3, 7, 2, 4, 6, 8] {\n  tree = insert(tree, v)\n}\nvar vals: [Int] = []\ninOrder(tree, vals)\nprint(vals)\n`
+    code: `class Node {
+  let val: Int
+  var left: Node? = nil
+  var right: Node? = nil
+  new(val: Int) { self.val = val }
+}
+fn insert(root: Node?, val: Int) -> Node {
+  if root == nil { return Node(val: val) }
+  let r = root
+  if val < r.val {
+    r.left = insert(r.left, val)
+  } else {
+    r.right = insert(r.right, val)
+  }
+  return r
+}
+fn inOrder(node: Node?, out: [Int]) {
+  if node == nil { return }
+  let n = node
+  inOrder(n.left, out)
+  out.push(n.val)
+  inOrder(n.right, out)
+}
+var tree: Node? = nil
+for v in [5, 3, 7, 2, 4, 6, 8] {
+  tree = insert(tree, v)
+}
+var vals: [Int] = []
+inOrder(tree, vals)
+print(vals)
+`
   },
   {
     task: "Write a Mycel program that parses a comma-separated values (CSV) line handling quotes.",
@@ -784,7 +1760,16 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program calculating combinations nCr = n! / (r! * (n-r)!).",
-    code: `fn nCr(n: Int, r: Int) -> Int {\n  var num = 1\n  for i in 1..=r {\n    num = (num * (n - i + 1)).div(i)\n  }\n  return num\n}\nprint(nCr(5, 2), nCr(6, 3))\n`
+    code: `# mycel: ranges=inclusive
+fn nCr(n: Int, r: Int) -> Int {
+  var num = 1
+  for i in 1..r {
+    num = (num * (n - i + 1)).div(i)
+  }
+  return num
+}
+print(nCr(5, 2), nCr(6, 3))
+`
   },
   {
     task: "Write a Mycel program converting seconds into hh:mm:ss format.",
@@ -792,7 +1777,23 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program implementing a state machine with Idle, Processing, and Done states.",
-    code: `enum State { Idle, Processing(step: Int), Done }\nclass Worker {\n  var state: State = .Idle\n  fn step() {\n    self.state = match self.state {\n      .Idle => .Processing(step: 1)\n      .Processing(s) => if s >= 2 { .Done } else { .Processing(step: s + 1) }\n      .Done => .Done\n    }\n  }\n}\nlet w = Worker()\nw.step()\nprint(match w.state { .Processing(s) => f"Step {s}", _ => "Other" })\nw.step()\nprint(match w.state { .Done => "Finished!", _ => "Running" })\n`
+    code: `choice State { Idle, Processing(step: Int), Done }
+class Worker {
+  var state: State = .Idle
+  fn step() {
+    self.state = when self.state {
+        .Idle => .Processing(step: 1)
+        .Processing(s) => if s >= 2 { .Done } else { .Processing(step: s + 1) }
+        .Done => .Done
+    }
+  }
+}
+let w = Worker()
+w.step()
+print(when w.state { .Processing(s) => f"Step {s}", _ => "Other" })
+w.step()
+print(when w.state { .Done => "Finished!", _ => "Running" })
+`
   },
   {
     task: "Write a Mycel program rotating a list to the left by k positions.",
@@ -816,7 +1817,20 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program implementing Matrix Addition.",
-    code: `fn matrixAdd(m1: [[Int]], m2: [[Int]]) -> [[Int]] {\n  var res: [[Int]] = []\n  for r in 0..m1.length {\n    var row: [Int] = []\n    for c in 0..m1[r].length {\n      row.push(m1[r][c] + m2[r][c])\n    }\n    res.push(row)\n  }\n  return res\n}\nprint(matrixAdd([[1, 2], [3, 4]], [[5, 6], [7, 8]]))\n`
+    code: `# mycel: ranges=inclusive
+fn matrixAdd(m1: [[Int]], m2: [[Int]]) -> [[Int]] {
+  var res: [[Int]] = []
+  for r in m1.indices {
+    var row: [Int] = []
+    for c in m1[r].indices {
+      row.push(m1[r][c] + m2[r][c])
+    }
+    res.push(row)
+  }
+  return res
+}
+print(matrixAdd([[1, 2], [3, 4]], [[5, 6], [7, 8]]))
+`
   },
   {
     task: "Write a Mycel program testing bitwise AND, OR, XOR, and shifts on integers.",
@@ -824,7 +1838,77 @@ export const INSTRUCT_TASKS_2 = [
   },
   {
     task: "Write a Mycel program that safely retrieves an array item with index out-of-bounds protection.",
-    code: `fn safeGet<T>(arr: [T], idx: Int, fallback: T) -> T {\n  return arr.at(idx) ?? fallback\n}\nprint(safeGet(["a", "b"], 1, "none"), safeGet(["a", "b"], 5, "none"))\n`
-  }
+    code: `fn safeGet<T>(arr: [T], idx: Int, fallback: T) -> T {
+  return arr.at(idx) else fallback
+}
+print(safeGet(["a", "b"], 1, "none"), safeGet(["a", "b"], 5, "none"))
+`
+  },
+  {
+    task: "Write a Mycel program that uses a Java ArrayList: create it, add two names, then print its size and its first item.",
+    code: `from java.util import ArrayList --java
+
+let names = ArrayList()
+names.add("Ada")
+names.add("Grace")
+print("names:", names.size())
+print("first:", names.get(0))
+`
+  },
+  {
+    task: "Write a Mycel program that uses a Java HashMap to store an age under a name and print it back.",
+    code: `from java.util import HashMap --java
+
+let ages = HashMap()
+ages.put("Ada", 36)
+print(ages.get("Ada"))
+`
+  },
+  {
+    task: "Write a Mycel program that calls a static method on the Java LocalDate class and an instance method on the result.",
+    code: `from java.time import LocalDate --java
+
+let day = LocalDate.of(2000, 1, 1)
+print(day.getYear())
+print(LocalDate.of(2024, 1, 1).isLeapYear())
+`
+  },
+  {
+    task: "Write a Mycel program that uses repeat to add 2 to a total three times, then uses show to print it.",
+    code: `var total = 0
+repeat 3 times {
+  total += 2
+}
+show total
+`
+  },
+  {
+    task: "Write a Mycel program that prints 20% as a Float, and uses *% to print what percent 10 is of 200 and what percent 2 is of 4.",
+    code: `print(20%, 10 *% 200, 2 *% 4)
+`
+  },
+  {
+    task: "Write a Mycel program that swaps a list in place with swap(), counts its items with counts(), and swaps a pair with swap().",
+    code: `var letters = ["b", "a", "c"]
+letters.swap()
+print(letters, letters.counts())
+print((1, "one").swap())
+`
+  },
+  {
+    task: "Write a Mycel program that uses the fallback word else to give a default for a nil value and for an empty average.",
+    code: `let port: Int? = nil
+let active = port else 8080
+print(f"Server on {active}")
+let total = [1, 2, 3].average() else 0.0
+print(total)
+`
+  },
+  {
+    task: "Write a Mycel program that pipes a string through a function with then.",
+    code: `fn tag(s: String) => f"[{s}]"
+print("hi" then tag)
+`
+  },
 ];
 

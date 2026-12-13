@@ -35,6 +35,7 @@ export PATH="$MYCEL_HOME/bin:$PATH"
 [ "$(command -v myc)" = "$MYCEL_HOME/bin/myc" ]
 [ "$(command -v ply)" = "$MYCEL_HOME/bin/ply" ]
 [ -x "$MYCEL_HOME/bin/mycel" ]
+[ -x "$MYCEL_HOME/bin/mycel-node" ]
 [ -f "$MYCEL_HOME/LICENSE.txt" ]
 [ -f "$MYCEL_HOME/NODE-LICENSE.txt" ]
 [ -f "$MYCEL_HOME/std/fs.myc" ] || [ -f "$MYCEL_HOME/std/fs.olx" ]

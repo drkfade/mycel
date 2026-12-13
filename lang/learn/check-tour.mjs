@@ -63,9 +63,9 @@ for (const [i, L] of lessons.entries()) {
   const outp = (r.output || "").replace(/\s+$/, "");
   if (typeof L.out === "string") {
     if (!r.ok || outp !== L.out) fail(`${tag}: starting code printed ${JSON.stringify(outp)}${r.diagnosticsText ? " / " + r.diagnosticsText : r.error ? " / " + r.error.human : ""}, lesson says ${JSON.stringify(L.out)}`);
-  } else if (L.id === "errors") {
+  } else if (L.id === "errors" || L.id === "corrections") {
     // the starting code is meant to fail, with the habit messages the lesson tells the reader to read
-    if (r.ok || !/E0101|E0352/.test(r.diagnosticsText)) fail(`${tag}: starting code should fail with habit errors, got ${JSON.stringify(r.diagnosticsText || outp)}`);
+    if (r.ok || !/E0001|E0101|E0352/.test(r.diagnosticsText)) fail(`${tag}: starting code should fail with habit errors, got ${JSON.stringify(r.diagnosticsText || outp)}`);
   } else if (!r.ok || r.needInput) fail(`${tag}: starting code did not finish: ${r.diagnosticsText || (r.error && r.error.human) || "needs input"}`);
   const starter = await grade(L, L.code);
   if (!starter) fail(`${tag}: the exercise check accepts the untouched starting code`);
